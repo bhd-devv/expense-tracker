@@ -650,6 +650,47 @@ summary::-webkit-details-marker {
   min-width: 0;
   flex: 1;
 }
+.category-open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.category-open strong {
+  flex: 1;
+  min-width: 0;
+}
+.category-open > svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.category-open:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+.category-history-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.category-history-heading h2,
+.income-workspace .section-heading h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.income-workspace .section-heading {
+  flex-wrap: wrap;
+}
 .category-name-input {
   width: 100%;
   min-width: 0;
@@ -2310,6 +2351,7 @@ summary {
 }
 .income-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;

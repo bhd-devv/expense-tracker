@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using ExpenseTracker.Api.Features.Auth;
 using ExpenseTracker.Api.Features.Catalogs;
 using ExpenseTracker.Api.Features.Expenses;
+using ExpenseTracker.Api.Features.Reports;
 using ExpenseTracker.Api.Features.Users;
 using ExpenseTracker.Api.Features.Savings;
 using ExpenseTracker.Api.Infrastructure;

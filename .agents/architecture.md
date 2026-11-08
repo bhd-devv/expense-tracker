@@ -182,6 +182,14 @@ Feature `Incomes` обслуговує browser-only `/api/incomes` і
 власник використовують чинний browser context. До приватного bot API
 ці контракти не входять.
 
+`GET /api/income-reports` приймає `from`, `to`, `categoryId` та повертає
+спільний із витратами `ReportDto` з `Features/Reports`. Групування,
+decimal-суми й кількість усіх невидалених доходів власника обчислює backend;
+межі дат включні, обернений діапазон відхиляється. Порожній вибір повертає
+порожні `totals` і `categories`, чужа категорія не розкриває даних.
+Frontend використовує спільний компонент звіту й окремий каталог доходів;
+звіт `/api/reports` залишається лише для витрат.
+
 Окремі `IncomeCategories` і `Incomes` мають owner, version, tombstone
 Deleted та незмінний CreateHash. Income містить decimal `numeric(20,4)`,
 дату, опис і composite ownership FK до категорії. Request ID стає PK;

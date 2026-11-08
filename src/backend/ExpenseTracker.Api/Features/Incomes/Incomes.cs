@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using ExpenseTracker.Api.Features.Catalogs;
+using ExpenseTracker.Api.Features.Reports;
 using ExpenseTracker.Api.Features.Users;
 using ExpenseTracker.Api.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -81,13 +82,26 @@ public sealed class IncomeService(Database db, TimeProvider clock)
     {
         if (page is < 0 or > 100000 || from > to) throw new ApiError("invalid_filter");
         await using var transaction = await db.LockUser(user, ct);
-        var query = db.Incomes.AsNoTracking().Where(x => x.UserId == user.Id && !x.Deleted
-            && (from == null || x.Date >= from) && (to == null || x.Date <= to) && (categoryId == null || x.CategoryId == categoryId));
+        var query = Filter(user.Id, from, to, categoryId);
         var total = await query.SumAsync(x => x.Amount, ct);
         var items = await query.OrderByDescending(x => x.Date).ThenByDescending(x => x.CreatedAt).ThenBy(x => x.Id)
             .Skip(page * 20).Take(21).ToArrayAsync(ct);
         await transaction.CommitAsync(ct);
         return new(items.Take(20).Select(x => View(x, user)).ToArray(), page, items.Length > 20, Rules.Money(total), user.Currency);
+    }
+
+    private IQueryable<Income> Filter(Guid userId, DateOnly? from, DateOnly? to, Guid? categoryId) =>
+        db.Incomes.AsNoTracking().Where(x => x.UserId == userId && !x.Deleted
+            && (from == null || x.Date >= from) && (to == null || x.Date <= to) && (categoryId == null || x.CategoryId == categoryId));
+
+    public async Task<ReportDto> Report(User user, DateOnly? from, DateOnly? to, Guid? categoryId, CancellationToken ct)
+    {
+        if (from > to) throw new ApiError("invalid_filter");
+        var rows = await Filter(user.Id, from, to, categoryId).GroupBy(x => x.CategoryId)
+            .Select(g => new { CategoryId = g.Key, Amount = g.Sum(x => x.Amount), Count = g.Count() }).ToListAsync(ct);
+        return new(rows.Count == 0 ? [] : [new ReportTotal(user.Currency, Rules.Money(rows.Sum(x => x.Amount)), rows.Sum(x => x.Count))],
+            rows.OrderByDescending(x => x.Amount).ThenBy(x => x.CategoryId)
+                .Select(x => new ReportRow(user.Currency, x.CategoryId, Rules.Money(x.Amount), x.Count)).ToArray());
     }
 
     public async Task<IncomeDto> Create(User user, CreateIncomeRequest input, CancellationToken ct)
@@ -183,6 +197,8 @@ public static class IncomeEndpoints
         });
         group.MapGet("/incomes", async (DateOnly? from, DateOnly? to, Guid? categoryId, int? page, HttpContext context, UserService users, IncomeService incomes, CancellationToken ct) =>
             await incomes.List(await users.Current(context, ct), from, to, categoryId, page ?? 0, ct));
+        group.MapGet("/income-reports", async (DateOnly? from, DateOnly? to, Guid? categoryId, HttpContext context, UserService users, IncomeService incomes, CancellationToken ct) =>
+            await incomes.Report(await users.Current(context, ct), from, to, categoryId, ct));
         group.MapPost("/incomes", async (CreateIncomeRequest input, HttpContext context, UserService users, IncomeService incomes, CancellationToken ct) =>
             await incomes.Create(await users.Current(context, ct), input, ct));
         group.MapPut("/incomes/{id:guid}", async (Guid id, IncomeInput input, HttpContext context, UserService users, IncomeService incomes, CancellationToken ct) =>

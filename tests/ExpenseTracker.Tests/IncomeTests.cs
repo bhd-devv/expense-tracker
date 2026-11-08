@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using ExpenseTracker.Api.Features.Catalogs;
 using ExpenseTracker.Api.Features.Incomes;
+using ExpenseTracker.Api.Features.Reports;
 using ExpenseTracker.Api.Features.Users;
 using Xunit;
 
@@ -9,6 +10,73 @@ namespace ExpenseTracker.Tests;
 
 public sealed partial class PostgresTests
 {
+    [PostgresFact]
+    public async Task IncomeReportsGroupAllFilteredRecordsExactlyAndRespectOwnershipAndDeletion()
+    {
+        await using var factory = await Factory();
+        var telegramId = Random.Shared.NextInt64(10_000_000_000, 90_000_000_000);
+        using var browser = await Browser(factory, telegramId);
+        using var stranger = await Browser(factory, telegramId + 1);
+        var expenseReport = await browser.GetStringAsync("/api/reports");
+        var empty = await browser.GetFromJsonAsync<ReportDto>("/api/income-reports") ?? throw new InvalidOperationException();
+        Assert.Empty(empty.Totals);
+        Assert.Empty(empty.Categories);
+
+        static async Task<CatalogItemDto> Category(HttpClient client, string name)
+        {
+            var response = await client.PostAsJsonAsync("/api/income-categories", new IncomeCategoryRequest(Guid.NewGuid(), name, "tags", 0));
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadFromJsonAsync<CatalogItemDto>() ?? throw new InvalidOperationException();
+        }
+        static async Task<IncomeDto> Add(HttpClient client, Guid categoryId, string amount, DateOnly date)
+        {
+            var response = await client.PostAsJsonAsync("/api/incomes", new CreateIncomeRequest(Guid.NewGuid(), amount, categoryId, "Report sample", date));
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadFromJsonAsync<IncomeDto>() ?? throw new InvalidOperationException();
+        }
+        var salary = await Category(browser, "Salary");
+        var bonus = await Category(browser, "Bonus");
+        var privateCategory = await Category(stranger, "Private");
+        var first = await Add(browser, salary.Id, "0.10", new(2026, 11, 1));
+        for (var i = 0; i < 20; i++) await Add(browser, salary.Id, "0.10", new(2026, 11, 30));
+        await Add(browser, bonus.Id, "0.20", new(2026, 11, 15));
+        await Add(browser, salary.Id, "9", new(2026, 10, 31));
+        await Add(browser, salary.Id, "9", new(2026, 12, 1));
+        await Add(stranger, privateCategory.Id, "999", new(2026, 11, 15));
+        var deleted = await Add(browser, bonus.Id, "100", new(2026, 11, 15));
+        (await browser.DeleteAsync($"/api/incomes/{deleted.Id}?version={deleted.Version}")).EnsureSuccessStatusCode();
+
+        const string period = "from=2026-11-01&to=2026-11-30";
+        var page = await browser.GetFromJsonAsync<IncomePage>($"/api/incomes?{period}") ?? throw new InvalidOperationException();
+        Assert.Equal(20, page.Items.Count);
+        Assert.True(page.HasMore);
+        var report = await browser.GetFromJsonAsync<ReportDto>($"/api/income-reports?{period}") ?? throw new InvalidOperationException();
+        Assert.Equal(new ReportTotal("UAH", "2.3", 22), Assert.Single(report.Totals));
+        Assert.Collection(report.Categories,
+            row => Assert.Equal(new ReportRow("UAH", salary.Id, "2.1", 21), row),
+            row => Assert.Equal(new ReportRow("UAH", bonus.Id, "0.2", 1), row));
+        var filtered = await browser.GetFromJsonAsync<ReportDto>($"/api/income-reports?{period}&categoryId={bonus.Id}") ?? throw new InvalidOperationException();
+        Assert.Equal(new ReportTotal("UAH", "0.2", 1), Assert.Single(filtered.Totals));
+        Assert.Equal(bonus.Id, Assert.Single(filtered.Categories).CategoryId);
+        var foreign = await browser.GetFromJsonAsync<ReportDto>($"/api/income-reports?categoryId={privateCategory.Id}") ?? throw new InvalidOperationException();
+        Assert.Empty(foreign.Totals);
+        Assert.Empty(foreign.Categories);
+        var outside = await browser.GetFromJsonAsync<ReportDto>("/api/income-reports?from=2027-01-01") ?? throw new InvalidOperationException();
+        Assert.Empty(outside.Totals);
+        Assert.Empty(outside.Categories);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await browser.GetAsync("/api/income-reports?from=2026-12-01&to=2026-11-01")).StatusCode);
+
+        (await browser.PutAsJsonAsync($"/api/incomes/{first.Id}", new IncomeInput("0.15", bonus.Id, first.Description, first.Date, first.Version))).EnsureSuccessStatusCode();
+        var profile = await browser.GetFromJsonAsync<ProfileDto>("/api/profile") ?? throw new InvalidOperationException();
+        (await browser.PutAsJsonAsync("/api/profile", new PreferencesRequest(profile.Language, profile.Theme, profile.TimeZone, "USD", profile.AiConsent, profile.Version))).EnsureSuccessStatusCode();
+        var updated = await browser.GetFromJsonAsync<ReportDto>($"/api/income-reports?{period}") ?? throw new InvalidOperationException();
+        Assert.Equal(new ReportTotal("USD", "2.35", 22), Assert.Single(updated.Totals));
+        Assert.Collection(updated.Categories,
+            row => Assert.Equal(new ReportRow("USD", salary.Id, "2", 20), row),
+            row => Assert.Equal(new ReportRow("USD", bonus.Id, "0.35", 2), row));
+        Assert.Equal(expenseReport, await browser.GetStringAsync("/api/reports"));
+    }
+
     [PostgresFact]
     public async Task IncomeIsExactScopedIdempotentAndSeparateFromExpenses()
     {

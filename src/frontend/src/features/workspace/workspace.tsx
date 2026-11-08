@@ -52,7 +52,6 @@ import {
   language,
   money,
   currencySymbol,
-  records,
   type Copy,
   type Language,
 } from "@/lib/i18n";
@@ -66,6 +65,7 @@ import IconPicker from "@/features/categories/icon-picker";
 import CategoryLimit from "@/features/categories/category-limit";
 import Savings from "@/features/savings/savings";
 import Incomes from "@/features/incomes/incomes";
+import CategoryReport from "@/features/reports/category-report";
 
 type Tab =
   | "overview"
@@ -238,7 +238,13 @@ export default function Workspace() {
       app?.initData && app.isVersionAtLeast("6.1") ? app.BackButton : undefined;
     if (!back) return;
     const goBack = () =>
-      setTab(tab === "incomeCategories" ? "incomes" : "overview");
+      setTab(
+        tab === "incomeCategories"
+          ? "incomes"
+          : tab === "expenses" && filters.categoryId
+            ? "categories"
+            : "overview",
+      );
     if (tab !== "overview" && !editor) {
       back.show();
       back.onClick(goBack);
@@ -247,7 +253,7 @@ export default function Workspace() {
       back.offClick(goBack);
       back.hide();
     };
-  }, [tab, editor]);
+  }, [tab, editor, filters.categoryId]);
   async function action(fn: () => Promise<void>) {
     setFault("");
     setNotice("");
@@ -259,6 +265,14 @@ export default function Workspace() {
     } finally {
       setBusy(false);
     }
+  }
+  function openCategoryExpenses(categoryId: string) {
+    loadVersion.current += 1;
+    setData(undefined);
+    setFault("");
+    setNotice("");
+    setFilters({ from: "", to: "", categoryId, page: 0 });
+    setTab("expenses");
   }
   function showDraft(draft: Draft) {
     if (draft.status === "saved") {
@@ -715,6 +729,22 @@ export default function Workspace() {
                 onHome={() => setTab("overview")}
               />
             )}
+            {tab === "expenses" && filters.categoryId && (
+              <div className="category-history-heading">
+                <button className="quiet" onClick={() => setTab("categories")}>
+                  <ChevronLeft size={20} aria-hidden="true" />
+                  {t.categories}
+                </button>
+                <h2>
+                  {categoryName(
+                    data.catalog.categories.find(
+                      (item) => item.id === filters.categoryId,
+                    ) ?? { name: t.category },
+                    t,
+                  )}
+                </h2>
+              </div>
+            )}
             {(tab === "expenses" || tab === "reports") && (
               <details className="filter-panel">
                 <summary>
@@ -876,7 +906,14 @@ export default function Workspace() {
                       })}
                   </>
                 ) : (
-                  <Empty title={t.empty} body={t.emptyBody} />
+                  <Empty
+                    title={
+                      tab === "expenses" && filters.categoryId
+                        ? t.emptyCategoryExpenses
+                        : t.empty
+                    }
+                    body={t.emptyBody}
+                  />
                 )}
               </section>
             )}
@@ -908,64 +945,14 @@ export default function Workspace() {
               </div>
             )}
             {tab === "reports" && (
-              <section className="report-grid">
-                {!data.report.totals.length && (
-                  <Empty title={t.noReport} body={t.emptyBody} />
-                )}
-                {data.report.totals.map((total) => (
-                  <article className="panel report-card" key={total.currency}>
-                    <h2 className="report-label">{t.total}</h2>
-                    <div className="report-total">
-                      <Money
-                        amount={total.amount}
-                        currency={total.currency}
-                        lang={lang}
-                      />
-                    </div>
-                    <p>{records(total.count, lang)}</p>
-                    {data.report.categories
-                      .filter((r) => r.currency === total.currency)
-                      .map((row) => {
-                        const category = data.catalog.categories.find(
-                          (c) => c.id === row.categoryId,
-                        );
-                        const scaled = (v: string) =>
-                          BigInt(
-                            v
-                              .replace(".", "")
-                              .padEnd(v.split(".")[0].length + 4, "0"),
-                          );
-                        const percent =
-                          Number(
-                            (scaled(row.amount) * 10000n) /
-                              (scaled(total.amount) || 1n),
-                          ) / 100;
-                        return (
-                          <div className="report-row" key={row.categoryId}>
-                            <div>
-                              <span className="report-category">
-                                <CategoryIcon
-                                  icon={category?.icon}
-                                  code={category?.code}
-                                />
-                                {category ? categoryName(category, t) : "—"}
-                              </span>
-                              <strong>
-                                {money(row.amount, row.currency, lang)}
-                              </strong>
-                            </div>
-                            <div className="bar-track">
-                              <div
-                                className="bar-fill"
-                                style={{ width: `${percent}%` }}
-                              />
-                            </div>
-                          </div>
-                        );
-                      })}
-                  </article>
-                ))}
-              </section>
+              <CategoryReport
+                report={data.report}
+                categories={data.catalog.categories}
+                lang={lang}
+                t={t}
+                totalLabel={t.total}
+                emptyBody={t.emptyBody}
+              />
             )}
             {tab === "categories" && (
               <>
@@ -985,6 +972,7 @@ export default function Workspace() {
                   lang={lang}
                   t={t}
                   busy={busy}
+                  onOpen={openCategoryExpenses}
                   perform={action}
                   reload={async () => {
                     await load();
@@ -1217,6 +1205,7 @@ function CatalogEditor({
   lang,
   t,
   busy,
+  onOpen,
   perform,
   reload,
 }: {
@@ -1225,6 +1214,7 @@ function CatalogEditor({
   lang: Language;
   t: Copy;
   busy: boolean;
+  onOpen: (categoryId: string) => void;
   perform: (fn: () => Promise<void>) => Promise<void>;
   reload: () => Promise<void>;
 }) {
@@ -1321,7 +1311,16 @@ function CatalogEditor({
                       onChange={(event) => setEditName(event.target.value)}
                     />
                   ) : (
-                    <strong>{categoryName(item, t)}</strong>
+                    <button
+                      type="button"
+                      className="category-open"
+                      aria-label={`${t.viewExpenses}: ${categoryName(item, t)}`}
+                      disabled={busy}
+                      onClick={() => onOpen(item.id)}
+                    >
+                      <strong>{categoryName(item, t)}</strong>
+                      <ChevronRight size={20} aria-hidden="true" />
+                    </button>
                   )}
                   {item.archived && <small>{t.archived}</small>}
                 </div>

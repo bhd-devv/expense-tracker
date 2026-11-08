@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using ExpenseTracker.Api.Features.Reports;
 using ExpenseTracker.Api.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,9 +14,6 @@ public sealed record ExpensePage(IReadOnlyList<ExpenseDto> Items, int Page, bool
 public sealed record DraftDto(Guid Id, string Status, string? Amount, string Currency, string Description, string Transcript,
     DateOnly Date, Guid? CategoryId, string? ErrorCode, int Version, Guid? ExpenseId);
 public sealed record CreateDraftRequest(Guid RequestId, string Text, string? Mode = null);
-public sealed record ReportRow(string Currency, Guid CategoryId, string Amount, int Count);
-public sealed record ReportTotal(string Currency, string Amount, int Count);
-public sealed record ReportDto(IReadOnlyList<ReportTotal> Totals, IReadOnlyList<ReportRow> Categories);
 public sealed record VersionRequest(int Version);
 public sealed record DraftEditRequest(string? Amount, string Currency, string Description, Guid? CategoryId, DateOnly Date, int Version);
 

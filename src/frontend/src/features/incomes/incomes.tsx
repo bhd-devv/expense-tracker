@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ChartPie,
   ChevronLeft,
   ChevronRight,
   PencilLine,
@@ -16,6 +17,7 @@ import {
   catalogSchema,
   itemSchema,
   nothing,
+  reportSchema,
   request,
   type Catalog,
   type Item,
@@ -24,6 +26,7 @@ import {
 import { money, type Copy, type Language } from "@/lib/i18n";
 import { CategoryIcon } from "@/features/categories/category-icon";
 import IconPicker from "@/features/categories/icon-picker";
+import CategoryReport from "@/features/reports/category-report";
 import {
   incomePageSchema,
   incomeSchema,
@@ -61,6 +64,11 @@ export default function Incomes({
 }) {
   const [catalog, setCatalog] = useState<Catalog>();
   const [page, setPage] = useState<z.infer<typeof incomePageSchema>>();
+  const [reportsView, setReportsView] = useState(false);
+  const [report, setReport] = useState<{
+    query: string;
+    value: z.infer<typeof reportSchema>;
+  }>();
   const [filters, setFilters] = useState({
     from: "",
     to: "",
@@ -85,19 +93,30 @@ export default function Incomes({
       .filter(([, v]) => v !== "")
       .map(([k, v]) => [k, String(v)]),
   ).toString();
+  const reportParams = new URLSearchParams(query);
+  reportParams.delete("page");
+  const reportQuery = reportParams.toString();
   const load = useCallback(async () => {
     const version = ++sequence.current;
-    const [nextCatalog, nextPage] = await Promise.all([
+    const [nextCatalog, nextPage, nextReport] = await Promise.all([
       request("/income-categories", catalogSchema),
       request(`/incomes?${query}`, incomePageSchema),
+      reportsView
+        ? request(`/income-reports?${reportQuery}`, reportSchema)
+        : undefined,
     ]);
     if (version === sequence.current) {
       setCatalog(nextCatalog);
       setPage(nextPage);
+      setReport(
+        nextReport ? { query: reportQuery, value: nextReport } : undefined,
+      );
     }
-  }, [query]);
+  }, [query, reportQuery, reportsView]);
   const refresh = useCallback(async () => {
     setLoading(true);
+    setFault("");
+    setReport(undefined);
     try {
       await load();
     } catch (error) {
@@ -126,7 +145,13 @@ export default function Incomes({
   }, [storageKey]);
   useEffect(() => {
     let active = true;
-    void load()
+    void Promise.resolve()
+      .then(() => {
+        if (!active) return;
+        setLoading(true);
+        setFault("");
+        return load();
+      })
       .catch((error) => {
         if (active) setFault(failure(error, t));
       })
@@ -139,9 +164,10 @@ export default function Incomes({
     window.addEventListener("focus", focus);
     return () => {
       active = false;
+      sequence.current += 1;
       window.removeEventListener("focus", focus);
     };
-  }, [load, refresh, refreshVersion, t]);
+  }, [categoriesView, load, refresh, refreshVersion, t]);
   async function mutate(operation: Pending) {
     if (activeMutation.current) return;
     activeMutation.current = true;
@@ -188,12 +214,34 @@ export default function Incomes({
   }
   const blocked = busy || !!pending;
   const items = catalog?.categories ?? [];
+  const selectedCategory = items.find((item) => item.id === filters.categoryId);
+  function changeFilters(next: typeof filters) {
+    sequence.current += 1;
+    setReport(undefined);
+    setLoading(true);
+    setFault("");
+    setFilters(next);
+  }
+  function openCategoryIncomes(categoryId: string) {
+    sequence.current += 1;
+    setPage(undefined);
+    setLoading(true);
+    setFault("");
+    setNotice("");
+    setReportsView(false);
+    setFilters({ from: "", to: "", categoryId, page: 0 });
+    onIncomes();
+  }
   return (
     <div className="income-workspace">
       <div className="income-toolbar">
         <button
           className="button secondary"
-          onClick={categoriesView ? onIncomes : onCategories}
+          onClick={() => {
+            setReportsView(false);
+            if (categoriesView) onIncomes();
+            else onCategories();
+          }}
         >
           {categoriesView ? (
             <ChevronLeft size={20} aria-hidden="true" />
@@ -202,6 +250,27 @@ export default function Incomes({
           )}
           {categoriesView ? t.incomes : t.incomeCategories}
         </button>
+        {!categoriesView && (
+          <button
+            className="button secondary"
+            aria-pressed={reportsView}
+            onClick={() => {
+              sequence.current += 1;
+              setReport(undefined);
+              setLoading(true);
+              setFault("");
+              setNotice("");
+              setReportsView(!reportsView);
+            }}
+          >
+            {reportsView ? (
+              <ChevronLeft size={20} aria-hidden="true" />
+            ) : (
+              <ChartPie size={20} aria-hidden="true" />
+            )}
+            {reportsView ? t.incomes : t.reports}
+          </button>
+        )}
         <button
           className="icon-button"
           aria-label={t.refresh}
@@ -245,12 +314,19 @@ export default function Incomes({
             {items.map((item) => (
               <div className="catalog-item" key={item.id}>
                 <div className="catalog-row">
-                  <div className="catalog-name">
+                  <button
+                    type="button"
+                    className="catalog-name category-open"
+                    aria-label={`${t.viewIncomes}: ${item.name}`}
+                    disabled={blocked}
+                    onClick={() => openCategoryIncomes(item.id)}
+                  >
                     <span className="category-icon">
                       <CategoryIcon icon={item.icon} />
                     </span>
                     <strong>{item.name}</strong>
-                  </div>
+                    <ChevronRight size={20} aria-hidden="true" />
+                  </button>
                   <div className="record-actions">
                     <button
                       className="icon-button"
@@ -356,29 +432,35 @@ export default function Incomes({
         </div>
       ) : (
         <>
-          <section className="panel income-summary">
-            <span>{t.incomeTotal}</span>
-            <strong>{money(page.total, page.currency, lang)}</strong>
-          </section>
-          <div className="section-heading">
-            <h2>{t.incomes}</h2>
-            <button
-              className="button primary"
-              disabled={blocked || !items.length}
-              onClick={() => setEditor("new")}
-            >
-              <Plus size={20} aria-hidden="true" />
-              {t.addIncome}
-            </button>
-          </div>
-          {!items.length && (
-            <div className="panel">
-              <p>{t.incomeCategoryHint}</p>
-              <button className="button secondary" onClick={onCategories}>
-                {t.incomeCategories}
-                <ChevronRight size={20} aria-hidden="true" />
-              </button>
-            </div>
+          {reportsView ? (
+            <h2>{t.incomeReports}</h2>
+          ) : (
+            <>
+              <section className="panel income-summary">
+                <span>{t.incomeTotal}</span>
+                <strong>{money(page.total, page.currency, lang)}</strong>
+              </section>
+              <div className="section-heading">
+                <h2>{selectedCategory?.name ?? t.incomes}</h2>
+                <button
+                  className="button primary"
+                  disabled={blocked || !items.length}
+                  onClick={() => setEditor("new")}
+                >
+                  <Plus size={20} aria-hidden="true" />
+                  {t.addIncome}
+                </button>
+              </div>
+              {!items.length && (
+                <div className="panel">
+                  <p>{t.incomeCategoryHint}</p>
+                  <button className="button secondary" onClick={onCategories}>
+                    {t.incomeCategories}
+                    <ChevronRight size={20} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
+            </>
           )}
           <details className="filter-panel">
             <summary>{t.filters}</summary>
@@ -389,7 +471,7 @@ export default function Incomes({
                   type="date"
                   value={filters.from}
                   onChange={(event) =>
-                    setFilters({
+                    changeFilters({
                       ...filters,
                       from: event.target.value,
                       page: 0,
@@ -403,7 +485,11 @@ export default function Incomes({
                   type="date"
                   value={filters.to}
                   onChange={(event) =>
-                    setFilters({ ...filters, to: event.target.value, page: 0 })
+                    changeFilters({
+                      ...filters,
+                      to: event.target.value,
+                      page: 0,
+                    })
                   }
                 />
               </label>
@@ -412,7 +498,7 @@ export default function Incomes({
                 <select
                   value={filters.categoryId}
                   onChange={(event) =>
-                    setFilters({
+                    changeFilters({
                       ...filters,
                       categoryId: event.target.value,
                       page: 0,
@@ -429,91 +515,123 @@ export default function Incomes({
               </label>
             </div>
           </details>
-          <section className="expense-list">
-            {!page.items.length && (
-              <div className="empty">
-                <h2>{t.emptyIncomes}</h2>
-                <p>{t.incomeHint}</p>
-              </div>
-            )}
-            {page.items.map((income) => {
-              const category = items.find(
-                (item) => item.id === income.categoryId,
-              );
-              return (
-                <div className="income-row" key={income.id}>
-                  <div className="expense-description">
-                    <span className="category-icon">
-                      <CategoryIcon icon={category?.icon} />
-                    </span>
-                    <div>
-                      <strong>{income.description}</strong>
-                      <small className="expense-meta">
-                        {category?.name ?? "—"} ·{" "}
-                        <time dateTime={income.date}>
-                          {new Intl.DateTimeFormat(lang, {
-                            dateStyle: "medium",
-                          }).format(new Date(`${income.date}T12:00:00`))}
-                        </time>
-                      </small>
+          {reportsView ? (
+            !loading && report?.query === reportQuery ? (
+              <CategoryReport
+                report={report.value}
+                categories={items}
+                lang={lang}
+                t={t}
+                totalLabel={t.incomeTotal}
+                emptyBody={t.incomeReportHint}
+              />
+            ) : (
+              !loading && (
+                <button
+                  className="button secondary"
+                  onClick={() => void refresh()}
+                >
+                  {t.retry}
+                </button>
+              )
+            )
+          ) : (
+            <>
+              <section className="expense-list">
+                {!page.items.length && (
+                  <div className="empty">
+                    <h2>
+                      {filters.categoryId
+                        ? t.emptyCategoryIncomes
+                        : t.emptyIncomes}
+                    </h2>
+                    <p>{t.incomeHint}</p>
+                  </div>
+                )}
+                {page.items.map((income) => {
+                  const category = items.find(
+                    (item) => item.id === income.categoryId,
+                  );
+                  return (
+                    <div className="income-row" key={income.id}>
+                      <div className="expense-description">
+                        <span className="category-icon">
+                          <CategoryIcon icon={category?.icon} />
+                        </span>
+                        <div>
+                          <strong>{income.description}</strong>
+                          <small className="expense-meta">
+                            {category?.name ?? "—"} ·{" "}
+                            <time dateTime={income.date}>
+                              {new Intl.DateTimeFormat(lang, {
+                                dateStyle: "medium",
+                              }).format(new Date(`${income.date}T12:00:00`))}
+                            </time>
+                          </small>
+                        </div>
+                      </div>
+                      <strong className="income-amount">
+                        +{money(income.amount, income.currency, lang)}
+                      </strong>
+                      <div className="record-actions">
+                        <button
+                          className="icon-button"
+                          aria-label={`${t.edit}: ${income.description}`}
+                          disabled={blocked}
+                          onClick={() => setEditor(income)}
+                        >
+                          <PencilLine size={20} aria-hidden="true" />
+                        </button>
+                        <button
+                          className="icon-button danger"
+                          aria-label={`${t.remove}: ${income.description}`}
+                          disabled={blocked}
+                          onClick={() => {
+                            if (
+                              window.confirm(
+                                `${t.confirmDeleteIncome}\n${income.description}`,
+                              )
+                            )
+                              void mutate({
+                                resource: "incomes",
+                                id: income.id,
+                                method: "DELETE",
+                                version: income.version,
+                              });
+                          }}
+                        >
+                          <Trash2 size={20} aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                  <strong className="income-amount">
-                    +{money(income.amount, income.currency, lang)}
-                  </strong>
-                  <div className="record-actions">
-                    <button
-                      className="icon-button"
-                      aria-label={`${t.edit}: ${income.description}`}
-                      disabled={blocked}
-                      onClick={() => setEditor(income)}
-                    >
-                      <PencilLine size={20} aria-hidden="true" />
-                    </button>
-                    <button
-                      className="icon-button danger"
-                      aria-label={`${t.remove}: ${income.description}`}
-                      disabled={blocked}
-                      onClick={() => {
-                        if (
-                          window.confirm(
-                            `${t.confirmDeleteIncome}\n${income.description}`,
-                          )
-                        )
-                          void mutate({
-                            resource: "incomes",
-                            id: income.id,
-                            method: "DELETE",
-                            version: income.version,
-                          });
-                      }}
-                    >
-                      <Trash2 size={20} aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </section>
-          <div className="pagination">
-            <button
-              className="button secondary"
-              disabled={loading || !filters.page}
-              onClick={() => setFilters({ ...filters, page: filters.page - 1 })}
-            >
-              {t.previous}
-            </button>
-            <span>
-              {t.page} {filters.page + 1}
-            </span>
-            <button
-              className="button secondary"
-              disabled={loading || !page.hasMore}
-              onClick={() => setFilters({ ...filters, page: filters.page + 1 })}
-            >
-              {t.next}
-            </button>
-          </div>
+                  );
+                })}
+              </section>
+              <div className="pagination">
+                <button
+                  className="button secondary"
+                  disabled={loading || !filters.page}
+                  onClick={() =>
+                    changeFilters({ ...filters, page: filters.page - 1 })
+                  }
+                >
+                  {t.previous}
+                </button>
+                <span>
+                  {t.page} {filters.page + 1}
+                </span>
+                <button
+                  className="button secondary"
+                  disabled={loading || !page.hasMore}
+                  onClick={() =>
+                    changeFilters({ ...filters, page: filters.page + 1 })
+                  }
+                >
+                  {t.next}
+                </button>
+              </div>
+            </>
+          )}
         </>
       )}
       {picker && (

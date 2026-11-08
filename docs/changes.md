@@ -3,6 +3,8 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 035 — [Звіти доходів за категоріями](../.agents/changelog/035-income-category-reports.md)
+- 034 — [Відкриття записів категорії](../.agents/changelog/034-category-record-lists.md)
 - 033 — [Видиме видалення накопичувальних рахунків](../.agents/changelog/033-delete-savings.md)
 - 032 — [Доходи з окремими категоріями](../.agents/changelog/032-incomes.md)
 - 031 — [Компактний дизайн трекера завдань із модальними вікнами](../.agents/changelog/031-tasks-premium-design.md)

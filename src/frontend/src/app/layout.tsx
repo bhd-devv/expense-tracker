@@ -4,13 +4,14 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Lime · Expense tracker",
-  description: "Витрати під контролем. Your money, in focus.",
+  description:
+    "Витрати, доходи й накопичувальні рахунки. Expenses, income and savings.",
 };
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#f6f7f3",
+  themeColor: "#f5f5f1",
 };
 
 export default function Layout({

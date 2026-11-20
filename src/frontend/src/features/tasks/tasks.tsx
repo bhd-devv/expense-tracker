@@ -86,9 +86,9 @@ export default function Tasks() {
     <main className="tasks-shell">
       <header className="tasks-header">
         <span className="tasks-brand">
-          <span className="tasks-brand-mark">
-            <Leaf size={20} aria-hidden="true" />
-          </span>{" "}
+          <span className="brand-mark">
+            <Leaf aria-hidden="true" />
+          </span>
           Lime
         </span>
         <span className="tasks-app-name">{t.title}</span>
@@ -356,7 +356,7 @@ function TaskBoard({ profile }: { profile: Profile }) {
             {data && current
               ? due.length && completed === due.length
                 ? t.allDone
-                : `${t.remaining} · ${due.length - completed}`
+                : `${t.remaining} ${due.length - completed}`
               : t.loading}
           </span>
         </div>
@@ -594,14 +594,6 @@ function TaskBoard({ profile }: { profile: Profile }) {
               </span>
               <h2>{data.items.length ? t.restTitle : t.emptyTitle}</h2>
               <p>{data.items.length ? t.restBody : t.emptyBody}</p>
-              <button
-                className="quiet"
-                disabled={locked}
-                onClick={() => addButton.current?.click()}
-              >
-                <Plus size={18} aria-hidden="true" />
-                {t.add}
-              </button>
             </div>
           )
         ) : null}

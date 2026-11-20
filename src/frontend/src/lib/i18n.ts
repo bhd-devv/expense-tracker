@@ -1,7 +1,7 @@
 export type Language = "uk" | "en";
 
 const en = {
-  brand: "EXPENSE TRACKER",
+  brand: "Expense tracker",
   overview: "Overview",
   expenses: "Expenses",
   reports: "Reports",
@@ -73,8 +73,10 @@ const en = {
   allIcons: "All icons",
   noIcons: "No icons found. Try another search.",
   settings: "Settings",
+  settingsNav: "Settings",
   add: "Add",
-  monthSpending: "This month",
+  monthSpending: "Spending this month",
+  reportEmptyBody: "Choose a different date range or category",
   recent: "Recent expenses",
   seeAll: "All",
   empty: "No expenses yet",
@@ -84,8 +86,6 @@ const en = {
   manualMode: "Manual",
   aiMode: "AI · text or voice",
   useAi: "Use AI for expense entry",
-  manualEntry: "Enter amount, category and details",
-  manualHint: "Fill in the fields. You can change today’s date.",
   clarifyDate:
     "Choose the expense date: the date in the description was unclear.",
   placeholder: "Coffee 85 UAH…",
@@ -176,7 +176,7 @@ const en = {
 };
 
 const uk: typeof en = {
-  brand: "ТРЕКЕР ВИТРАТ",
+  brand: "Трекер витрат",
   overview: "Огляд",
   expenses: "Витрати",
   reports: "Звіти",
@@ -247,8 +247,10 @@ const uk: typeof en = {
   allIcons: "Усі іконки",
   noIcons: "Іконок не знайдено. Спробуйте інший запит.",
   settings: "Налаштування",
+  settingsNav: "Параметри",
   add: "Додати",
-  monthSpending: "Цього місяця",
+  monthSpending: "Витрати за місяць",
+  reportEmptyBody: "Виберіть інший період або категорію",
   recent: "Останні витрати",
   seeAll: "Усі",
   empty: "Витрат ще немає",
@@ -258,8 +260,6 @@ const uk: typeof en = {
   manualMode: "Вручну",
   aiMode: "AI · текст або голос",
   useAi: "Використовувати AI для введення витрат",
-  manualEntry: "Вказати суму, категорію та деталі",
-  manualHint: "Заповніть поля. Сьогоднішню дату можна змінити.",
   clarifyDate: "Виберіть дату витрати: дата в описі неоднозначна.",
   placeholder: "Кава 85 грн…",
   parse: "Далі",

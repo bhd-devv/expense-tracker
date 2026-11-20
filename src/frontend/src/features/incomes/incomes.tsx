@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ChartPie,
+  ChevronDown,
+  SlidersHorizontal,
   ChevronLeft,
   ChevronRight,
   PencilLine,
@@ -23,7 +25,8 @@ import {
   type Item,
   type Profile,
 } from "@/lib/api";
-import { money, type Copy, type Language } from "@/lib/i18n";
+import { type Copy, type Language } from "@/lib/i18n";
+import Money from "@/components/money";
 import { CategoryIcon } from "@/features/categories/category-icon";
 import IconPicker from "@/features/categories/icon-picker";
 import CategoryReport from "@/features/reports/category-report";
@@ -438,10 +441,16 @@ export default function Incomes({
             <>
               <section className="panel income-summary">
                 <span>{t.incomeTotal}</span>
-                <strong>{money(page.total, page.currency, lang)}</strong>
+                <strong className="report-total">
+                  <Money
+                    amount={page.total}
+                    currency={page.currency}
+                    lang={lang}
+                  />
+                </strong>
               </section>
               <div className="section-heading">
-                <h2>{selectedCategory?.name ?? t.incomes}</h2>
+                {selectedCategory && <h2>{selectedCategory.name}</h2>}
                 <button
                   className="button primary"
                   disabled={blocked || !items.length}
@@ -463,7 +472,20 @@ export default function Incomes({
             </>
           )}
           <details className="filter-panel">
-            <summary>{t.filters}</summary>
+            <summary>
+              <SlidersHorizontal aria-hidden="true" />
+              {t.filters}
+              {[filters.from, filters.to, filters.categoryId].some(Boolean) && (
+                <span className="filter-count">
+                  {
+                    [filters.from, filters.to, filters.categoryId].filter(
+                      Boolean,
+                    ).length
+                  }
+                </span>
+              )}
+              <ChevronDown className="filter-chevron" aria-hidden="true" />
+            </summary>
             <div className="filters">
               <label>
                 {t.from}
@@ -571,7 +593,12 @@ export default function Incomes({
                         </div>
                       </div>
                       <strong className="income-amount">
-                        +{money(income.amount, income.currency, lang)}
+                        +
+                        <Money
+                          amount={income.amount}
+                          currency={income.currency}
+                          lang={lang}
+                        />
                       </strong>
                       <div className="record-actions">
                         <button

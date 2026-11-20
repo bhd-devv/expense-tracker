@@ -96,6 +96,11 @@ export default function IconPicker({
           placeholder={t.searchIcons}
           value={search}
           onChange={(event) => setSearch(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            onClose();
+          }}
         />
       </label>
       {library && (

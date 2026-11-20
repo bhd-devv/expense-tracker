@@ -50,11 +50,11 @@ import {
   categoryName,
   dictionaries,
   language,
-  money,
-  currencySymbol,
+  records,
   type Copy,
   type Language,
 } from "@/lib/i18n";
+import Money from "@/components/money";
 import { telegram } from "@/lib/telegram";
 import { applyTheme } from "@/lib/theme";
 import {
@@ -80,6 +80,7 @@ type Editor =
   | { kind: "draft"; value: Draft }
   | { kind: "expense"; value: Expense };
 type Data = {
+  key: string;
   catalog: Catalog;
   page: z.infer<typeof pageSchema>;
   report: z.infer<typeof reportSchema>;
@@ -92,26 +93,6 @@ const nav = [
   { key: "categories", Icon: Tags },
   { key: "settings", Icon: Settings2 },
 ] as const;
-function Money({
-  amount,
-  currency,
-  lang,
-}: {
-  amount: string;
-  currency: string;
-  lang: Language;
-}) {
-  const formatted = money(amount, currency, lang);
-  const symbol = currencySymbol(currency);
-  return (
-    <span className="money">
-      <span>{formatted.slice(0, -(symbol.length + 1))}</span>{" "}
-      <span className="money-currency" title={currency}>
-        {symbol}
-      </span>
-    </span>
-  );
-}
 function errorText(error: unknown, t: Copy) {
   if (!(error instanceof ApiError)) return t.connection;
   if (error.code === "unknown") return t.unknown;
@@ -162,19 +143,20 @@ export default function Workspace() {
       .map(([k, v]) => [k, String(v)]),
   ).toString();
   const month = profile?.today?.slice(0, 7);
+  const expenseQuery = tab === "overview" ? "page=0" : query;
+  const reportQuery = tab === "overview" && month ? `from=${month}-01` : query;
+  const dataKey = `${expenseQuery}|${reportQuery}`;
   const loadVersion = useRef(0);
   const load = useCallback(async () => {
     const version = ++loadVersion.current;
     const [catalog, page, report] = await Promise.all([
       request("/catalog", catalogSchema),
-      request(`/expenses?${tab === "overview" ? "page=0" : query}`, pageSchema),
-      request(
-        `/reports?${tab === "overview" && month ? `from=${month}-01` : query}`,
-        reportSchema,
-      ),
+      request(`/expenses?${expenseQuery}`, pageSchema),
+      request(`/reports?${reportQuery}`, reportSchema),
     ]);
-    if (version === loadVersion.current) setData({ catalog, page, report });
-  }, [query, tab, month]);
+    if (version === loadVersion.current)
+      setData({ key: dataKey, catalog, page, report });
+  }, [dataKey, expenseQuery, reportQuery]);
   useEffect(() => {
     authenticate()
       .then((value) => {
@@ -422,6 +404,7 @@ export default function Workspace() {
       </main>
     );
   const catalog = data?.catalog;
+  const recordsCurrent = data?.key === dataKey;
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -432,44 +415,42 @@ export default function Workspace() {
           onClick={() => setTab("overview")}
         >
           <span className="brand-mark">
-            <Leaf size={23} />
+            <Leaf aria-hidden="true" />
           </span>
-          lime<span className="brand-dot">.</span>
+          Lime
         </a>
         <nav aria-label={t.brand}>
-          {nav.map(({ key, Icon }) => (
-            <button
-              key={key}
-              aria-label={t[key]}
-              aria-current={
-                tab === key || (key === "incomes" && tab === "incomeCategories")
-                  ? "page"
-                  : undefined
-              }
-              className={
-                tab === key || (key === "incomes" && tab === "incomeCategories")
-                  ? "selected"
-                  : ""
-              }
-              data-desktop-only={key === "expenses"}
-              onClick={() => {
-                setFault("");
-                setTab(key);
-              }}
-            >
-              <Icon size={23} strokeWidth={1.8} aria-hidden="true" />
-              <span>{t[key]}</span>
-            </button>
-          ))}
+          {nav.map(({ key, Icon }) => {
+            const active =
+              tab === key ||
+              (key === "overview" &&
+                (tab === "reports" || tab === "savings")) ||
+              (key === "incomes" && tab === "incomeCategories");
+            return (
+              <button
+                key={key}
+                aria-current={active ? "page" : undefined}
+                className={active ? "selected" : ""}
+                data-desktop-only={key === "expenses"}
+                onClick={() => {
+                  setFault("");
+                  setTab(key);
+                }}
+              >
+                <Icon aria-hidden="true" />
+                <span>{key === "settings" ? t.settingsNav : t[key]}</span>
+              </button>
+            );
+          })}
         </nav>
       </aside>
       <main className="main-content">
         <header className="topbar">
           <span className="mobile-brand">
             <span className="brand-mark">
-              <Leaf size={23} strokeWidth={1.8} aria-hidden="true" />
+              <Leaf aria-hidden="true" />
             </span>
-            lime
+            Lime
           </span>
           <button
             className="icon-button"
@@ -482,43 +463,34 @@ export default function Workspace() {
               })
             }
           >
-            <RefreshCw
-              className={busy ? "spin" : ""}
-              size={21}
-              strokeWidth={1.8}
-            />
+            <RefreshCw className={busy ? "spin" : ""} aria-hidden="true" />
           </button>
         </header>
-        {tab === "overview" ? (
-          <h1 className="sr-only">{t.overview}</h1>
-        ) : (
+        {tab !== "overview" && (
           <section className="page-heading">
             <h1>{t[tab]}</h1>
-            {tab !== "settings" &&
-              tab !== "savings" &&
-              tab !== "incomes" &&
-              tab !== "incomeCategories" && (
-                <button
-                  className="button primary"
-                  onClick={() => {
-                    if (tab === "categories") {
-                      document.getElementById(`${tab}-name`)?.focus();
-                      return;
-                    }
-                    setTab("overview");
-                    if (inputMode === "manual") {
-                      void createDraft();
-                      return;
-                    }
-                    requestAnimationFrame(() =>
-                      document.getElementById("quick-add")?.focus(),
-                    );
-                  }}
-                >
-                  <Plus size={20} />
-                  {t.add}
-                </button>
-              )}
+            {(tab === "expenses" || tab === "categories") && (
+              <button
+                className="button primary"
+                onClick={() => {
+                  if (tab === "categories") {
+                    document.getElementById(`${tab}-name`)?.focus();
+                    return;
+                  }
+                  setTab("overview");
+                  if (inputMode === "manual") {
+                    void createDraft();
+                    return;
+                  }
+                  requestAnimationFrame(() =>
+                    document.getElementById("quick-add")?.focus(),
+                  );
+                }}
+              >
+                <Plus size={20} />
+                {t.add}
+              </button>
+            )}
           </section>
         )}
         {(fault || notice) && (
@@ -571,134 +543,167 @@ export default function Workspace() {
               <>
                 <div className="overview-grid">
                   <section className="spending-card">
-                    <span className="card-kicker">{t.monthSpending}</span>
-                    {data.report.totals.length ? (
-                      data.report.totals.map((total) => (
-                        <div key={total.currency} className="spending-value">
+                    <div className="spending-heading">
+                      <h1 className="card-kicker">{t.monthSpending}</h1>
+                      {month && (
+                        <time dateTime={month}>
+                          {new Intl.DateTimeFormat(lang, {
+                            month: "long",
+                            year: "numeric",
+                            timeZone: "UTC",
+                          }).format(new Date(month + "-01T12:00:00Z"))}
+                        </time>
+                      )}
+                    </div>
+                    {recordsCurrent ? (
+                      data.report.totals.length ? (
+                        data.report.totals.map((total) => (
+                          <div key={total.currency} className="spending-value">
+                            <Money
+                              amount={total.amount}
+                              currency={total.currency}
+                              lang={lang}
+                            />
+                          </div>
+                        ))
+                      ) : (
+                        <div className="spending-value">
                           <Money
-                            amount={total.amount}
-                            currency={total.currency}
+                            amount="0"
+                            currency={profile.currency ?? "UAH"}
                             lang={lang}
                           />
                         </div>
-                      ))
+                      )
                     ) : (
-                      <div className="spending-value">
-                        <Money
-                          amount="0"
-                          currency={profile.currency ?? "UAH"}
-                          lang={lang}
-                        />
-                      </div>
+                      !fault && (
+                        <p className="spending-count" role="status">
+                          {t.loading}
+                        </p>
+                      )
                     )}
-                  </section>
-                  <section className="quick-card">
-                    <h2>{t.quickAdd}</h2>
-                    {inputMode === "manual" ? (
-                      <div className="manual-entry">
-                        <p>{t.manualHint}</p>
-                        <button
-                          id="quick-add"
-                          className="button primary"
-                          disabled={busy}
-                          onClick={() => void createDraft()}
-                        >
-                          <PencilLine size={20} aria-hidden="true" />
-                          {pending ? t.retry : t.manualEntry}
-                        </button>
-                      </div>
-                    ) : (
-                      <form
-                        onSubmit={(event) => {
-                          event.preventDefault();
-                          void createDraft();
-                        }}
-                      >
-                        <label className="sr-only" htmlFor="quick-add">
-                          {t.description}
-                        </label>
-                        <textarea
-                          id="quick-add"
-                          maxLength={2000}
-                          placeholder={t.placeholder}
-                          value={text}
-                          disabled={busy || !!pending}
-                          onChange={(event) => setText(event.target.value)}
-                        />
-                        <div className="quick-actions">
-                          <button
-                            type="button"
-                            className={`button secondary ${recording ? "recording" : ""}`}
-                            disabled={busy}
-                            aria-label={recording ? t.stop : t.voice}
-                            onClick={() => void record()}
-                          >
-                            {recording ? (
-                              <Square size={22} />
-                            ) : (
-                              <Mic size={22} strokeWidth={1.8} />
-                            )}
-                            <span>{recording ? t.stop : t.voiceShort}</span>
-                          </button>
-                          <button
-                            className="button primary"
-                            aria-label={pending ? t.retry : t.parse}
-                            disabled={busy || (!text.trim() && !pending)}
-                          >
-                            <span>{pending ? t.retry : t.parse}</span>
-                            {busy ? (
-                              <LoaderCircle size={17} className="spin" />
-                            ) : (
-                              <ChevronRight size={20} />
-                            )}
-                          </button>
-                        </div>
-                      </form>
-                    )}
-                    {(recording || busy) && (
-                      <p className="hint" role="status">
-                        {recording
-                          ? t.recording
-                          : inputMode === "manual"
-                            ? t.loading
-                            : t.processing}
+                    {recordsCurrent && (
+                      <p className="spending-count">
+                        {records(
+                          data.report.totals.reduce(
+                            (count, total) => count + total.count,
+                            0,
+                          ),
+                          lang,
+                        )}
                       </p>
                     )}
-                    {recoverId && (
-                      <button
-                        className="recover"
-                        onClick={() =>
-                          void action(async () =>
-                            showDraft(
-                              await request(
-                                `/drafts/${recoverId}`,
-                                draftSchema,
-                              ),
-                            ),
-                          )
-                        }
-                      >
-                        {t.draftStored} · {t.recover}
-                      </button>
-                    )}
                   </section>
+                  <div className="overview-actions">
+                    <section className="quick-card">
+                      {inputMode === "ai" && <h2>{t.quickAdd}</h2>}
+                      {inputMode === "manual" ? (
+                        <div className="manual-entry">
+                          <button
+                            id="quick-add"
+                            className="button primary"
+                            disabled={busy}
+                            onClick={() => void createDraft()}
+                          >
+                            <Plus aria-hidden="true" />
+                            {pending ? t.retry : t.quickAdd}
+                          </button>
+                        </div>
+                      ) : (
+                        <form
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            void createDraft();
+                          }}
+                        >
+                          <label className="sr-only" htmlFor="quick-add">
+                            {t.description}
+                          </label>
+                          <textarea
+                            id="quick-add"
+                            maxLength={2000}
+                            placeholder={t.placeholder}
+                            value={text}
+                            disabled={busy || !!pending}
+                            onChange={(event) => setText(event.target.value)}
+                          />
+                          <div className="quick-actions">
+                            <button
+                              type="button"
+                              className={`button secondary ${recording ? "recording" : ""}`}
+                              disabled={busy}
+                              aria-label={recording ? t.stop : t.voice}
+                              onClick={() => void record()}
+                            >
+                              {recording ? (
+                                <Square size={22} />
+                              ) : (
+                                <Mic size={22} strokeWidth={1.8} />
+                              )}
+                              <span>{recording ? t.stop : t.voiceShort}</span>
+                            </button>
+                            <button
+                              className="button primary"
+                              aria-label={pending ? t.retry : t.parse}
+                              disabled={busy || (!text.trim() && !pending)}
+                            >
+                              <span>{pending ? t.retry : t.parse}</span>
+                              {busy ? (
+                                <LoaderCircle size={17} className="spin" />
+                              ) : (
+                                <ChevronRight size={20} />
+                              )}
+                            </button>
+                          </div>
+                        </form>
+                      )}
+                      {(recording || busy) && (
+                        <p className="hint" role="status">
+                          {recording
+                            ? t.recording
+                            : inputMode === "manual"
+                              ? t.loading
+                              : t.processing}
+                        </p>
+                      )}
+                      {recoverId && (
+                        <button
+                          className="recover"
+                          onClick={() =>
+                            void action(async () =>
+                              showDraft(
+                                await request(
+                                  `/drafts/${recoverId}`,
+                                  draftSchema,
+                                ),
+                              ),
+                            )
+                          }
+                        >
+                          {t.draftStored} · {t.recover}
+                        </button>
+                      )}
+                    </section>
+                    <div className="overview-links">
+                      <button
+                        className="section-link"
+                        onClick={() => setTab("reports")}
+                      >
+                        <ChartPie size={24} aria-hidden="true" />
+                        <span>{t.reports}</span>
+                        <ChevronRight size={20} aria-hidden="true" />
+                      </button>
+                      <button
+                        className="section-link"
+                        onClick={() => setTab("savings")}
+                      >
+                        <PiggyBank size={24} aria-hidden="true" />
+                        <span>{t.savings}</span>
+                        <ChevronRight size={20} aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
-                <button
-                  className="savings-home-link"
-                  onClick={() => setTab("reports")}
-                >
-                  <ChartPie size={24} aria-hidden="true" />
-                  <span>{t.reports}</span>
-                  <ChevronRight size={20} aria-hidden="true" />
-                </button>
-                <button
-                  className="savings-home-link"
-                  onClick={() => setTab("savings")}
-                >
-                  <PiggyBank size={24} aria-hidden="true" />
-                  <span>{t.savings}</span>
-                  <ChevronRight size={20} aria-hidden="true" />
-                </button>
                 <div className="section-heading">
                   <div>
                     <h2>{t.recent}</h2>
@@ -816,8 +821,17 @@ export default function Workspace() {
               </details>
             )}
             {(tab === "overview" || tab === "expenses") && (
-              <section className="expense-list">
-                {data.page.items.length ? (
+              <section
+                className="expense-list"
+                aria-busy={!recordsCurrent && !fault}
+              >
+                {!recordsCurrent ? (
+                  fault ? null : (
+                    <p className="loading" role="status">
+                      {t.loading}
+                    </p>
+                  )
+                ) : data.page.items.length ? (
                   <>
                     <div className="list-head">
                       <span>{t.description}</span>
@@ -921,7 +935,7 @@ export default function Workspace() {
               <div className="pagination">
                 <button
                   className="button secondary"
-                  disabled={!filters.page}
+                  disabled={!recordsCurrent || !filters.page}
                   onClick={() =>
                     setFilters({ ...filters, page: filters.page - 1 })
                   }
@@ -934,7 +948,7 @@ export default function Workspace() {
                 </span>
                 <button
                   className="button secondary"
-                  disabled={!data.page.hasMore}
+                  disabled={!recordsCurrent || !data.page.hasMore}
                   onClick={() =>
                     setFilters({ ...filters, page: filters.page + 1 })
                   }
@@ -945,26 +959,43 @@ export default function Workspace() {
               </div>
             )}
             {tab === "reports" && (
-              <CategoryReport
-                report={data.report}
-                categories={data.catalog.categories}
-                lang={lang}
-                t={t}
-                totalLabel={t.total}
-                emptyBody={t.emptyBody}
-              />
+              <>
+                <button
+                  className="quiet section-back"
+                  onClick={() => setTab("overview")}
+                >
+                  <ChevronLeft aria-hidden="true" />
+                  {t.overview}
+                </button>
+                {recordsCurrent ? (
+                  <CategoryReport
+                    report={data.report}
+                    categories={data.catalog.categories}
+                    lang={lang}
+                    t={t}
+                    totalLabel={t.total}
+                    emptyBody={t.reportEmptyBody}
+                  />
+                ) : (
+                  !fault && (
+                    <p className="loading" role="status">
+                      {t.loading}
+                    </p>
+                  )
+                )}
+              </>
             )}
             {tab === "categories" && (
               <>
                 <button
-                  className="savings-home-link"
+                  className="section-link"
                   onClick={() => setTab("incomeCategories")}
                 >
                   <TrendingUp size={24} aria-hidden="true" />
                   <span>{t.incomeCategories}</span>
                   <ChevronRight size={20} aria-hidden="true" />
                 </button>
-                <h2>{t.expenseCategories}</h2>
+                <h2 className="catalog-heading">{t.expenseCategories}</h2>
                 <CatalogEditor
                   key={tab}
                   items={data.catalog.categories}

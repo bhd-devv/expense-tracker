@@ -141,7 +141,7 @@ export default function Workspace() {
   const inputMode = pending?.mode ?? profile?.inputMode ?? "ai";
   const month = profile?.today?.slice(0, 7);
   const viewQuery = new URLSearchParams({
-    scope: tab === "categories" ? "both" : expenseScope,
+    scope: tab === "categories" ? "mine" : expenseScope,
   });
   if (tab === "overview") {
     if (month) viewQuery.set("reportFrom", `${month}-01`);
@@ -187,6 +187,7 @@ export default function Workspace() {
           ? {
               key: "",
               connectionId: null,
+              needsCategorySync: false,
               catalog: {
                 categories: value.catalog.categories.filter(
                   (item) => !item.isPartner,
@@ -453,12 +454,6 @@ export default function Workspace() {
   );
   const recordsCurrent = data?.key === dataKey;
   const connected = !!data?.connectionId;
-  const filterCategories = data?.catalog.categories.filter(
-    (item) =>
-      !connected ||
-      expenseScope === "both" ||
-      !!item.isPartner === (expenseScope === "partner"),
-  );
   const filteredCategory =
     tab === "expenses" && filters.categoryId
       ? data?.catalog.categories.find((item) => item.id === filters.categoryId)
@@ -491,7 +486,6 @@ export default function Workspace() {
             setExpenseScope(scope);
             setFilters((value) => ({
               ...value,
-              categoryId: "",
               page: 0,
             }));
           }}
@@ -771,12 +765,9 @@ export default function Workspace() {
                     >
                       <option value="">{t.all}</option>
                       {recordsCurrent &&
-                        filterCategories?.map((item) => (
+                        ownCategories?.map((item) => (
                           <option key={item.id} value={item.id}>
                             {categoryName(item, t)}
-                            {connected &&
-                              expenseScope === "both" &&
-                              ` (${item.isPartner ? sharing.partner : sharing.mine})`}
                           </option>
                         ))}
                     </select>
@@ -860,11 +851,6 @@ export default function Workspace() {
                   <CategoryReport
                     report={data.report}
                     categories={data.catalog.categories}
-                    ownerLabels={
-                      connected
-                        ? { mine: sharing.mine, partner: sharing.partner }
-                        : undefined
-                    }
                     lang={lang}
                     t={t}
                     totalLabel={t.total}
@@ -881,6 +867,28 @@ export default function Workspace() {
             )}
             {tab === "categories" && (
               <>
+                {recordsCurrent && data.needsCategorySync && (
+                  <section className="panel">
+                    <p className="hint">{sharing.syncNeeded}</p>
+                    <button
+                      className="button secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        void action(async () => {
+                          await request(
+                            "/expense-sharing/sync-categories",
+                            nothing,
+                            "POST",
+                          );
+                          await load();
+                          setNotice(sharing.synced);
+                        })
+                      }
+                    >
+                      {sharing.syncCategories}
+                    </button>
+                  </section>
+                )}
                 <div className="chips">
                   <button
                     className="chip"
@@ -906,45 +914,6 @@ export default function Workspace() {
                     setProfile(await request("/profile", profileSchema));
                   }}
                 />
-                {recordsCurrent && connected && (
-                  <section
-                    className="panel"
-                    aria-labelledby="partner-categories"
-                  >
-                    <h2 id="partner-categories" className="catalog-heading">
-                      {sharing.partnerCategories}
-                    </h2>
-                    {data.catalog.categories.some((item) => item.isPartner) ? (
-                      data.catalog.categories
-                        .filter((item) => item.isPartner)
-                        .map((item) => (
-                          <div className="catalog-item" key={item.id}>
-                            <div className="catalog-name">
-                              <span className="category-icon">
-                                <CategoryIcon
-                                  icon={item.icon}
-                                  code={item.code}
-                                />
-                              </span>
-                              <div>
-                                <button
-                                  type="button"
-                                  className="category-open"
-                                  onClick={() => openCategoryExpenses(item.id)}
-                                >
-                                  <strong>{categoryName(item, t)}</strong>
-                                  <ChevronRight size={20} aria-hidden="true" />
-                                </button>
-                                {item.archived && <small>{t.archived}</small>}
-                              </div>
-                            </div>
-                          </div>
-                        ))
-                    ) : (
-                      <p className="hint">{t.emptyCategories}</p>
-                    )}
-                  </section>
-                )}
               </>
             )}
             {tab === "settings" && (

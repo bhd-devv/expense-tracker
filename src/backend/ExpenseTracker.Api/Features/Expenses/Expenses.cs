@@ -16,6 +16,7 @@ public sealed record DraftDto(Guid Id, string Status, string? Amount, string Cur
 public sealed record CreateDraftRequest(Guid RequestId, string Text, string? Mode = null);
 public sealed record VersionRequest(int Version);
 public sealed record DraftEditRequest(string? Amount, string Currency, string Description, Guid? CategoryId, DateOnly Date, int Version);
+public sealed record ExpenseSharingFilter(User Partner, bool IncludeOwn, IReadOnlyDictionary<Guid, Guid> CategoryIds);
 
 public sealed class ExpenseService(Database db, TimeProvider clock, OpenRouter ai, ILogger<ExpenseService>? logger = null)
 {
@@ -27,32 +28,50 @@ public sealed class ExpenseService(Database db, TimeProvider clock, OpenRouter a
         x.Transcript, x.Date, x.CategoryId, x.ErrorCode, x.Version, x.ExpenseId);
 
     public async Task<ExpensePage> List(User user, DateOnly? from, DateOnly? to, Guid? categoryId, int page, CancellationToken ct,
-        User? partner = null, bool includeOwn = true)
+        ExpenseSharingFilter? sharing = null)
     {
         if (page is < 0 or > 100000 || from > to) throw new ApiError("invalid_filter");
-        var query = Filter(includeOwn ? user.Id : null, partner?.Id, from, to, categoryId);
+        var query = Filter(user.Id, from, to, categoryId, sharing);
         var items = await query.OrderByDescending(x => x.Date).ThenByDescending(x => x.CreatedAt).ThenBy(x => x.Id)
             .Skip(page * 20).Take(21).ToListAsync(ct);
-        return new(items.Take(20).Select(x => partner is not null && x.UserId == partner.Id
-            ? View(x, partner, true) : View(x, user)).ToArray(), page, items.Count > 20);
+        return new(items.Take(20).Select(x => sharing is not null && x.UserId == sharing.Partner.Id
+            ? View(x, sharing.Partner, true) with { CategoryId = sharing.CategoryIds.GetValueOrDefault(x.CategoryId) }
+            : View(x, user)).ToArray(), page, items.Count > 20);
     }
 
-    private IQueryable<Expense> Filter(Guid? userId, Guid? partnerId, DateOnly? from, DateOnly? to, Guid? categoryId) =>
-        db.Expenses.AsNoTracking().Where(x => (x.UserId == userId || x.UserId == partnerId) && (from == null || x.Date >= from)
-            && (to == null || x.Date <= to) && (categoryId == null || x.CategoryId == categoryId));
+    private IQueryable<Expense> Filter(Guid userId, DateOnly? from, DateOnly? to, Guid? categoryId, ExpenseSharingFilter? sharing)
+    {
+        var expenses = db.Expenses.AsNoTracking().Where(x => (from == null || x.Date >= from) && (to == null || x.Date <= to));
+        if (sharing is null)
+            return expenses.Where(x => x.UserId == userId && (categoryId == null || x.CategoryId == categoryId));
+
+        var partnerId = sharing.Partner.Id;
+        var includeOwn = sharing.IncludeOwn;
+        if (categoryId is null)
+            return expenses.Where(x => (includeOwn && x.UserId == userId) || x.UserId == partnerId);
+
+        var partnerCategories = sharing.CategoryIds.Where(x => x.Value == categoryId).Select(x => x.Key).ToArray();
+        return expenses.Where(x => (includeOwn && x.UserId == userId && x.CategoryId == categoryId)
+            || (x.UserId == partnerId && partnerCategories.Contains(x.CategoryId)));
+    }
 
     public async Task<ReportDto> Report(User user, DateOnly? from, DateOnly? to, Guid? categoryId, CancellationToken ct,
-        User? partner = null, bool includeOwn = true)
+        ExpenseSharingFilter? sharing = null)
     {
         if (from > to) throw new ApiError("invalid_filter");
-        var rows = await Filter(includeOwn ? user.Id : null, partner?.Id, from, to, categoryId)
+        var rows = await Filter(user.Id, from, to, categoryId, sharing)
             .GroupBy(x => new { x.UserId, x.CategoryId })
             .Select(g => new { g.Key.UserId, g.Key.CategoryId, Amount = g.Sum(x => x.Amount), Count = g.Count() }).ToListAsync(ct);
-        var grouped = rows.GroupBy(x => partner is not null && x.UserId == partner.Id ? partner.Currency : user.Currency)
+        var projected = rows.Select(x => sharing is not null && x.UserId == sharing.Partner.Id
+            ? (Currency: sharing.Partner.Currency, CategoryId: sharing.CategoryIds.GetValueOrDefault(x.CategoryId), x.Amount, x.Count)
+            : (Currency: user.Currency, x.CategoryId, x.Amount, x.Count));
+        var grouped = projected.GroupBy(x => x.Currency)
             .OrderBy(group => group.Key != user.Currency).ThenBy(group => group.Key).ToArray();
         return new(grouped.Select(g => new ReportTotal(g.Key, Rules.Money(g.Sum(x => x.Amount)), g.Sum(x => x.Count))).ToArray(),
-            grouped.SelectMany(g => g.OrderByDescending(x => x.Amount)
-                .Select(x => new ReportRow(g.Key, x.CategoryId, Rules.Money(x.Amount), x.Count))).ToArray());
+            grouped.SelectMany(g => g.GroupBy(x => x.CategoryId)
+                .Select(category => new { category.Key, Amount = category.Sum(x => x.Amount), Count = category.Sum(x => x.Count) })
+                .OrderByDescending(x => x.Amount)
+                .Select(x => new ReportRow(g.Key, x.Key, Rules.Money(x.Amount), x.Count))).ToArray());
     }
 
     public async Task<Expense> Find(User user, Guid id, CancellationToken ct) =>

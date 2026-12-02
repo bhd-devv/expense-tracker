@@ -6,7 +6,7 @@
   },
   "servers": [
     {
-      "url": "http://127.0.0.1:55503/"
+      "url": "http://127.0.0.1:55513/"
     }
   ],
   "paths": {
@@ -1090,6 +1090,18 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/expense-sharing/sync-categories": {
+      "post": {
+        "tags": [
+          "ExpenseTracker.Api"
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
           }
         }
       }
@@ -2308,6 +2320,10 @@
           },
           "report": {
             "$ref": "#/components/schemas/ReportDto"
+          },
+          "needsCategorySync": {
+            "type": "boolean",
+            "default": false
           }
         }
       },

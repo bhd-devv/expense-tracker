@@ -142,6 +142,19 @@ export default function SharingSettings({
           <button
             className="button secondary"
             disabled={disabled}
+            onClick={() =>
+              void mutate(async () => {
+                await request(`${path}/sync-categories`, nothing, "POST");
+                onConnectionChanged();
+                setNotice(copy.synced);
+              })
+            }
+          >
+            {copy.syncCategories}
+          </button>
+          <button
+            className="button secondary"
+            disabled={disabled}
             onClick={() => {
               if (!window.confirm(copy.confirmDisconnect)) return;
               void mutate(async () => {

@@ -1,4 +1,5 @@
 using ExpenseTracker.Api.Infrastructure;
+using ExpenseTracker.Api.Features.ExpenseSharing;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExpenseTracker.Api.Features.Catalogs;
@@ -10,14 +11,11 @@ public sealed record CatalogItemDto(Guid Id, string Name, string? Code, bool Arc
 public sealed record CatalogRequest(string Name, bool Archived, int Version, string? Icon = null);
 public sealed record CatalogDto(IReadOnlyList<CatalogItemDto> Categories);
 
-public sealed class CatalogService(Database db, TimeProvider clock, ILogger<CatalogService>? logger = null)
+public sealed class CatalogService(Database db, TimeProvider clock, SharedCategories sharedCategories, ILogger<CatalogService>? logger = null)
 {
-    public async Task<CatalogDto> List(User user, CancellationToken ct, bool isPartner = false)
+    public async Task<CatalogDto> List(User user, CancellationToken ct)
     {
         var categories = await db.Categories.AsNoTracking().Where(x => x.UserId == user.Id).OrderBy(x => x.Name).ToArrayAsync(ct);
-        if (isPartner)
-            return new(categories.Select(x => new CatalogItemDto(x.Id, x.Name, x.Code, x.Archived, x.Version,
-                x.Icon ?? CategoryIcons.Default(x.Code), IsPartner: true)).ToArray());
         var (from, to) = Month(user);
         if (!categories.Any(x => x.MonthlyLimit is not null))
             return new(categories.Select(x => View(x, user.Currency, from, to)).ToArray());
@@ -52,7 +50,10 @@ public sealed class CatalogService(Database db, TimeProvider clock, ILogger<Cata
 
     public async Task<CatalogItemDto> Category(User user, Guid? id, CatalogRequest input, CancellationToken ct)
     {
-        await using var transaction = await db.LockUser(user, ct);
+        var (locked, connection) = id is null
+            ? await sharedCategories.LockConnection(user, ct)
+            : (await db.LockUser(user, ct), null);
+        await using var transaction = locked;
         if (id is null && await db.Categories.CountAsync(x => x.UserId == user.Id, ct) >= 50) throw new ApiError("catalog_limit");
         var category = id is null ? new Category { UserId = user.Id } : await db.Categories.SingleOrDefaultAsync(x => x.Id == id && x.UserId == user.Id, ct)
             ?? throw new ApiError("not_found", 404);
@@ -63,7 +64,13 @@ public sealed class CatalogService(Database db, TimeProvider clock, ILogger<Cata
         if (category.Name != name) category.Code = null;
         category.Name = name;
         category.Archived = input.Archived;
-        if (id is null) db.Add(category); else category.Version++;
+        if (id is null)
+        {
+            db.Add(category);
+            if (connection is { CategoriesSynchronized: true })
+                await sharedCategories.PairNew(category, connection.Partner.Id, ct);
+        }
+        else category.Version++;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         logger?.LogInformation("Category saved categoryId={CategoryId} userId={UserId} created={Created} archived={Archived} version={Version}",

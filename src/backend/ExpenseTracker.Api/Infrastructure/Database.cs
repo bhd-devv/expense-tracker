@@ -24,6 +24,7 @@ public sealed class Category
     public string Name { get; set; } = "";
     public string? Code { get; set; }
     public string? Icon { get; set; }
+    public Guid? SharingKey { get; set; }
     public decimal? MonthlyLimit { get; set; }
     public string? LimitCurrency { get; set; }
     public bool Archived { get; set; }
@@ -280,6 +281,7 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
         model.Entity<User>().Property(x => x.Version).IsConcurrencyToken();
         model.Entity<User>().Property(x => x.InputMode).HasDefaultValue("ai");
         model.Entity<Category>().HasAlternateKey(x => new { x.UserId, x.Id });
+        model.Entity<Category>().HasIndex(x => new { x.UserId, x.SharingKey }).IsUnique();
         model.Entity<Category>().HasOne<User>().WithMany().HasForeignKey(x => x.UserId);
         model.Entity<Category>().Property(x => x.Version).IsConcurrencyToken();
         model.Entity<Category>().Property(x => x.MonthlyLimit).HasPrecision(20, 4);

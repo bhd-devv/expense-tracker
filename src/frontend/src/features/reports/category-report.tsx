@@ -9,7 +9,6 @@ import { categoryName, records, type Copy, type Language } from "@/lib/i18n";
 export default function CategoryReport({
   report,
   categories,
-  ownerLabels,
   lang,
   t,
   totalLabel,
@@ -17,7 +16,6 @@ export default function CategoryReport({
 }: {
   report: components["schemas"]["ReportDto"];
   categories: Item[];
-  ownerLabels?: { mine: string; partner: string };
   lang: Language;
   t: Copy;
   totalLabel: string;
@@ -80,16 +78,6 @@ export default function CategoryReport({
                         <span className="report-row-line">
                           <span className="report-row-name">
                             {category ? categoryName(category, t) : "—"}
-                            {ownerLabels && category && (
-                              <span
-                                className="owner"
-                                data-partner={category.isPartner || undefined}
-                              >
-                                {category.isPartner
-                                  ? ownerLabels.partner
-                                  : ownerLabels.mine}
-                              </span>
-                            )}
                           </span>
                           <strong>
                             <Money

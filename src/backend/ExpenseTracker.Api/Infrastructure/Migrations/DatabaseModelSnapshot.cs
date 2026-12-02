@@ -72,6 +72,9 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("CategoriesSynchronized")
+                        .HasColumnType("boolean");
+
                     b.Property<Guid>("ConnectionId")
                         .HasColumnType("uuid");
 
@@ -121,6 +124,9 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("SharingKey")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
@@ -129,6 +135,9 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("UserId", "SharingKey")
+                        .IsUnique();
 
                     b.ToTable("Categories", t =>
                         {

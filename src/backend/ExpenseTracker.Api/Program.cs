@@ -65,6 +65,7 @@ try
     builder.Services.AddScoped<IncomeService>();
     builder.Services.AddScoped<ExpenseService>();
     builder.Services.AddScoped<ExpenseSharingService>();
+    builder.Services.AddScoped<SharedCategories>();
     builder.Services.AddSingleton<TelegramBotIdentity>();
     builder.Services.AddHttpClient("TelegramIdentity", client =>
     {

@@ -1285,6 +1285,39 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/expense-sharing/sync-categories": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description No Content */
+        204: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/expense-sharing/invite/{id}": {
     parameters: {
       query?: never;
@@ -2121,6 +2154,8 @@ export interface components {
       catalog: components["schemas"]["CatalogDto"];
       page: components["schemas"]["ExpensePage"];
       report: components["schemas"]["ReportDto"];
+      /** @default false */
+      needsCategorySync: boolean;
     };
     InboxRequest: {
       /** Format: int64 */

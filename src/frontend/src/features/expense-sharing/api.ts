@@ -11,6 +11,7 @@ export const expenseViewSchema: z.ZodType<
   catalog: catalogSchema,
   page: pageSchema,
   report: reportSchema,
+  needsCategorySync: z.boolean().default(false),
 });
 
 export const sharingStatusSchema: z.ZodType<

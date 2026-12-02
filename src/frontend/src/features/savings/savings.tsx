@@ -8,7 +8,6 @@ import {
   ChevronRight,
   PiggyBank,
   Plus,
-  RefreshCw,
   Trash2,
 } from "lucide-react";
 import { z } from "zod";
@@ -23,6 +22,8 @@ import {
   type Profile,
 } from "@/lib/api";
 import { money, type Copy, type Language } from "@/lib/i18n";
+import Money from "@/components/money";
+import DayList from "@/components/day-list";
 
 const pendingSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -263,30 +264,25 @@ export default function Savings({
   const locked = busy || !!pending;
   return (
     <section className="savings-page" aria-label={t.savings}>
-      <div className="section-heading">
+      <div className="page-heading">
         <button
-          className="quiet"
+          type="button"
+          className="back-link"
           disabled={busy}
           onClick={() => {
-            if (selected) {
-              setSelected("");
-              setPage(0);
-              setHistory(undefined);
-              setNotice("");
-            } else onHome();
+            if (!selected) return onHome();
+            setSelected("");
+            setPage(0);
+            setHistory(undefined);
+            setNotice("");
           }}
         >
-          <ChevronLeft size={20} aria-hidden="true" />
-          {selected ? t.savingsBack : t.savingsHome}
+          <ChevronLeft aria-hidden="true" />
+          {selected ? t.savingsBack : t.overview}
         </button>
-        <button
-          className="icon-button"
-          aria-label={t.refresh}
-          disabled={busy || loading}
-          onClick={() => void refresh()}
-        >
-          <RefreshCw size={20} aria-hidden="true" />
-        </button>
+        <div className="page-title">
+          <h1>{selected && account ? account.name : t.savings}</h1>
+        </div>
       </div>
       {fault && (
         <p className="feedback error" role="alert">
@@ -310,7 +306,13 @@ export default function Savings({
           </button>
         </div>
       )}
-      {loading && <p role="status">{t.loading}</p>}
+      {loading && !accounts && (
+        <div className="list-skeleton" role="status">
+          <span className="sr-only">{t.loading}</span>
+          <span className="skeleton" />
+          <span className="skeleton" />
+        </div>
+      )}
       {!loading && fault && (
         <button
           className="button secondary"
@@ -336,7 +338,9 @@ export default function Savings({
                     setNotice("");
                   }}
                 >
-                  <PiggyBank size={24} aria-hidden="true" />
+                  <span className="tile" data-tone="income" aria-hidden="true">
+                    <PiggyBank />
+                  </span>
                   <span>
                     <strong>{item.name}</strong>
                     <small>{t.savingsBalance}</small>
@@ -418,34 +422,51 @@ export default function Savings({
       ) : (
         account && (
           <>
-            <div className="panel savings-summary">
-              <div className="savings-summary-heading">
-                <h2>{account.name}</h2>
+            <section className="hero savings-summary">
+              <div className="hero-head">
+                <h2>{t.savingsBalance}</h2>
                 <button
                   type="button"
                   className="quiet danger"
                   disabled={locked}
                   onClick={() => deleteAccount(account)}
                 >
-                  <Trash2 size={20} aria-hidden="true" />
+                  <Trash2 aria-hidden="true" />
                   {t.deleteSavings}
                 </button>
               </div>
-              <p>{t.savingsBalance}</p>
-              <strong className="report-total">
-                {money(account.balance, account.currency, lang)}
-              </strong>
-              <dl>
+              <p className="hero-total">
+                <Money
+                  amount={account.balance}
+                  currency={account.currency}
+                  lang={lang}
+                />
+              </p>
+              <dl className="stats">
                 <div>
                   <dt>{t.savingsAdded}</dt>
-                  <dd>{money(account.added, account.currency, lang)}</dd>
+                  <dd>
+                    +
+                    <Money
+                      amount={account.added}
+                      currency={account.currency}
+                      lang={lang}
+                    />
+                  </dd>
                 </div>
                 <div>
                   <dt>{t.savingsSpent}</dt>
-                  <dd>{money(account.spent, account.currency, lang)}</dd>
+                  <dd>
+                    −
+                    <Money
+                      amount={account.spent}
+                      currency={account.currency}
+                      lang={lang}
+                    />
+                  </dd>
                 </div>
               </dl>
-            </div>
+            </section>
             <form
               className="panel savings-form"
               onSubmit={(event) => {
@@ -522,54 +543,61 @@ export default function Savings({
               {history?.account.id === selected && history.page === page && (
                 <>
                   {history.items.length ? (
-                    history.items.map((entry) => (
-                      <div className="savings-entry" key={entry.id}>
-                        {entry.kind === "deposit" ? (
-                          <ArrowDownLeft size={22} aria-hidden="true" />
-                        ) : (
-                          <ArrowUpRight size={22} aria-hidden="true" />
-                        )}
-                        <div>
-                          <strong>
-                            {entry.kind === "deposit"
-                              ? t.depositRecord
-                              : t.withdrawalRecord}
-                          </strong>
-                          {entry.description && <p>{entry.description}</p>}
-                          <time dateTime={entry.date}>
-                            {new Intl.DateTimeFormat(lang).format(
-                              new Date(entry.date + "T12:00:00"),
-                            )}
-                          </time>
-                        </div>
-                        <strong className="money">
-                          {entry.kind === "deposit" ? "+" : "−"}
-                          {money(entry.amount, account.currency, lang)}
-                        </strong>
-                      </div>
-                    ))
+                    <DayList
+                      rows={history.items.map((entry) => ({
+                        id: entry.id,
+                        date: entry.date,
+                        title:
+                          entry.description ||
+                          (entry.kind === "deposit"
+                            ? t.depositRecord
+                            : t.withdrawalRecord),
+                        meta: entry.description
+                          ? entry.kind === "deposit"
+                            ? t.depositRecord
+                            : t.withdrawalRecord
+                          : undefined,
+                        amount: entry.amount,
+                        currency: account.currency,
+                        sign: entry.kind === "deposit" ? "+" : "−",
+                        tone:
+                          entry.kind === "deposit" ? "income" : "withdrawal",
+                        tile:
+                          entry.kind === "deposit" ? (
+                            <ArrowDownLeft />
+                          ) : (
+                            <ArrowUpRight />
+                          ),
+                      }))}
+                      today={profile.today}
+                      lang={lang}
+                      t={t}
+                      totals={false}
+                    />
                   ) : (
                     <p className="empty">{t.emptySavingsHistory}</p>
                   )}
-                  <div className="pagination">
-                    <button
-                      className="button secondary"
-                      disabled={busy || loading || !page}
-                      onClick={() => setPage(page - 1)}
-                    >
-                      {t.previous}
-                    </button>
-                    <span>
-                      {t.page} {page + 1}
-                    </span>
-                    <button
-                      className="button secondary"
-                      disabled={busy || loading || !history.hasMore}
-                      onClick={() => setPage(page + 1)}
-                    >
-                      {t.next}
-                    </button>
-                  </div>
+                  {(page > 0 || history.hasMore) && (
+                    <div className="pagination">
+                      <button
+                        className="button secondary"
+                        disabled={busy || loading || !page}
+                        onClick={() => setPage(page - 1)}
+                      >
+                        {t.previous}
+                      </button>
+                      <span>
+                        {t.page} {page + 1}
+                      </span>
+                      <button
+                        className="button secondary"
+                        disabled={busy || loading || !history.hasMore}
+                        onClick={() => setPage(page + 1)}
+                      >
+                        {t.next}
+                      </button>
+                    </div>
+                  )}
                 </>
               )}
             </section>

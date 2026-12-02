@@ -173,6 +173,12 @@ const en = {
   refresh: "Refresh",
   draftStored: "Your draft is still here",
   recover: "Open draft",
+  spentIn: "Spent in {month}",
+  today: "Today",
+  yesterday: "Yesterday",
+  savingsShort: "Savings",
+  appearance: "Appearance",
+  moneyAndTime: "Currency and time",
 };
 
 const uk: typeof en = {
@@ -347,6 +353,12 @@ const uk: typeof en = {
   refresh: "Оновити",
   draftStored: "Ваша чернетка збережена",
   recover: "Відкрити чернетку",
+  spentIn: "Витрати за {month}",
+  today: "Сьогодні",
+  yesterday: "Вчора",
+  savingsShort: "Накопичення",
+  appearance: "Вигляд",
+  moneyAndTime: "Валюта й час",
 };
 
 export const dictionaries = { uk, en };

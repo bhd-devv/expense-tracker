@@ -1,14 +1,10 @@
 import Money from "@/components/money";
-import { ChartPie } from "lucide-react";
+import Ribbon, { palette, ribbonSegments } from "@/components/ribbon";
 import { CategoryIcon } from "@/features/categories/category-icon";
 import type { Item } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
+import { share } from "@/lib/decimal";
 import { categoryName, records, type Copy, type Language } from "@/lib/i18n";
-
-function scaled(value: string) {
-  const [whole, fraction = ""] = value.split(".");
-  return BigInt(`${whole}${fraction.padEnd(4, "0")}`);
-}
 
 export default function CategoryReport({
   report,
@@ -27,85 +23,97 @@ export default function CategoryReport({
   totalLabel: string;
   emptyBody: string;
 }) {
+  if (!report.totals.length)
+    return (
+      <div className="empty">
+        <h3>{t.noReport}</h3>
+        <p>{emptyBody}</p>
+      </div>
+    );
   return (
-    <section className="report-grid">
-      {!report.totals.length && (
-        <div className="empty">
-          <span className="empty-icon">
-            <ChartPie size={32} strokeWidth={1.8} aria-hidden="true" />
-          </span>
-          <h2>{t.noReport}</h2>
-          <p>{emptyBody}</p>
-        </div>
-      )}
+    <div className="report">
       {report.totals.map((total) => {
-        const rows = report.categories.filter(
-          (row) => row.currency === total.currency,
+        const { ranked, slots } = palette(report.categories, total.currency);
+        const segments = ribbonSegments(
+          report.categories,
+          total,
+          categories,
+          t,
         );
-        const chartTotal = scaled(total.amount) || 1n;
-        const largest = rows.reduce((amount, row) => {
-          const value = scaled(row.amount);
-          return value > amount ? value : amount;
-        }, 0n);
         return (
-          <article className="panel report-card" key={total.currency}>
-            <div className="report-summary">
-              <h2 className="report-label">{totalLabel}</h2>
-              <div className="report-total">
+          <article className="report-card" key={total.currency}>
+            <section className="hero">
+              <div className="hero-head">
+                <h2>{totalLabel}</h2>
+                <span className="hero-count">{records(total.count, lang)}</span>
+              </div>
+              <p className="hero-total">
                 <Money
                   amount={total.amount}
                   currency={total.currency}
                   lang={lang}
                 />
-              </div>
-              <p>{records(total.count, lang)}</p>
-            </div>
-            {rows.length > 0 && (
-              <ul className="report-breakdown">
-                {rows.map((row) => {
+              </p>
+              <Ribbon segments={segments} legend={false} />
+            </section>
+            {ranked.length > 0 && (
+              <ul className="report-rows">
+                {ranked.map((row) => {
                   const category = categories.find(
                     (item) => item.id === row.categoryId,
                   );
-                  const percent =
-                    Number((scaled(row.amount) * 10000n) / chartTotal) / 100;
+                  const percent = share(row.amount, total.amount);
+                  const slot = slots.get(row.categoryId) ?? "rest";
                   return (
-                    <li
-                      className="report-row"
-                      key={row.categoryId}
-                      data-leading={scaled(row.amount) === largest || undefined}
-                    >
-                      <div>
-                        <span className="report-category">
-                          <CategoryIcon
-                            icon={category?.icon}
-                            code={category?.code}
-                          />
-                          {category ? categoryName(category, t) : "—"}
-                          {ownerLabels && category && (
-                            <span
-                              className="expense-owner"
-                              data-partner={category.isPartner || undefined}
-                            >
-                              {category.isPartner
-                                ? ownerLabels.partner
-                                : ownerLabels.mine}
-                            </span>
-                          )}
-                        </span>
-                        <strong>
-                          <Money
-                            amount={row.amount}
-                            currency={row.currency}
-                            lang={lang}
-                          />
-                        </strong>
-                      </div>
-                      <div className="bar-track" aria-hidden="true">
-                        <div
-                          className="bar-fill"
-                          style={{ width: `${percent}%` }}
+                    <li className="report-row" key={row.categoryId}>
+                      <span
+                        className="tile"
+                        data-slot={slot}
+                        aria-hidden="true"
+                      >
+                        <CategoryIcon
+                          icon={category?.icon}
+                          code={category?.code}
                         />
-                      </div>
+                      </span>
+                      <span className="report-row-body">
+                        <span className="report-row-line">
+                          <span className="report-row-name">
+                            {category ? categoryName(category, t) : "—"}
+                            {ownerLabels && category && (
+                              <span
+                                className="owner"
+                                data-partner={category.isPartner || undefined}
+                              >
+                                {category.isPartner
+                                  ? ownerLabels.partner
+                                  : ownerLabels.mine}
+                              </span>
+                            )}
+                          </span>
+                          <strong>
+                            <Money
+                              amount={row.amount}
+                              currency={row.currency}
+                              lang={lang}
+                            />
+                          </strong>
+                        </span>
+                        <span className="report-row-line">
+                          <span className="meter" aria-hidden="true">
+                            <span
+                              data-slot={slot}
+                              style={{ width: `${Math.max(percent, 1)}%` }}
+                            />
+                          </span>
+                          <span className="report-row-share">
+                            {new Intl.NumberFormat(lang, {
+                              maximumFractionDigits: 1,
+                            }).format(percent)}
+                            %
+                          </span>
+                        </span>
+                      </span>
                     </li>
                   );
                 })}
@@ -114,6 +122,6 @@ export default function CategoryReport({
           </article>
         );
       })}
-    </section>
+    </div>
   );
 }

@@ -153,7 +153,7 @@
 }
 
 .task-report-summary dd svg {
-  color: var(--task-accent);
+  color: var(--task-accent-text);
   align-self: center;
 }
 
@@ -164,7 +164,7 @@
 }
 
 .task-report-rate dd {
-  color: var(--task-accent);
+  color: var(--task-accent-text);
 }
 
 .task-report-summary .task-report-streak-info {
@@ -200,25 +200,13 @@
 }
 
 .task-report-card {
-  --report-completed: var(--task-accent);
+  --report-completed: var(--task-chart);
   --report-scheduled: var(--task-border);
   --report-heat-0: var(--task-well);
-  --report-heat-1: color-mix(
-    in srgb,
-    var(--task-accent) 19%,
-    var(--task-paper)
-  );
-  --report-heat-2: color-mix(
-    in srgb,
-    var(--task-accent) 37%,
-    var(--task-paper)
-  );
-  --report-heat-3: color-mix(
-    in srgb,
-    var(--task-accent) 67%,
-    var(--task-paper)
-  );
-  --report-heat-4: var(--task-accent);
+  --report-heat-1: color-mix(in srgb, var(--task-chart) 19%, var(--task-paper));
+  --report-heat-2: color-mix(in srgb, var(--task-chart) 37%, var(--task-paper));
+  --report-heat-3: color-mix(in srgb, var(--task-chart) 67%, var(--task-paper));
+  --report-heat-4: var(--task-chart);
 }
 
 .task-report-card h2 {
@@ -301,12 +289,13 @@
   background: var(--report-heat-4);
 }
 
-.task-report-heat-cell[data-level="4"] {
-  color: var(--task-on-accent);
+.task-report-heat-cell:is([data-level="3"], [data-level="4"]) {
+  color: #fff;
 }
 
-:root[data-theme="dark"] .task-report-heat-cell[data-level="3"] {
-  color: #080e1a;
+:root[data-theme="dark"]
+  .task-report-heat-cell:is([data-level="3"], [data-level="4"]) {
+  color: var(--task-on-accent);
 }
 
 .task-report-axis {

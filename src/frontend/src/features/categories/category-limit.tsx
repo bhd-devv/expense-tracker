@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Plus } from "lucide-react";
 import { itemSchema, request, type Item } from "@/lib/api";
 import { categoryName, money, type Copy, type Language } from "@/lib/i18n";
 
@@ -61,34 +62,32 @@ export default function CategoryLimit({
   }
   return (
     <div className="category-limit">
-      <div className="category-limit-heading">
-        <span>
-          {t.monthlyLimit}
-          {limit && (
-            <>
-              {" "}
-              ·{" "}
-              {new Intl.DateTimeFormat(lang, {
-                month: "short",
-                year: "numeric",
-              }).format(new Date(limit.from + "T12:00:00"))}
-            </>
-          )}
-        </span>
-        <button
-          ref={trigger}
-          type="button"
-          className="quiet"
-          disabled={busy || open}
-          aria-label={`${limit ? t.editLimit : t.setLimit}: ${categoryName(item, t)}`}
-          onClick={() => {
-            setAmount(limit?.amount ?? "");
-            setVersion(item.version);
-            setOpen(true);
-          }}
-        >
-          {limit ? t.editLimit : t.setLimit}
-        </button>
+      <div className="category-limit-heading" data-empty={!limit || undefined}>
+        {limit && (
+          <span>
+            {t.monthlyLimit},{" "}
+            {new Intl.DateTimeFormat(lang, { month: "long" }).format(
+              new Date(limit.from + "T12:00:00"),
+            )}
+          </span>
+        )}
+        {!open && (
+          <button
+            ref={trigger}
+            type="button"
+            className="quiet"
+            disabled={busy}
+            aria-label={`${limit ? t.editLimit : t.setLimit}: ${categoryName(item, t)}`}
+            onClick={() => {
+              setAmount(limit?.amount ?? "");
+              setVersion(item.version);
+              setOpen(true);
+            }}
+          >
+            {!limit && <Plus aria-hidden="true" />}
+            {limit ? t.editLimit : t.setLimit}
+          </button>
+        )}
       </div>
       {limit && (
         <div

@@ -5,31 +5,33 @@
 }
 
 .tasks-shell {
-  --task-canvas: #f4f7fb;
+  --task-canvas: #f3f5f0;
   --task-paper: #fff;
-  --task-ink: #192235;
-  --task-muted: #52627a;
-  --task-border: #dce5f1;
-  --task-control: #76869d;
-  --task-well: #edf3fa;
-  --task-hover: #f1f6ff;
-  --task-accent: #2457d6;
-  --task-accent-hover: #1946b5;
-  --task-on-accent: #fff;
-  --task-active: #e8f0ff;
-  --task-active-line: #3561bc;
-  --task-focus: #2457d6;
-  --task-danger: #a83349;
-  --task-danger-well: #fff0f3;
-  --task-cadence-blue: #2358c8;
-  --task-cadence-blue-bg: #e9f1ff;
-  --task-cadence-teal: #12755e;
-  --task-cadence-teal-bg: #e3f5ef;
-  --task-cadence-amber: #956019;
-  --task-cadence-amber-bg: #fbf0dd;
-  --task-cadence-violet: #6951ae;
-  --task-cadence-violet-bg: #f0ebff;
-  --task-radius: 18px;
+  --task-ink: #1a1f16;
+  --task-muted: #5d6556;
+  --task-border: #dfe3d8;
+  --task-control: #8a9181;
+  --task-well: #eceee8;
+  --task-hover: #eef1ea;
+  --task-accent: #b4e05a;
+  --task-accent-hover: #a8d64b;
+  --task-on-accent: #18260a;
+  --task-accent-text: #3d6b12;
+  --task-chart: #4a7718;
+  --task-active: #e8f3d2;
+  --task-active-line: #4a7718;
+  --task-focus: #4a7718;
+  --task-danger: #b3261e;
+  --task-danger-well: #fbe9e7;
+  --task-cadence-blue: #3d6b12;
+  --task-cadence-blue-bg: #e8f3d2;
+  --task-cadence-teal: #1f6b54;
+  --task-cadence-teal-bg: #dff1ea;
+  --task-cadence-amber: #8a5a12;
+  --task-cadence-amber-bg: #f8efd9;
+  --task-cadence-violet: #5f4ea8;
+  --task-cadence-violet-bg: #eeebfa;
+  --task-radius: 20px;
   --task-edge: 12px;
   --task-agenda-inset: 12px;
   --task-easing: cubic-bezier(0.22, 1, 0.36, 1);
@@ -51,30 +53,32 @@
 }
 
 :root[data-theme="dark"] .tasks-shell {
-  --task-canvas: #101725;
-  --task-paper: #182237;
-  --task-ink: #f1f5fc;
-  --task-muted: #acbad1;
-  --task-border: #33425b;
-  --task-control: #7f92b0;
-  --task-well: #202d44;
-  --task-hover: #23324c;
-  --task-accent: #86acff;
-  --task-accent-hover: #a2c0ff;
-  --task-on-accent: #101b32;
-  --task-active: #233a66;
-  --task-active-line: #86acff;
-  --task-focus: #9abaff;
-  --task-danger: #ffacbd;
-  --task-danger-well: #3b2536;
-  --task-cadence-blue: #a1c1ff;
-  --task-cadence-blue-bg: #253e68;
-  --task-cadence-teal: #82dcc4;
-  --task-cadence-teal-bg: #1e473e;
-  --task-cadence-amber: #facd8b;
-  --task-cadence-amber-bg: #473923;
-  --task-cadence-violet: #c8b5ff;
-  --task-cadence-violet-bg: #352953;
+  --task-canvas: #141713;
+  --task-paper: #1c201a;
+  --task-ink: #eef1e8;
+  --task-muted: #a7af9d;
+  --task-border: #2f352c;
+  --task-control: #7d8574;
+  --task-well: #252a22;
+  --task-hover: #232820;
+  --task-accent: #b4e05a;
+  --task-accent-hover: #c2ea72;
+  --task-on-accent: #18260a;
+  --task-accent-text: #b4e05a;
+  --task-chart: #b4e05a;
+  --task-active: #2b3a1b;
+  --task-active-line: #b4e05a;
+  --task-focus: #b4e05a;
+  --task-danger: #ffb4a9;
+  --task-danger-well: #3a1f1c;
+  --task-cadence-blue: #b4e05a;
+  --task-cadence-blue-bg: #2b3a1b;
+  --task-cadence-teal: #7cc4b0;
+  --task-cadence-teal-bg: #1d3a31;
+  --task-cadence-amber: #e2c460;
+  --task-cadence-amber-bg: #3d3420;
+  --task-cadence-violet: #c2b5f0;
+  --task-cadence-violet-bg: #2f2a45;
 }
 
 .tasks-skip {
@@ -199,7 +203,7 @@
   inset: 2px;
   border-radius: 50%;
   background: conic-gradient(
-    var(--task-accent) 0 var(--task-progress-angle),
+    var(--task-chart) 0 var(--task-progress-angle),
     var(--task-border) var(--task-progress-angle) 1turn
   );
   mask-image: radial-gradient(
@@ -216,7 +220,7 @@
 }
 
 .tasks-progress-value strong {
-  color: var(--task-accent);
+  color: var(--task-accent-text);
   font-size: 1.5rem;
   font-weight: 600;
   letter-spacing: -0.05em;
@@ -533,7 +537,7 @@
 }
 
 .tasks-check[aria-checked="true"] > span {
-  border-color: var(--task-accent);
+  border-color: var(--task-active-line);
   color: var(--task-on-accent);
   background: var(--task-accent);
 }
@@ -723,7 +727,7 @@
   border-radius: var(--task-radius);
   background: var(--task-paper);
   color: var(--task-ink);
-  box-shadow: 0 16px 45px #07122936;
+  box-shadow: var(--shadow-dialog);
 }
 
 .tasks-dialog[open] {
@@ -733,7 +737,7 @@
 }
 
 .tasks-dialog::backdrop {
-  background: #111d3980;
+  background: var(--backdrop);
 }
 
 .tasks-dialog-heading {

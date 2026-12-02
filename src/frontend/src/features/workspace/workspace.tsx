@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ChartPie,
   TrendingUp,
   House,
   PencilLine,
@@ -15,12 +14,9 @@ import {
   Leaf,
   LoaderCircle,
   LogOut,
-  Mic,
   Plus,
-  PiggyBank,
   RefreshCw,
   Settings2,
-  Square,
   Tags,
   Trash2,
   SlidersHorizontal,
@@ -47,11 +43,9 @@ import {
   categoryName,
   dictionaries,
   language,
-  records,
   type Copy,
   type Language,
 } from "@/lib/i18n";
-import Money from "@/components/money";
 import { telegram } from "@/lib/telegram";
 import { applyTheme } from "@/lib/theme";
 import {
@@ -71,6 +65,9 @@ import {
 import SharingSettings from "@/features/expense-sharing/sharing-settings";
 import InstallWebApp from "@/features/web-app/install";
 import WebAppSignIn from "@/features/web-app/sign-in";
+import Overview, { expenseRows } from "@/features/overview/overview";
+import DayList from "@/components/day-list";
+import { palette } from "@/components/ribbon";
 
 type Tab =
   | "overview"
@@ -416,18 +413,7 @@ export default function Workspace() {
       setEditor(undefined);
     });
   }
-  async function deleteExpense(expense: Expense) {
-    if (!window.confirm(`${t.confirmDelete}\n${expense.description}`)) return;
-    await action(async () => {
-      await request(
-        `/expenses/${expense.id}?version=${expense.version}`,
-        nothing,
-        "DELETE",
-      );
-      setNotice(t.deleted);
-      await load();
-    });
-  }
+
   if (!profile)
     return (
       <main className="auth-page">
@@ -473,6 +459,48 @@ export default function Workspace() {
       expenseScope === "both" ||
       !!item.isPartner === (expenseScope === "partner"),
   );
+  const filteredCategory =
+    tab === "expenses" && filters.categoryId
+      ? data?.catalog.categories.find((item) => item.id === filters.categoryId)
+      : undefined;
+  const title =
+    tab === "overview"
+      ? t.overview
+      : tab === "expenses" && filters.categoryId
+        ? filteredCategory
+          ? categoryName(filteredCategory, t)
+          : t.category
+        : t[tab];
+  const back: { tab: Tab; label: string } | undefined =
+    tab === "reports"
+      ? { tab: "overview", label: t.overview }
+      : tab === "expenses" && filters.categoryId
+        ? { tab: "categories", label: t.categories }
+        : tab === "incomeCategories"
+          ? { tab: "incomes", label: t.incomes }
+          : undefined;
+  const scopeSwitch = (
+    <div className="expense-scope" role="group" aria-label={sharing.scope}>
+      {expenseScopes.map((scope) => (
+        <button
+          key={scope}
+          type="button"
+          aria-pressed={expenseScope === scope}
+          onClick={() => {
+            if (expenseScope === scope) return;
+            setExpenseScope(scope);
+            setFilters((value) => ({
+              ...value,
+              categoryId: "",
+              page: 0,
+            }));
+          }}
+        >
+          {sharing[scope]}
+        </button>
+      ))}
+    </div>
+  );
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -500,6 +528,9 @@ export default function Workspace() {
                 aria-current={active ? "page" : undefined}
                 className={active ? "selected" : ""}
                 data-desktop-only={key === "expenses"}
+                data-mobile-current={
+                  (key === "overview" && tab === "expenses") || undefined
+                }
                 onClick={() => {
                   setFault("");
                   setTab(key);
@@ -534,31 +565,43 @@ export default function Workspace() {
             <RefreshCw className={busy ? "spin" : ""} aria-hidden="true" />
           </button>
         </header>
-        {tab !== "overview" && (
+        {tab !== "overview" && tab !== "savings" && (
           <section className="page-heading">
-            <h1>{t[tab]}</h1>
-            {(tab === "expenses" || tab === "categories") && (
+            {back && (
               <button
-                className="button primary"
-                onClick={() => {
-                  if (tab === "categories") {
-                    document.getElementById(`${tab}-name`)?.focus();
-                    return;
-                  }
-                  setTab("overview");
-                  if (inputMode === "manual") {
-                    void createDraft();
-                    return;
-                  }
-                  requestAnimationFrame(() =>
-                    document.getElementById("quick-add")?.focus(),
-                  );
-                }}
+                type="button"
+                className="back-link"
+                onClick={() => setTab(back.tab)}
               >
-                <Plus size={20} />
-                {t.add}
+                <ChevronLeft aria-hidden="true" />
+                {back.label}
               </button>
             )}
+            <div className="page-title">
+              <h1>{title}</h1>
+              {(tab === "expenses" || tab === "categories") && (
+                <button
+                  className="button primary"
+                  onClick={() => {
+                    if (tab === "categories") {
+                      document.getElementById(`${tab}-name`)?.focus();
+                      return;
+                    }
+                    setTab("overview");
+                    if (inputMode === "manual") {
+                      void createDraft();
+                      return;
+                    }
+                    requestAnimationFrame(() =>
+                      document.getElementById("quick-add")?.focus(),
+                    );
+                  }}
+                >
+                  <Plus aria-hidden="true" />
+                  {t.add}
+                </button>
+              )}
+            </div>
           </section>
         )}
         {(fault || notice) && (
@@ -608,180 +651,42 @@ export default function Workspace() {
             key={tab === "incomeCategories" ? "incomes" : tab}
           >
             {tab === "overview" && (
-              <>
-                <div className="overview-grid">
-                  <section className="spending-card">
-                    <div className="spending-heading">
-                      <h1 className="card-kicker">{t.monthSpending}</h1>
-                      {month && (
-                        <time dateTime={month}>
-                          {new Intl.DateTimeFormat(lang, {
-                            month: "long",
-                            year: "numeric",
-                            timeZone: "UTC",
-                          }).format(new Date(month + "-01T12:00:00Z"))}
-                        </time>
-                      )}
-                    </div>
-                    {recordsCurrent ? (
-                      data.report.totals.length ? (
-                        data.report.totals.map((total) => (
-                          <div key={total.currency} className="spending-value">
-                            <Money
-                              amount={total.amount}
-                              currency={total.currency}
-                              lang={lang}
-                            />
-                          </div>
-                        ))
-                      ) : (
-                        <div className="spending-value">
-                          <Money
-                            amount="0"
-                            currency={profile.currency ?? "UAH"}
-                            lang={lang}
-                          />
-                        </div>
-                      )
-                    ) : (
-                      !fault && (
-                        <p className="spending-count" role="status">
-                          {t.loading}
-                        </p>
-                      )
-                    )}
-                    {recordsCurrent && (
-                      <p className="spending-count">
-                        {records(
-                          data.report.totals.reduce(
-                            (count, total) => count + total.count,
-                            0,
-                          ),
-                          lang,
-                        )}
-                      </p>
-                    )}
-                  </section>
-                  <div className="overview-actions">
-                    <section className="quick-card">
-                      {inputMode === "ai" && <h2>{t.quickAdd}</h2>}
-                      {inputMode === "manual" ? (
-                        <div className="manual-entry">
-                          <button
-                            id="quick-add"
-                            className="button primary"
-                            disabled={busy}
-                            onClick={() => void createDraft()}
-                          >
-                            <Plus aria-hidden="true" />
-                            {pending ? t.retry : t.quickAdd}
-                          </button>
-                        </div>
-                      ) : (
-                        <form
-                          onSubmit={(event) => {
-                            event.preventDefault();
-                            void createDraft();
-                          }}
-                        >
-                          <label className="sr-only" htmlFor="quick-add">
-                            {t.description}
-                          </label>
-                          <textarea
-                            id="quick-add"
-                            maxLength={2000}
-                            placeholder={t.placeholder}
-                            value={text}
-                            disabled={busy || !!pending}
-                            onChange={(event) => setText(event.target.value)}
-                          />
-                          <div className="quick-actions">
-                            <button
-                              type="button"
-                              className={`button secondary ${recording ? "recording" : ""}`}
-                              disabled={busy}
-                              aria-label={recording ? t.stop : t.voice}
-                              onClick={() => void record()}
-                            >
-                              {recording ? (
-                                <Square size={22} />
-                              ) : (
-                                <Mic size={22} strokeWidth={1.8} />
-                              )}
-                              <span>{recording ? t.stop : t.voiceShort}</span>
-                            </button>
-                            <button
-                              className="button primary"
-                              aria-label={pending ? t.retry : t.parse}
-                              disabled={busy || (!text.trim() && !pending)}
-                            >
-                              <span>{pending ? t.retry : t.parse}</span>
-                              {busy ? (
-                                <LoaderCircle size={17} className="spin" />
-                              ) : (
-                                <ChevronRight size={20} />
-                              )}
-                            </button>
-                          </div>
-                        </form>
-                      )}
-                      {(recording || busy) && (
-                        <p className="hint" role="status">
-                          {recording
-                            ? t.recording
-                            : inputMode === "manual"
-                              ? t.loading
-                              : t.processing}
-                        </p>
-                      )}
-                      {recoverId && (
-                        <button
-                          className="recover"
-                          onClick={() =>
-                            void action(async () =>
-                              showDraft(
-                                await request(
-                                  `/drafts/${recoverId}`,
-                                  draftSchema,
-                                ),
-                              ),
-                            )
-                          }
-                        >
-                          {t.draftStored} · {t.recover}
-                        </button>
-                      )}
-                    </section>
-                    <div className="overview-links">
-                      <button
-                        className="section-link"
-                        onClick={() => setTab("reports")}
-                      >
-                        <ChartPie size={24} aria-hidden="true" />
-                        <span>{t.reports}</span>
-                        <ChevronRight size={20} aria-hidden="true" />
-                      </button>
-                      <button
-                        className="section-link"
-                        onClick={() => setTab("savings")}
-                      >
-                        <PiggyBank size={24} aria-hidden="true" />
-                        <span>{t.savings}</span>
-                        <ChevronRight size={20} aria-hidden="true" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
-                <div className="section-heading">
-                  <div>
-                    <h2>{t.recent}</h2>
-                  </div>
-                  <button className="quiet" onClick={() => setTab("expenses")}>
-                    {t.seeAll}
-                    <ChevronRight size={20} />
-                  </button>
-                </div>
-              </>
+              <Overview
+                report={data.report}
+                categories={data.catalog.categories}
+                expenses={data.page.items}
+                current={recordsCurrent}
+                currency={profile.currency ?? "UAH"}
+                month={month}
+                today={profile.today}
+                connected={connected}
+                owners={{ mine: sharing.mine, partner: sharing.partner }}
+                scopeSwitch={connected ? scopeSwitch : undefined}
+                mode={inputMode === "manual" ? "manual" : "ai"}
+                text={text}
+                busy={busy}
+                pending={!!pending}
+                recording={recording}
+                recoverable={!!recoverId}
+                lang={lang}
+                t={t}
+                onText={setText}
+                onSubmit={() => void createDraft()}
+                onRecord={() => void record()}
+                onRecover={() =>
+                  void action(async () =>
+                    showDraft(
+                      await request(`/drafts/${recoverId}`, draftSchema),
+                    ),
+                  )
+                }
+                onReports={() => setTab("reports")}
+                onSavings={() => setTab("savings")}
+                onAll={() => setTab("expenses")}
+                onEdit={(expense) =>
+                  setEditor({ kind: "expense", value: expense })
+                }
+              />
             )}
             {(tab === "incomes" || tab === "incomeCategories") && (
               <Incomes
@@ -803,50 +708,8 @@ export default function Workspace() {
               />
             )}
             {connected &&
-              (tab === "overview" ||
-                tab === "expenses" ||
-                tab === "reports") && (
-                <div
-                  className="expense-scope"
-                  role="group"
-                  aria-label={sharing.scope}
-                >
-                  {expenseScopes.map((scope) => (
-                    <button
-                      key={scope}
-                      type="button"
-                      aria-pressed={expenseScope === scope}
-                      onClick={() => {
-                        if (expenseScope === scope) return;
-                        setExpenseScope(scope);
-                        setFilters((value) => ({
-                          ...value,
-                          categoryId: "",
-                          page: 0,
-                        }));
-                      }}
-                    >
-                      {sharing[scope]}
-                    </button>
-                  ))}
-                </div>
-              )}
-            {tab === "expenses" && filters.categoryId && recordsCurrent && (
-              <div className="category-history-heading">
-                <button className="quiet" onClick={() => setTab("categories")}>
-                  <ChevronLeft size={20} aria-hidden="true" />
-                  {t.categories}
-                </button>
-                <h2>
-                  {categoryName(
-                    data.catalog.categories.find(
-                      (item) => item.id === filters.categoryId,
-                    ) ?? { name: t.category },
-                    t,
-                  )}
-                </h2>
-              </div>
-            )}
+              (tab === "expenses" || tab === "reports") &&
+              scopeSwitch}
             {(tab === "expenses" || tab === "reports") && (
               <details className="filter-panel">
                 <summary>
@@ -921,174 +784,78 @@ export default function Workspace() {
                 </div>
               </details>
             )}
-            {(tab === "overview" || tab === "expenses") && (
-              <section
-                className="expense-list"
-                aria-busy={!recordsCurrent && !fault}
-              >
+            {tab === "expenses" && (
+              <section aria-busy={!recordsCurrent && !fault}>
                 {!recordsCurrent ? (
                   fault ? null : (
-                    <p className="loading" role="status">
-                      {t.loading}
-                    </p>
+                    <div className="list-skeleton" role="status">
+                      <span className="sr-only">{t.loading}</span>
+                      <span className="skeleton" />
+                      <span className="skeleton" />
+                      <span className="skeleton" />
+                    </div>
                   )
                 ) : data.page.items.length ? (
-                  <>
-                    <div className="list-head">
-                      <span>{t.description}</span>
-                      <span>{t.category}</span>
-                      <span>{t.date}</span>
-                      <span>{t.amount}</span>
-                      <span />
-                    </div>
-                    {data.page.items
-                      .slice(0, tab === "overview" ? 5 : 20)
-                      .map((expense) => {
-                        const cat = data.catalog.categories.find(
-                          (c) => c.id === expense.categoryId,
-                        );
-                        return (
-                          <div
-                            className="expense-row"
-                            key={expense.id}
-                            data-partner={expense.isPartner || undefined}
-                          >
-                            <div className="expense-description">
-                              <span className="category-icon">
-                                <CategoryIcon
-                                  icon={cat?.icon}
-                                  code={cat?.code}
-                                />
-                              </span>
-                              <div>
-                                <strong>{expense.description}</strong>
-                                {connected && (
-                                  <span
-                                    className="expense-owner"
-                                    data-partner={
-                                      expense.isPartner || undefined
-                                    }
-                                  >
-                                    {expense.isPartner
-                                      ? sharing.partner
-                                      : sharing.mine}
-                                  </span>
-                                )}
-                                <small className="expense-meta">
-                                  {cat ? categoryName(cat, t) : "—"}
-                                  {" · "}
-                                  {new Intl.DateTimeFormat(lang, {
-                                    day: "numeric",
-                                    month: "short",
-                                  }).format(
-                                    new Date(expense.date + "T12:00:00"),
-                                  )}
-                                </small>
-                              </div>
-                            </div>
-                            <span className="category-tag">
-                              {cat ? categoryName(cat, t) : "—"}
-                            </span>
-                            <time dateTime={expense.date}>
-                              {new Intl.DateTimeFormat(lang, {
-                                day: "numeric",
-                                month: "short",
-                              }).format(new Date(expense.date + "T12:00:00"))}
-                            </time>
-                            <strong className="expense-amount">
-                              <Money
-                                amount={expense.amount}
-                                currency={expense.currency}
-                                lang={lang}
-                              />
-                            </strong>
-                            {!expense.isPartner && (
-                              <div className="record-actions">
-                                <button
-                                  className="icon-button"
-                                  aria-label={`${t.edit}: ${expense.description}`}
-                                  title={t.edit}
-                                  disabled={busy}
-                                  onClick={() =>
-                                    setEditor({
-                                      kind: "expense",
-                                      value: expense,
-                                    })
-                                  }
-                                >
-                                  <PencilLine
-                                    size={20}
-                                    strokeWidth={1.8}
-                                    aria-hidden="true"
-                                  />
-                                </button>
-                                <button
-                                  className="icon-button danger"
-                                  aria-label={`${t.remove}: ${expense.description}`}
-                                  title={t.remove}
-                                  disabled={busy}
-                                  onClick={() => void deleteExpense(expense)}
-                                >
-                                  <Trash2
-                                    size={20}
-                                    strokeWidth={1.8}
-                                    aria-hidden="true"
-                                  />
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                  </>
-                ) : (
-                  <Empty
-                    title={
-                      tab === "expenses" && filters.categoryId
-                        ? t.emptyCategoryExpenses
-                        : t.empty
-                    }
-                    body={t.emptyBody}
+                  <DayList
+                    rows={expenseRows({
+                      items: data.page.items,
+                      categories: data.catalog.categories,
+                      slots: palette(
+                        data.report.categories,
+                        data.report.totals[0]?.currency ?? profile.currency,
+                      ).slots,
+                      connected,
+                      owners: { mine: sharing.mine, partner: sharing.partner },
+                      t,
+                      onEdit: (expense) =>
+                        setEditor({ kind: "expense", value: expense }),
+                    })}
+                    today={profile.today}
+                    lang={lang}
+                    t={t}
+                    busy={busy}
                   />
+                ) : (
+                  <div className="empty">
+                    <h3>
+                      {filters.categoryId ? t.emptyCategoryExpenses : t.empty}
+                    </h3>
+                    <p>{t.emptyBody}</p>
+                  </div>
                 )}
               </section>
             )}
-            {tab === "expenses" && (
-              <div className="pagination">
-                <button
-                  className="button secondary"
-                  disabled={!recordsCurrent || !filters.page}
-                  onClick={() =>
-                    setFilters({ ...filters, page: filters.page - 1 })
-                  }
-                >
-                  <ChevronLeft size={17} />
-                  {t.previous}
-                </button>
-                <span>
-                  {t.page} {filters.page + 1}
-                </span>
-                <button
-                  className="button secondary"
-                  disabled={!recordsCurrent || !data.page.hasMore}
-                  onClick={() =>
-                    setFilters({ ...filters, page: filters.page + 1 })
-                  }
-                >
-                  {t.next}
-                  <ChevronRight size={17} />
-                </button>
-              </div>
-            )}
+            {tab === "expenses" &&
+              recordsCurrent &&
+              (filters.page > 0 || data.page.hasMore) && (
+                <div className="pagination">
+                  <button
+                    className="button secondary"
+                    disabled={!recordsCurrent || !filters.page}
+                    onClick={() =>
+                      setFilters({ ...filters, page: filters.page - 1 })
+                    }
+                  >
+                    <ChevronLeft size={17} />
+                    {t.previous}
+                  </button>
+                  <span>
+                    {t.page} {filters.page + 1}
+                  </span>
+                  <button
+                    className="button secondary"
+                    disabled={!recordsCurrent || !data.page.hasMore}
+                    onClick={() =>
+                      setFilters({ ...filters, page: filters.page + 1 })
+                    }
+                  >
+                    {t.next}
+                    <ChevronRight size={17} />
+                  </button>
+                </div>
+              )}
             {tab === "reports" && (
               <>
-                <button
-                  className="quiet section-back"
-                  onClick={() => setTab("overview")}
-                >
-                  <ChevronLeft aria-hidden="true" />
-                  {t.overview}
-                </button>
                 {recordsCurrent ? (
                   <CategoryReport
                     report={data.report}
@@ -1114,14 +881,16 @@ export default function Workspace() {
             )}
             {tab === "categories" && (
               <>
-                <button
-                  className="section-link"
-                  onClick={() => setTab("incomeCategories")}
-                >
-                  <TrendingUp size={24} aria-hidden="true" />
-                  <span>{t.incomeCategories}</span>
-                  <ChevronRight size={20} aria-hidden="true" />
-                </button>
+                <div className="chips">
+                  <button
+                    className="chip"
+                    onClick={() => setTab("incomeCategories")}
+                  >
+                    <TrendingUp aria-hidden="true" />
+                    {t.incomeCategories}
+                    <ChevronRight aria-hidden="true" />
+                  </button>
+                </div>
                 <h2 className="catalog-heading">{t.expenseCategories}</h2>
                 <CatalogEditor
                   key={tab}
@@ -1180,16 +949,6 @@ export default function Workspace() {
             )}
             {tab === "settings" && (
               <>
-                {inTelegram && (
-                  <div className="panel web-app-setting">
-                    <InstallWebApp lang={lang} />
-                  </div>
-                )}
-                <SharingSettings
-                  lang={lang}
-                  t={t}
-                  onConnectionChanged={connectionChanged}
-                />
                 <Preferences
                   key={profile.version}
                   profile={profile}
@@ -1215,6 +974,16 @@ export default function Workspace() {
                     })
                   }
                 />
+                <SharingSettings
+                  lang={lang}
+                  t={t}
+                  onConnectionChanged={connectionChanged}
+                />
+                {inTelegram && (
+                  <div className="panel web-app-setting">
+                    <InstallWebApp lang={lang} />
+                  </div>
+                )}
               </>
             )}
           </div>
@@ -1229,19 +998,31 @@ export default function Workspace() {
           error={fault}
           onSave={saveEditor}
           onCancel={cancelEditor}
+          onDelete={
+            editor.kind === "expense"
+              ? async () => {
+                  const expense = editor.value;
+                  if (
+                    !window.confirm(
+                      `${t.confirmDelete}\n${expense.description}`,
+                    )
+                  )
+                    return;
+                  await action(async () => {
+                    await request(
+                      `/expenses/${expense.id}?version=${expense.version}`,
+                      nothing,
+                      "DELETE",
+                    );
+                    setEditor(undefined);
+                    setNotice(t.deleted);
+                    await load();
+                  });
+                }
+              : undefined
+          }
         />
       )}
-    </div>
-  );
-}
-function Empty({ title, body }: { title: string; body: string }) {
-  return (
-    <div className="empty">
-      <span className="empty-icon">
-        <ReceiptText size={32} strokeWidth={1.8} />
-      </span>
-      <h2>{title}</h2>
-      <p>{body}</p>
     </div>
   );
 }
@@ -1253,6 +1034,7 @@ function ExpenseEditor({
   error,
   onSave,
   onCancel,
+  onDelete,
 }: {
   editor: Editor;
   catalog: Catalog;
@@ -1261,6 +1043,7 @@ function ExpenseEditor({
   error: string;
   onSave: (input: ExpenseInput) => Promise<void>;
   onCancel: () => Promise<void>;
+  onDelete?: () => Promise<void>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [value, setValue] = useState({
@@ -1298,15 +1081,29 @@ function ExpenseEditor({
           <h2 id="expense-editor-title">
             {editor.kind === "draft" ? t.draft : t.edit}
           </h2>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={t.close}
-            disabled={busy}
-            onClick={() => void onCancel()}
-          >
-            <X size={21} />
-          </button>
+          <div className="dialog-top-actions">
+            {onDelete && (
+              <button
+                type="button"
+                className="icon-button danger"
+                aria-label={t.remove}
+                title={t.remove}
+                disabled={busy}
+                onClick={() => void onDelete()}
+              >
+                <Trash2 size={20} strokeWidth={1.8} aria-hidden="true" />
+              </button>
+            )}
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={t.close}
+              disabled={busy}
+              onClick={() => void onCancel()}
+            >
+              <X size={21} />
+            </button>
+          </div>
         </div>
         <div className="editor-fields">
           {editor.kind === "draft" && editor.value.errorCode && (
@@ -1715,70 +1512,102 @@ function Preferences({
         void onSave(value);
       }}
     >
-      <div className="form-grid">
-        <label>
-          {t.language}
-          <select
-            value={value.language}
-            onChange={(e) => setValue({ ...value, language: e.target.value })}
+      <fieldset className="settings-group">
+        <legend>{t.appearance}</legend>
+        <div className="field">
+          <span id="language-label">{t.language}</span>
+          <div
+            className="segmented"
+            role="radiogroup"
+            aria-labelledby="language-label"
           >
-            <option value="uk">Українська</option>
-            <option value="en">English</option>
-          </select>
-        </label>
-        <label>
-          {t.theme}
-          <select
-            value={value.theme}
-            onChange={(e) => {
-              setValue({ ...value, theme: e.target.value });
-              applyTheme(e.target.value);
-            }}
-          >
-            {["auto", "light", "dark"].map((v) => (
-              <option key={v} value={v}>
-                {v === "auto" ? t.auto : v === "light" ? t.light : t.dark}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t.timezone}
-          <input
-            required
-            maxLength={100}
-            value={value.timeZone}
-            list="timezones"
-            onChange={(e) => setValue({ ...value, timeZone: e.target.value })}
-          />
-          <datalist id="timezones">
             {[
-              "Europe/Kyiv",
-              "Europe/London",
-              "Europe/Warsaw",
-              "America/New_York",
-              "UTC",
-            ].map((v) => (
-              <option key={v}>{v}</option>
+              ["uk", "Українська"],
+              ["en", "English"],
+            ].map(([code, label]) => (
+              <label key={code}>
+                <input
+                  type="radio"
+                  name="language"
+                  value={code}
+                  checked={value.language === code}
+                  onChange={() => setValue({ ...value, language: code })}
+                />
+                <span>{label}</span>
+              </label>
             ))}
-          </datalist>
-        </label>
-        <label>
-          {t.currency}
-          <select
-            value={value.currency}
-            onChange={(e) => setValue({ ...value, currency: e.target.value })}
+          </div>
+        </div>
+        <div className="field">
+          <span id="theme-label">{t.theme}</span>
+          <div
+            className="segmented"
+            role="radiogroup"
+            aria-labelledby="theme-label"
           >
-            {currencies.map((c) => (
-              <option key={c}>{c}</option>
+            {(["auto", "light", "dark"] as const).map((theme) => (
+              <label key={theme}>
+                <input
+                  type="radio"
+                  name="theme"
+                  value={theme}
+                  checked={value.theme === theme}
+                  onChange={() => {
+                    setValue({ ...value, theme });
+                    applyTheme(theme);
+                  }}
+                />
+                <span>{t[theme]}</span>
+              </label>
             ))}
-          </select>
-        </label>
-      </div>
-      <p className="hint">{t.currencyHint}</p>
-      <fieldset className="input-mode">
+          </div>
+        </div>
+      </fieldset>
+      <fieldset className="settings-group">
+        <legend>{t.moneyAndTime}</legend>
+        <div className="form-grid">
+          <label>
+            {t.currency}
+            <select
+              value={value.currency}
+              onChange={(e) => setValue({ ...value, currency: e.target.value })}
+            >
+              {currencies.map((c) => (
+                <option key={c}>{c}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            {t.timezone}
+            <input
+              required
+              maxLength={100}
+              value={value.timeZone}
+              list="timezones"
+              onChange={(e) => setValue({ ...value, timeZone: e.target.value })}
+            />
+            <datalist id="timezones">
+              {[
+                "Europe/Kyiv",
+                "Europe/London",
+                "Europe/Warsaw",
+                "America/New_York",
+                "UTC",
+              ].map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </datalist>
+          </label>
+        </div>
+        <p className="hint">{t.currencyHint}</p>
+      </fieldset>
+      <fieldset className="settings-group">
         <legend>{t.inputMode}</legend>
-        <label>
+        <label className="switch-row">
+          <span>
+            <strong>{t.useAi}</strong>
+            <small>{value.inputMode === "ai" ? t.aiMode : t.manualMode}</small>
+          </span>
           <input
             type="checkbox"
             role="switch"
@@ -1790,12 +1619,8 @@ function Preferences({
               })
             }
           />
-          {t.useAi}
         </label>
-        <p>{value.inputMode === "ai" ? t.aiMode : t.manualMode}</p>
-      </fieldset>
-      <div className="consent">
-        <label>
+        <label className="check-row">
           <input
             type="checkbox"
             checked={value.aiConsent}
@@ -1803,10 +1628,12 @@ function Preferences({
               setValue({ ...value, aiConsent: e.target.checked })
             }
           />
-          {t.consent}
+          <span>
+            <strong>{t.consent}</strong>
+            <small>{t.consentBody}</small>
+          </span>
         </label>
-        <p>{t.consentBody}</p>
-      </div>
+      </fieldset>
       <div className="settings-actions">
         <button
           type="button"

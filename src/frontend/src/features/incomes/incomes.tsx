@@ -9,7 +9,6 @@ import {
   ChevronRight,
   PencilLine,
   Plus,
-  RefreshCw,
   Tags,
   Trash2,
   X,
@@ -30,6 +29,7 @@ import Money from "@/components/money";
 import { CategoryIcon } from "@/features/categories/category-icon";
 import IconPicker from "@/features/categories/icon-picker";
 import CategoryReport from "@/features/reports/category-report";
+import DayList from "@/components/day-list";
 import {
   incomePageSchema,
   incomeSchema,
@@ -237,52 +237,6 @@ export default function Incomes({
   }
   return (
     <div className="income-workspace">
-      <div className="income-toolbar">
-        <button
-          className="button secondary"
-          onClick={() => {
-            setReportsView(false);
-            if (categoriesView) onIncomes();
-            else onCategories();
-          }}
-        >
-          {categoriesView ? (
-            <ChevronLeft size={20} aria-hidden="true" />
-          ) : (
-            <Tags size={20} aria-hidden="true" />
-          )}
-          {categoriesView ? t.incomes : t.incomeCategories}
-        </button>
-        {!categoriesView && (
-          <button
-            className="button secondary"
-            aria-pressed={reportsView}
-            onClick={() => {
-              sequence.current += 1;
-              setReport(undefined);
-              setLoading(true);
-              setFault("");
-              setNotice("");
-              setReportsView(!reportsView);
-            }}
-          >
-            {reportsView ? (
-              <ChevronLeft size={20} aria-hidden="true" />
-            ) : (
-              <ChartPie size={20} aria-hidden="true" />
-            )}
-            {reportsView ? t.incomes : t.reports}
-          </button>
-        )}
-        <button
-          className="icon-button"
-          aria-label={t.refresh}
-          disabled={busy || loading}
-          onClick={() => void refresh()}
-        >
-          <RefreshCw size={20} aria-hidden="true" />
-        </button>
-      </div>
       {(fault || notice) && (
         <p
           className={fault ? "feedback error" : "feedback success"}
@@ -303,7 +257,13 @@ export default function Incomes({
           </button>
         </div>
       )}
-      {loading && <p role="status">{t.loading}</p>}
+      {loading && (!page || reportsView) && (
+        <div className="list-skeleton" role="status">
+          <span className="sr-only">{t.loading}</span>
+          <span className="skeleton" />
+          <span className="skeleton" />
+        </div>
+      )}
       {!catalog || !page ? (
         !loading && (
           <button className="button secondary" onClick={() => void refresh()}>
@@ -435,41 +395,70 @@ export default function Incomes({
         </div>
       ) : (
         <>
-          {reportsView ? (
-            <h2>{t.incomeReports}</h2>
-          ) : (
-            <>
-              <section className="panel income-summary">
-                <span>{t.incomeTotal}</span>
-                <strong className="report-total">
-                  <Money
-                    amount={page.total}
-                    currency={page.currency}
-                    lang={lang}
-                  />
-                </strong>
-              </section>
-              <div className="section-heading">
-                {selectedCategory && <h2>{selectedCategory.name}</h2>}
-                <button
-                  className="button primary"
-                  disabled={blocked || !items.length}
-                  onClick={() => setEditor("new")}
-                >
-                  <Plus size={20} aria-hidden="true" />
-                  {t.addIncome}
-                </button>
+          {!reportsView && (
+            <section className="hero">
+              <div className="hero-head">
+                <h2>
+                  {selectedCategory ? selectedCategory.name : t.incomeTotal}
+                </h2>
               </div>
-              {!items.length && (
-                <div className="panel">
-                  <p>{t.incomeCategoryHint}</p>
-                  <button className="button secondary" onClick={onCategories}>
-                    {t.incomeCategories}
-                    <ChevronRight size={20} aria-hidden="true" />
-                  </button>
-                </div>
+              <p className="hero-total" data-tone="income">
+                <Money
+                  amount={page.total}
+                  currency={page.currency}
+                  lang={lang}
+                />
+              </p>
+            </section>
+          )}
+          <div className="toolbar">
+            {!reportsView && (
+              <button
+                className="button primary"
+                disabled={blocked || !items.length}
+                onClick={() => setEditor("new")}
+              >
+                <Plus aria-hidden="true" />
+                {t.addIncome}
+              </button>
+            )}
+            <div className="chips">
+              <button
+                type="button"
+                className="chip"
+                aria-pressed={reportsView}
+                onClick={() => {
+                  sequence.current += 1;
+                  setReport(undefined);
+                  setLoading(true);
+                  setFault("");
+                  setNotice("");
+                  setReportsView(!reportsView);
+                }}
+              >
+                {reportsView ? (
+                  <ChevronLeft aria-hidden="true" />
+                ) : (
+                  <ChartPie aria-hidden="true" />
+                )}
+                {reportsView ? t.incomes : t.reports}
+              </button>
+              {!reportsView && (
+                <button type="button" className="chip" onClick={onCategories}>
+                  <Tags aria-hidden="true" />
+                  {t.incomeCategories}
+                </button>
               )}
-            </>
+            </div>
+          </div>
+          {!reportsView && !items.length && (
+            <div className="notice-panel">
+              <p>{t.incomeCategoryHint}</p>
+              <button className="button secondary" onClick={onCategories}>
+                {t.incomeCategories}
+                <ChevronRight aria-hidden="true" />
+              </button>
+            </div>
           )}
           <details className="filter-panel">
             <summary>
@@ -559,104 +548,66 @@ export default function Incomes({
             )
           ) : (
             <>
-              <section className="expense-list">
-                {!page.items.length && (
-                  <div className="empty">
-                    <h2>
-                      {filters.categoryId
-                        ? t.emptyCategoryIncomes
-                        : t.emptyIncomes}
-                    </h2>
-                    <p>{t.incomeHint}</p>
-                  </div>
-                )}
-                {page.items.map((income) => {
-                  const category = items.find(
-                    (item) => item.id === income.categoryId,
-                  );
-                  return (
-                    <div className="income-row" key={income.id}>
-                      <div className="expense-description">
-                        <span className="category-icon">
-                          <CategoryIcon icon={category?.icon} />
-                        </span>
-                        <div>
-                          <strong>{income.description}</strong>
-                          <small className="expense-meta">
-                            {category?.name ?? "—"} ·{" "}
-                            <time dateTime={income.date}>
-                              {new Intl.DateTimeFormat(lang, {
-                                dateStyle: "medium",
-                              }).format(new Date(`${income.date}T12:00:00`))}
-                            </time>
-                          </small>
-                        </div>
-                      </div>
-                      <strong className="income-amount">
-                        +
-                        <Money
-                          amount={income.amount}
-                          currency={income.currency}
-                          lang={lang}
-                        />
-                      </strong>
-                      <div className="record-actions">
-                        <button
-                          className="icon-button"
-                          aria-label={`${t.edit}: ${income.description}`}
-                          disabled={blocked}
-                          onClick={() => setEditor(income)}
-                        >
-                          <PencilLine size={20} aria-hidden="true" />
-                        </button>
-                        <button
-                          className="icon-button danger"
-                          aria-label={`${t.remove}: ${income.description}`}
-                          disabled={blocked}
-                          onClick={() => {
-                            if (
-                              window.confirm(
-                                `${t.confirmDeleteIncome}\n${income.description}`,
-                              )
-                            )
-                              void mutate({
-                                resource: "incomes",
-                                id: income.id,
-                                method: "DELETE",
-                                version: income.version,
-                              });
-                          }}
-                        >
-                          <Trash2 size={20} aria-hidden="true" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </section>
-              <div className="pagination">
-                <button
-                  className="button secondary"
-                  disabled={loading || !filters.page}
-                  onClick={() =>
-                    changeFilters({ ...filters, page: filters.page - 1 })
-                  }
-                >
-                  {t.previous}
-                </button>
-                <span>
-                  {t.page} {filters.page + 1}
-                </span>
-                <button
-                  className="button secondary"
-                  disabled={loading || !page.hasMore}
-                  onClick={() =>
-                    changeFilters({ ...filters, page: filters.page + 1 })
-                  }
-                >
-                  {t.next}
-                </button>
-              </div>
+              {!page.items.length ? (
+                <div className="empty">
+                  <h3>
+                    {filters.categoryId
+                      ? t.emptyCategoryIncomes
+                      : t.emptyIncomes}
+                  </h3>
+                  <p>{t.incomeHint}</p>
+                </div>
+              ) : (
+                <DayList
+                  rows={page.items.map((income) => {
+                    const category = items.find(
+                      (item) => item.id === income.categoryId,
+                    );
+                    return {
+                      id: income.id,
+                      date: income.date,
+                      title: income.description,
+                      meta: category?.name ?? t.category,
+                      amount: income.amount,
+                      currency: income.currency,
+                      sign: "+",
+                      tone: "income",
+                      tile: <CategoryIcon icon={category?.icon} />,
+                      openLabel: `${t.edit}: ${income.description}`,
+                      onOpen: () => setEditor(income),
+                    };
+                  })}
+                  today={profile.today}
+                  lang={lang}
+                  t={t}
+                  busy={blocked}
+                />
+              )}
+              {(filters.page > 0 || page.hasMore) && (
+                <div className="pagination">
+                  <button
+                    className="button secondary"
+                    disabled={loading || !filters.page}
+                    onClick={() =>
+                      changeFilters({ ...filters, page: filters.page - 1 })
+                    }
+                  >
+                    {t.previous}
+                  </button>
+                  <span>
+                    {t.page} {filters.page + 1}
+                  </span>
+                  <button
+                    className="button secondary"
+                    disabled={loading || !page.hasMore}
+                    onClick={() =>
+                      changeFilters({ ...filters, page: filters.page + 1 })
+                    }
+                  >
+                    {t.next}
+                  </button>
+                </div>
+              )}
             </>
           )}
         </>
@@ -684,6 +635,23 @@ export default function Incomes({
           busy={blocked}
           error={pending ? t.incomeUnknown : fault}
           onClose={() => setEditor(undefined)}
+          onDelete={
+            editor === "new"
+              ? undefined
+              : () => {
+                  if (
+                    window.confirm(
+                      `${t.confirmDeleteIncome}\n${editor.description}`,
+                    )
+                  )
+                    void mutate({
+                      resource: "incomes",
+                      id: editor.id,
+                      method: "DELETE",
+                      version: editor.version,
+                    });
+                }
+          }
           onRetry={pending ? () => void mutate(pending) : undefined}
           onSave={(body) =>
             void mutate({
@@ -709,6 +677,7 @@ function IncomeEditor({
   onClose,
   onSave,
   onRetry,
+  onDelete,
 }: {
   income?: Income;
   profile: Profile;
@@ -719,6 +688,7 @@ function IncomeEditor({
   onClose: () => void;
   onSave: (body: NonNullable<Pending["body"]>) => void;
   onRetry?: () => void;
+  onDelete?: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [amount, setAmount] = useState(income?.amount ?? "");
@@ -762,15 +732,29 @@ function IncomeEditor({
           <h2 id="income-editor-title">
             {income ? t.editIncome : t.addIncome}
           </h2>
-          <button
-            type="button"
-            className="icon-button"
-            disabled={busy}
-            aria-label={t.close}
-            onClick={onClose}
-          >
-            <X size={20} aria-hidden="true" />
-          </button>
+          <div className="dialog-top-actions">
+            {onDelete && (
+              <button
+                type="button"
+                className="icon-button danger"
+                aria-label={t.remove}
+                title={t.remove}
+                disabled={busy}
+                onClick={onDelete}
+              >
+                <Trash2 aria-hidden="true" />
+              </button>
+            )}
+            <button
+              type="button"
+              className="icon-button"
+              disabled={busy}
+              aria-label={t.close}
+              onClick={onClose}
+            >
+              <X aria-hidden="true" />
+            </button>
+          </div>
         </div>
         <div className="editor-fields">
           <label>

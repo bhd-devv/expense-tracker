@@ -3,6 +3,13 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 043 — [Строк сесії Lime на iPhone](../.agents/changelog/043-ios-web-app-session.md)
+- 042 — [Встановлення Lime на iPhone](../.agents/changelog/042-ios-web-app.md)
+- 041 — [Взаємний доступ до витрат](../.agents/changelog/041-expense-sharing.md)
+- 040 — [Лого під час завантаження завдань](../.agents/changelog/040-tasks-loading-logo.md)
+- 039 — [Візуальне оновлення завдань за референсом Habitify](../.agents/changelog/039-habitify-task-visuals.md)
+- 038 — [Графіки й статистика регулярних завдань](../.agents/changelog/038-task-statistics.md)
+- 037 — [Редизайн завдань за Taste Skill](../.agents/changelog/037-taste-tasks.md)
 - 036 — [Переробка інтерфейсів Lime за Unslop](../.agents/changelog/036-unslop-mini-apps.md)
 - 035 — [Звіти доходів за категоріями](../.agents/changelog/035-income-category-reports.md)
 - 034 — [Відкриття записів категорії](../.agents/changelog/034-category-record-lists.md)

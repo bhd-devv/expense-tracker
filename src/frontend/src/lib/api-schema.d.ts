@@ -214,6 +214,84 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/auth/web-app/code": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["LoginRequest"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["WebAppLoginCodeDto"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/auth/web-app/login": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["WebAppSignInRequest"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ProfileDto"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/auth/logout": {
     parameters: {
       query?: never;
@@ -1056,6 +1134,227 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/expense-view": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          scope?: string;
+          from?: string;
+          to?: string;
+          categoryId?: string;
+          page?: number;
+          reportFrom?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ExpenseView"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/expense-sharing": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["SharingStatus"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/expense-sharing/invite": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["SharingInvitation"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/expense-sharing/accept": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["AcceptSharingInvitation"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["SharingStatus"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/expense-sharing/invite/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description No Content */
+        204: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/expense-sharing/connection/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post?: never;
+    delete: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description No Content */
+        204: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/tasks": {
     parameters: {
       query?: never;
@@ -1110,6 +1409,44 @@ export interface paths {
         };
       };
     };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/tasks/statistics": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          days?: number;
+          taskId?: string;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["TaskStatisticsDto"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
     delete?: never;
     options?: never;
     head?: never;
@@ -1623,6 +1960,9 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    AcceptSharingInvitation: {
+      code: string;
+    };
     CatalogDto: {
       categories: components["schemas"]["CatalogItemDto"][];
     };
@@ -1636,6 +1976,8 @@ export interface components {
       version: number;
       icon?: null | string;
       limit?: null | components["schemas"]["CategoryLimitDto"];
+      /** @default false */
+      isPartner: boolean;
     };
     CatalogRequest: {
       name: string;
@@ -1753,6 +2095,8 @@ export interface components {
       source: string;
       /** Format: int32 */
       version: number;
+      /** @default false */
+      isPartner: boolean;
     };
     ExpenseInput: {
       amount: string;
@@ -1770,6 +2114,13 @@ export interface components {
       /** Format: int32 */
       page: number;
       hasMore: boolean;
+    };
+    ExpenseView: {
+      /** Format: uuid */
+      connectionId: null | string;
+      catalog: components["schemas"]["CatalogDto"];
+      page: components["schemas"]["ExpensePage"];
+      report: components["schemas"]["ReportDto"];
     };
     InboxRequest: {
       /** Format: int64 */
@@ -1937,6 +2288,21 @@ export interface components {
       date: string;
       description: string;
     };
+    SharingInvitation: {
+      /** Format: uuid */
+      id: string;
+      code: string;
+      /** Format: date-time */
+      expiresAt: string;
+    };
+    SharingStatus: {
+      /** Format: uuid */
+      connectionId: null | string;
+      /** Format: uuid */
+      inviteId: null | string;
+      /** Format: date-time */
+      expiresAt: null | string;
+    };
     TaskCompletionRequest: {
       /** Format: date */
       date: string;
@@ -1951,9 +2317,57 @@ export interface components {
       date: string;
       items: components["schemas"]["RecurringTaskDto"][];
     };
+    TaskStatisticsBucket: {
+      /** Format: date */
+      from: string;
+      /** Format: date */
+      to: string;
+      /** Format: int32 */
+      scheduled: number;
+      /** Format: int32 */
+      completed: number;
+    };
+    TaskStatisticsDto: {
+      /** Format: date */
+      from: string;
+      /** Format: date */
+      to: string;
+      /** Format: int32 */
+      scheduled: number;
+      /** Format: int32 */
+      completed: number;
+      /** Format: int32 */
+      currentStreak: number;
+      /** Format: int32 */
+      bestStreak: number;
+      tasks: components["schemas"]["TaskStatisticsOption"][];
+      history: components["schemas"]["TaskStatisticsBucket"][];
+      weekdays: components["schemas"]["TaskStatisticsWeekday"][];
+    };
+    TaskStatisticsOption: {
+      /** Format: uuid */
+      id: string;
+      name: string;
+    };
+    TaskStatisticsWeekday: {
+      /** Format: int32 */
+      day: number;
+      /** Format: int32 */
+      scheduled: number;
+      /** Format: int32 */
+      completed: number;
+    };
     VersionRequest: {
       /** Format: int32 */
       version: number;
+    };
+    WebAppLoginCodeDto: {
+      code: string;
+      /** Format: date-time */
+      expiresAt: string;
+    };
+    WebAppSignInRequest: {
+      code: string;
     };
   };
   responses: never;

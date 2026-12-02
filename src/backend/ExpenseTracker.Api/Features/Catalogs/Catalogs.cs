@@ -5,15 +5,19 @@ namespace ExpenseTracker.Api.Features.Catalogs;
 
 public sealed record CategoryLimitDto(string Amount, string Currency, string Spent, decimal UsedPercent, bool Exceeded, DateOnly From, DateOnly To);
 public sealed record CategoryLimitRequest(string? Amount, string? Currency, int Version);
-public sealed record CatalogItemDto(Guid Id, string Name, string? Code, bool Archived, int Version, string? Icon = null, CategoryLimitDto? Limit = null);
+public sealed record CatalogItemDto(Guid Id, string Name, string? Code, bool Archived, int Version, string? Icon = null,
+    CategoryLimitDto? Limit = null, bool IsPartner = false);
 public sealed record CatalogRequest(string Name, bool Archived, int Version, string? Icon = null);
 public sealed record CatalogDto(IReadOnlyList<CatalogItemDto> Categories);
 
 public sealed class CatalogService(Database db, TimeProvider clock, ILogger<CatalogService>? logger = null)
 {
-    public async Task<CatalogDto> List(User user, CancellationToken ct)
+    public async Task<CatalogDto> List(User user, CancellationToken ct, bool isPartner = false)
     {
         var categories = await db.Categories.AsNoTracking().Where(x => x.UserId == user.Id).OrderBy(x => x.Name).ToArrayAsync(ct);
+        if (isPartner)
+            return new(categories.Select(x => new CatalogItemDto(x.Id, x.Name, x.Code, x.Archived, x.Version,
+                x.Icon ?? CategoryIcons.Default(x.Code), IsPartner: true)).ToArray());
         var (from, to) = Month(user);
         if (!categories.Any(x => x.MonthlyLimit is not null))
             return new(categories.Select(x => View(x, user.Currency, from, to)).ToArray());

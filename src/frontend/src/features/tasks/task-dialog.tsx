@@ -1,21 +1,31 @@
 import { useEffect, useId, useRef, type ReactNode } from "react";
-import { X } from "lucide-react";
+import { CalendarDays, ListPlus, PencilLine, Trash2, X } from "lucide-react";
+
+const dialogIcon = {
+  create: ListPlus,
+  manage: PencilLine,
+  delete: Trash2,
+  date: CalendarDays,
+};
 
 export function TaskDialog({
   title,
   closeLabel,
+  kind,
   busy,
   onClose,
   children,
 }: {
   title: string;
   closeLabel: string;
+  kind: keyof typeof dialogIcon;
   busy: boolean;
   onClose: () => void;
   children: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const Icon = dialogIcon[kind];
   useEffect(() => {
     const element = dialog.current;
     const previousOverflow = document.body.style.overflow;
@@ -31,6 +41,7 @@ export function TaskDialog({
     <dialog
       ref={dialog}
       className="tasks-dialog"
+      data-dialog-kind={kind}
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
@@ -49,6 +60,9 @@ export function TaskDialog({
       }}
     >
       <div className="tasks-dialog-heading">
+        <span className="tasks-dialog-icon">
+          <Icon size={21} aria-hidden="true" />
+        </span>
         <h2 id={titleId}>{title}</h2>
         <button
           type="button"

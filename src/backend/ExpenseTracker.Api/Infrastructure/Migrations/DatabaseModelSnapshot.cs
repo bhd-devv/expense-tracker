@@ -22,6 +22,66 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("ExpenseTracker.Api.Features.Auth.WebAppLoginCode", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("UserId");
+
+                    b.HasIndex("CodeHash")
+                        .IsUnique();
+
+                    b.ToTable("WebAppLoginCodes");
+                });
+
+            modelBuilder.Entity("ExpenseTracker.Api.Features.ExpenseSharing.ExpenseSharingInvite", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("CodeHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("UserId");
+
+                    b.HasIndex("CodeHash")
+                        .IsUnique();
+
+                    b.ToTable("ExpenseSharingInvites");
+                });
+
+            modelBuilder.Entity("ExpenseTracker.Api.Features.ExpenseSharing.ExpenseSharingMember", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ConnectionId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("UserId");
+
+                    b.HasIndex("ConnectionId");
+
+                    b.ToTable("ExpenseSharingMembers");
+                });
+
             modelBuilder.Entity("ExpenseTracker.Api.Infrastructure.AuthProof", b =>
                 {
                     b.Property<string>("Id")
@@ -580,6 +640,33 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("ExpenseTracker.Api.Features.Auth.WebAppLoginCode", b =>
+                {
+                    b.HasOne("ExpenseTracker.Api.Infrastructure.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ExpenseTracker.Api.Features.ExpenseSharing.ExpenseSharingInvite", b =>
+                {
+                    b.HasOne("ExpenseTracker.Api.Infrastructure.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ExpenseTracker.Api.Features.ExpenseSharing.ExpenseSharingMember", b =>
+                {
+                    b.HasOne("ExpenseTracker.Api.Infrastructure.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ExpenseTracker.Api.Infrastructure.Category", b =>

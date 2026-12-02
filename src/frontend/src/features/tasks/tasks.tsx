@@ -1,9 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
+import Link from "next/link";
 import {
   Check,
   CalendarDays,
+  CalendarCheck,
+  CalendarRange,
+  AlertCircle,
+  ChartNoAxesColumnIncreasing,
+  ListTodo,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
@@ -37,6 +49,8 @@ import {
 import { frequency, taskCopy } from "./copy";
 import { shiftDate, weekDates } from "./calendar";
 import { TaskDialog } from "./task-dialog";
+import TaskStatistics, { statisticsCopy } from "./statistics";
+import WebAppSignIn from "@/features/web-app/sign-in";
 
 type Editor =
   | { kind: "create" }
@@ -44,9 +58,14 @@ type Editor =
   | { kind: "delete"; task: RecurringTask }
   | { kind: "date" };
 
-export default function Tasks() {
+export default function Tasks({
+  statistics = false,
+}: {
+  statistics?: boolean;
+}) {
   const [profile, setProfile] = useState<Profile>();
   const [failed, setFailed] = useState<"signIn" | "connection">();
+  const [webAppSignIn, setWebAppSignIn] = useState(false);
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let active = true;
@@ -55,13 +74,17 @@ export default function Tasks() {
         if (active) setProfile(value);
       })
       .catch((error: unknown) => {
-        if (active)
+        if (active) {
+          setWebAppSignIn(
+            error instanceof ApiError && error.code === "telegram_required",
+          );
           setFailed(
             error instanceof ApiError &&
               (error.status === 401 || error.status === 403)
               ? "signIn"
               : "connection",
           );
+        }
       });
     return () => {
       active = false;
@@ -83,23 +106,34 @@ export default function Tasks() {
     };
   }, [profile, lang]);
   return (
-    <main className="tasks-shell">
-      <header className="tasks-header">
-        <span className="tasks-brand">
-          <span className="brand-mark">
-            <Leaf aria-hidden="true" />
-          </span>
-          Lime
-        </span>
-        <span className="tasks-app-name">{t.title}</span>
-      </header>
+    <div className="tasks-shell" data-type="software">
+      {profile && (
+        <a
+          className="tasks-skip"
+          href={statistics ? "#task-statistics" : "#task-agenda"}
+        >
+          {statistics ? statisticsCopy[lang].open : t.openTasks}
+        </a>
+      )}
       {profile ? (
-        <TaskBoard key={profile.id} profile={profile} />
+        statistics ? (
+          <TaskStatistics lang={lang} />
+        ) : (
+          <TaskBoard key={profile.id} profile={profile} />
+        )
       ) : failed ? (
-        <div className="panel tasks-auth">
-          <p role="alert">{t[failed]}</p>
+        <main className="tasks-auth">
+          <span className="tasks-state-icon">
+            <CalendarCheck size={28} aria-hidden="true" />
+          </span>
+          <h1>{t.title}</h1>
+          {webAppSignIn ? (
+            <WebAppSignIn lang={lang} />
+          ) : (
+            <p role="alert">{t[failed]}</p>
+          )}
           <button
-            className="quiet"
+            className="button primary"
             onClick={() => {
               setFailed(undefined);
               setAttempt((value) => value + 1);
@@ -108,13 +142,19 @@ export default function Tasks() {
             <RefreshCw size={20} aria-hidden="true" />
             {t.refresh}
           </button>
-        </div>
+        </main>
       ) : (
-        <p className="tasks-loading" role="status">
-          {t.loading}
-        </p>
+        <main className="tasks-auth" aria-busy="true">
+          <h1 className="tasks-brand">
+            <span className="tasks-mark">
+              <Leaf size={20} strokeWidth={2} aria-hidden="true" />
+            </span>
+            Lime
+          </h1>
+          <p role="status">{t.loading}</p>
+        </main>
       )}
-    </main>
+    </div>
   );
 }
 
@@ -139,6 +179,7 @@ function TaskBoard({ profile }: { profile: Profile }) {
   const addButton = useRef<HTMLButtonElement>(null);
   const refreshButton = useRef<HTMLButtonElement>(null);
   const editorTrigger = useRef<HTMLButtonElement | null>(null);
+  const completionTrigger = useRef<HTMLButtonElement | null>(null);
   const restoreFocus = useRef(false);
   const busyRef = useRef(false);
   const loadSequence = useRef({ value: 0 });
@@ -231,6 +272,15 @@ function TaskBoard({ profile }: { profile: Profile }) {
     }
   }, [editor, loading, busy, pending]);
 
+  useEffect(() => {
+    if (loading || busy) return;
+    const trigger = completionTrigger.current;
+    completionTrigger.current = null;
+    if (trigger?.isConnected && document.activeElement === document.body) {
+      (trigger.disabled ? refreshButton.current : trigger)?.focus();
+    }
+  }, [loading, busy]);
+
   function closeEditor() {
     restoreFocus.current = true;
     setEditor(undefined);
@@ -277,7 +327,8 @@ function TaskBoard({ profile }: { profile: Profile }) {
   const today = data?.today ?? profile.today;
   const selectedDate = date || today;
   const due = data?.items.filter((task) => task.isDue) ?? [];
-  const completed = due.filter((task) => task.completed).length;
+  const completed = due.filter((task) => task.completed);
+  const remaining = due.filter((task) => !task.completed);
   const items = view === "day" ? due : (data?.items ?? []);
   const locked = busy || !!pending || loading;
   const current = data?.date === selectedDate;
@@ -300,18 +351,99 @@ function TaskBoard({ profile }: { profile: Profile }) {
       new Date(`${value}T12:00:00Z`),
     );
   const week = weekDates(selectedDate);
-  const percentage = due.length
-    ? Math.round((completed / due.length) * 100)
-    : 0;
+  const progress: CSSProperties & { "--task-progress-angle": string } = {
+    "--task-progress-angle": `${current && due.length ? completed.length / due.length : 0}turn`,
+  };
+  function renderRow(task: RecurringTask) {
+    const CadenceIcon =
+      task.intervalDays === 1
+        ? CalendarCheck
+        : task.intervalDays === 7
+          ? CalendarRange
+          : Repeat2;
+    return (
+      <li
+        key={task.id}
+        data-cadence={task.intervalDays}
+        data-view={view}
+        className={
+          task.completed && view === "day"
+            ? "tasks-row is-complete"
+            : "tasks-row"
+        }
+      >
+        <span className="tasks-repeat-icon">
+          <CadenceIcon size={19} aria-hidden="true" />
+        </span>
+        <div className="tasks-task-copy">
+          <span className="tasks-task-name">{task.name}</span>
+          <p>
+            {frequency(task.intervalDays, t)}
+            {view === "all" && (
+              <>
+                {" "}
+                · {t.starting}{" "}
+                <time dateTime={task.startDate}>
+                  {formatDate(task.startDate, {
+                    day: "numeric",
+                    month: "short",
+                  })}
+                </time>
+              </>
+            )}
+          </p>
+        </div>
+        {view === "day" ? (
+          <button
+            className="tasks-check"
+            role="checkbox"
+            aria-checked={task.completed}
+            aria-label={`${task.completed ? t.unmark : t.mark}: ${task.name}`}
+            disabled={locked || !task.canComplete}
+            onClick={(event) => {
+              if (event.detail === 0)
+                completionTrigger.current = event.currentTarget;
+              const input: TaskCompletion = {
+                date: selectedDate,
+                completed: !task.completed,
+                version: task.version,
+              };
+              void mutate({ kind: "complete", id: task.id, input });
+            }}
+          >
+            <span>
+              {task.completed && (
+                <Check size={17} strokeWidth={2.5} aria-hidden="true" />
+              )}
+            </span>
+          </button>
+        ) : null}
+        <button
+          className="icon-button tasks-more"
+          aria-label={`${t.details}: ${task.name}`}
+          disabled={locked}
+          onClick={(event) => {
+            editorTrigger.current = event.currentTarget;
+            setName(task.name);
+            setEditor({ kind: "manage", task });
+          }}
+        >
+          <MoreHorizontal size={22} aria-hidden="true" />
+        </button>
+      </li>
+    );
+  }
+
   const feedback = (
     <>
       {fault && (
-        <p className="feedback error" role="alert">
-          {fault}
+        <p className="tasks-feedback" role="alert">
+          <AlertCircle size={18} aria-hidden="true" />
+          <span>{fault}</span>
         </p>
       )}
       {pending && !busy && (
-        <div className="feedback error tasks-recovery" role="alert">
+        <div className="tasks-feedback tasks-recovery" role="alert">
           <p>{t.unknown}</p>
           <div>
             <button
@@ -335,278 +467,246 @@ function TaskBoard({ profile }: { profile: Profile }) {
     </>
   );
   return (
-    <div className="tasks-board">
-      <section className="tasks-overview" aria-label={t.dayPlan}>
-        <div className="tasks-day-heading">
-          <h1>
-            {selectedDate === today
-              ? t.today
-              : formatDate(selectedDate, { weekday: "long" })}
-          </h1>
-          <p>
+    <main className="tasks-board">
+      <div className="tasks-planner">
+        <section className="tasks-overview" aria-label={t.dayPlan} data-enter>
+          <div className="tasks-day-heading">
             <time dateTime={selectedDate}>
               {formatDate(selectedDate, {
                 day: "numeric",
                 month: "long",
-                year: "numeric",
               })}
             </time>
-          </p>
-          <span className="tasks-day-note">
-            {data && current
-              ? due.length && completed === due.length
-                ? t.allDone
-                : `${t.remaining} ${due.length - completed}`
-              : t.loading}
-          </span>
-        </div>
-        <div
-          className="tasks-progress"
-          role="progressbar"
-          aria-label={t.progress}
-          aria-valuenow={current ? completed : 0}
-          aria-valuemin={0}
-          aria-valuemax={due.length || 1}
-          aria-valuetext={`${current ? completed : 0} / ${due.length} ${t.progress}`}
-        >
-          <svg viewBox="0 0 80 80" aria-hidden="true">
-            <circle className="tasks-progress-track" cx="40" cy="40" r="34" />
-            <circle
-              className="tasks-progress-fill"
-              cx="40"
-              cy="40"
-              r="34"
-              pathLength="100"
-              strokeDasharray="100"
-              strokeDashoffset={100 - (current ? percentage : 0)}
-            />
-          </svg>
-          <span aria-hidden="true">
-            <strong>
-              {current ? completed : 0}
-              <small>/{due.length}</small>
-            </strong>
-          </span>
-        </div>
-      </section>
-
-      <section className="tasks-calendar" aria-label={t.date}>
-        <div className="tasks-calendar-heading">
-          <button
-            className="quiet tasks-calendar-trigger"
-            disabled={busy || loading}
-            aria-label={t.chooseDate}
-            onClick={(event) => {
-              editorTrigger.current = event.currentTarget;
-              setCalendarDate(selectedDate);
-              setEditor({ kind: "date" });
-            }}
+            <h1>
+              {selectedDate === today
+                ? t.today
+                : formatDate(selectedDate, { weekday: "long" })}
+            </h1>
+            <p className="tasks-day-note">
+              {current
+                ? due.length === 0
+                  ? t.restTitle
+                  : remaining.length === 0
+                    ? t.allDone
+                    : `${t.remaining} ${remaining.length}`
+                : loading
+                  ? t.loading
+                  : null}
+            </p>
+          </div>
+          <div
+            className="tasks-progress"
+            style={progress}
+            role="progressbar"
+            aria-label={t.progress}
+            aria-valuenow={current ? completed.length : undefined}
+            aria-valuemin={0}
+            aria-valuemax={current ? due.length || 1 : undefined}
+            aria-valuetext={
+              current
+                ? `${completed.length} / ${due.length} ${t.progress}`
+                : undefined
+            }
           >
-            <CalendarDays size={18} aria-hidden="true" />
-            {formatDate(selectedDate, { month: "long", year: "numeric" })}
-          </button>
-          <div className="tasks-calendar-actions">
-            {selectedDate !== today && (
+            <span className="tasks-progress-ring" aria-hidden="true" />
+            <span className="tasks-progress-value" aria-hidden="true">
+              <strong>{current ? completed.length : "–"}</strong>
+              {current && <small>/{due.length}</small>}
+            </span>
+          </div>
+        </section>
+
+        <section className="tasks-calendar" aria-label={t.calendar}>
+          <div className="tasks-calendar-heading">
+            <button
+              className="quiet tasks-calendar-trigger"
+              disabled={busy || loading}
+              aria-label={t.chooseDate}
+              onClick={(event) => {
+                editorTrigger.current = event.currentTarget;
+                setCalendarDate(selectedDate);
+                setEditor({ kind: "date" });
+              }}
+            >
+              <CalendarDays size={18} aria-hidden="true" />
+              <span className="tasks-calendar-month">
+                {formatDate(selectedDate, { month: "long", year: "numeric" })}
+              </span>
+            </button>
+            <div className="tasks-calendar-actions">
+              {selectedDate !== today && (
+                <button
+                  className="icon-button tasks-today"
+                  aria-label={t.today}
+                  title={t.today}
+                  disabled={busy || loading}
+                  onClick={() => selectDate("")}
+                >
+                  <CalendarCheck size={19} aria-hidden="true" />
+                </button>
+              )}
               <button
-                className="quiet"
+                className="icon-button"
+                aria-label={t.previousWeek}
                 disabled={busy || loading}
                 onClick={() => {
-                  selectDate("");
+                  selectDate(shiftDate(selectedDate, -7));
                 }}
               >
-                {t.today}
+                <ChevronLeft size={20} aria-hidden="true" />
               </button>
-            )}
-            <button
-              className="icon-button"
-              aria-label={t.previousWeek}
-              disabled={busy || loading}
-              onClick={() => {
-                selectDate(shiftDate(selectedDate, -7));
-              }}
-            >
-              <ChevronLeft size={20} aria-hidden="true" />
-            </button>
-            <button
-              className="icon-button"
-              aria-label={t.nextWeek}
-              disabled={busy || loading || week[6] >= today}
-              onClick={() => {
-                selectDate(
-                  shiftDate(selectedDate, 7) > today
-                    ? ""
-                    : shiftDate(selectedDate, 7),
-                );
-              }}
-            >
-              <ChevronRight size={20} aria-hidden="true" />
-            </button>
+              <button
+                className="icon-button"
+                aria-label={t.nextWeek}
+                disabled={busy || loading || week[6] >= today}
+                onClick={() => {
+                  selectDate(
+                    shiftDate(selectedDate, 7) > today
+                      ? ""
+                      : shiftDate(selectedDate, 7),
+                  );
+                }}
+              >
+                <ChevronRight size={20} aria-hidden="true" />
+              </button>
+            </div>
           </div>
-        </div>
-        <div className="tasks-week">
-          {week.map((day) => (
-            <button
-              key={day}
-              className="tasks-day"
-              aria-pressed={day === selectedDate}
-              aria-current={day === today ? "date" : undefined}
-              aria-label={formatDate(day, { dateStyle: "full" })}
-              disabled={busy || loading || day > today}
-              onClick={() => {
-                selectDate(day);
-              }}
-            >
-              <span>{formatDate(day, { weekday: "short" })}</span>
-              <strong>{Number(day.slice(-2))}</strong>
-              <i aria-hidden="true" />
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <div className="tasks-toolbar">
-        <div className="tasks-views" role="group" aria-label={t.title}>
-          <button aria-pressed={view === "day"} onClick={() => setView("day")}>
-            {t.scheduled}
-            {data && current && <span>{due.length}</span>}
-          </button>
-          <button aria-pressed={view === "all"} onClick={() => setView("all")}>
-            {t.all}
-            {data && <span>{data.items.length}</span>}
-          </button>
-        </div>
-        <button
-          ref={addButton}
-          className="button primary tasks-add"
-          aria-label={t.add}
-          disabled={locked}
-          onClick={() => {
-            editorTrigger.current = addButton.current;
-            setName("");
-            setIntervalDays(1);
-            setStartDate(today);
-            setEditor({ kind: "create" });
-          }}
-        >
-          <Plus size={20} aria-hidden="true" />
-          <span>{t.add}</span>
-        </button>
-      </div>
-
-      <div
-        className="tasks-scroll-region"
-        tabIndex={0}
-        role="region"
-        aria-label={view === "day" ? t.scheduled : t.all}
-        aria-busy={loading}
-      >
-        {!editor && feedback}
-        {loading && (!data || !current) ? (
-          <div className="tasks-skeleton" role="status">
-            <span className="sr-only">{t.loading}</span>
-            {[1, 2, 3, 4].map((row) => (
-              <div key={row} aria-hidden="true">
-                <i />
-                <span />
-              </div>
+          <div className="tasks-week">
+            {week.map((day) => (
+              <button
+                key={day}
+                className="tasks-day"
+                aria-pressed={day === selectedDate}
+                aria-current={day === today ? "date" : undefined}
+                aria-label={formatDate(day, { dateStyle: "full" })}
+                disabled={busy || loading || day > today}
+                onClick={() => {
+                  selectDate(day);
+                }}
+              >
+                <span>{formatDate(day, { weekday: "short" })}</span>
+                <strong>{Number(day.slice(-2))}</strong>
+              </button>
             ))}
           </div>
-        ) : data && current ? (
-          items.length ? (
-            <ul className="tasks-list">
-              {items.map((task) => (
-                <li
-                  key={task.id}
-                  className={
-                    task.completed && view === "day"
-                      ? "tasks-row is-complete"
-                      : "tasks-row"
-                  }
-                >
-                  {view === "day" ? (
-                    <button
-                      className="tasks-check"
-                      role="checkbox"
-                      aria-checked={task.completed}
-                      aria-label={`${task.completed ? t.unmark : t.mark}: ${task.name}`}
-                      disabled={locked || !task.canComplete}
-                      onClick={() => {
-                        const input: TaskCompletion = {
-                          date: data.date,
-                          completed: !task.completed,
-                          version: task.version,
-                        };
-                        void mutate({ kind: "complete", id: task.id, input });
-                      }}
-                    >
-                      <span>
-                        {task.completed && (
-                          <Check
-                            size={17}
-                            strokeWidth={2.5}
-                            aria-hidden="true"
-                          />
-                        )}
-                      </span>
-                    </button>
-                  ) : (
-                    <span className="tasks-repeat-icon">
-                      <Repeat2 size={19} aria-hidden="true" />
-                    </span>
-                  )}
-                  <div className="tasks-task-copy">
-                    <span className="tasks-task-name">{task.name}</span>
-                    <p>
-                      {frequency(task.intervalDays, t)}
-                      {view === "all" && (
-                        <>
-                          {" "}
-                          · {t.starting}{" "}
-                          <time dateTime={task.startDate}>
-                            {formatDate(task.startDate, {
-                              day: "numeric",
-                              month: "short",
-                            })}
-                          </time>
-                        </>
-                      )}
-                    </p>
-                  </div>
-                  <button
-                    className="icon-button tasks-more"
-                    aria-label={`${t.details}: ${task.name}`}
-                    disabled={locked}
-                    onClick={(event) => {
-                      editorTrigger.current = event.currentTarget;
-                      setName(task.name);
-                      setEditor({ kind: "manage", task });
-                    }}
-                  >
-                    <MoreHorizontal size={22} aria-hidden="true" />
-                  </button>
-                </li>
+        </section>
+      </div>
+
+      <section className="tasks-agenda" aria-labelledby="tasks-agenda-title">
+        <div className="tasks-agenda-heading">
+          <h2 id="tasks-agenda-title">{t.agenda}</h2>
+          <button
+            ref={refreshButton}
+            className="icon-button tasks-refresh"
+            aria-label={t.refresh}
+            title={t.refresh}
+            disabled={busy || loading}
+            onClick={refresh}
+          >
+            <RefreshCw size={18} aria-hidden="true" />
+          </button>
+          <button
+            ref={addButton}
+            className="button primary tasks-add"
+            aria-label={t.add}
+            disabled={locked}
+            onClick={(event) => {
+              editorTrigger.current = event.currentTarget;
+              setName("");
+              setIntervalDays(1);
+              setStartDate(today);
+              setEditor({ kind: "create" });
+            }}
+          >
+            <Plus size={18} aria-hidden="true" />
+            <span>{t.addShort}</span>
+          </button>
+        </div>
+        <div className="tasks-toolbar">
+          <div className="tasks-views" role="group" aria-label={t.agenda}>
+            <button
+              aria-pressed={view === "day"}
+              onClick={() => setView("day")}
+            >
+              {t.scheduled}
+            </button>
+            <button
+              aria-pressed={view === "all"}
+              onClick={() => setView("all")}
+            >
+              {t.all}
+            </button>
+          </div>
+          <Link
+            className="quiet tasks-statistics-link"
+            href="/tasks/statistics"
+          >
+            <ChartNoAxesColumnIncreasing size={18} aria-hidden="true" />
+            {statisticsCopy[lang].title}
+          </Link>
+        </div>
+
+        <div
+          className="tasks-scroll-region"
+          id="task-agenda"
+          tabIndex={0}
+          role="region"
+          aria-label={view === "day" ? t.scheduled : t.all}
+          aria-busy={loading}
+        >
+          {!editor && feedback}
+          {loading && (!data || !current) ? (
+            <div className="tasks-skeleton" role="status">
+              <span className="sr-only">{t.loading}</span>
+              {[1, 2, 3, 4].map((row) => (
+                <div key={row} aria-hidden="true">
+                  <i />
+                  <span />
+                </div>
               ))}
-            </ul>
-          ) : (
-            <div className="tasks-empty">
-              <span>
-                <CircleCheck size={30} strokeWidth={1.5} aria-hidden="true" />
-              </span>
-              <h2>{data.items.length ? t.restTitle : t.emptyTitle}</h2>
-              <p>{data.items.length ? t.restBody : t.emptyBody}</p>
             </div>
-          )
-        ) : null}
-      </div>
-      <div className="tasks-board-footer">
-        <span role="status" className="tasks-save-status">
-          {busy ? t.loading : notice || (loading ? t.loading : "")}
-        </span>
-        <button className="quiet" disabled={busy || loading} onClick={refresh}>
-          <RefreshCw size={15} aria-hidden="true" />
-          {t.refresh}
-        </button>
-      </div>
+          ) : data && current ? (
+            items.length ? (
+              <ul className="tasks-list">
+                {view === "day"
+                  ? [
+                      ...(remaining.length
+                        ? [{ label: t.dueGroup, tasks: remaining }]
+                        : []),
+                      ...(completed.length
+                        ? [{ label: t.done, tasks: completed }]
+                        : []),
+                    ].flatMap(({ label, tasks }) => [
+                      <li className="tasks-group-label" key={label}>
+                        <span>{label}</span>
+                        <small>{tasks.length}</small>
+                      </li>,
+                      ...tasks.map(renderRow),
+                    ])
+                  : items.map(renderRow)}
+              </ul>
+            ) : (
+              <div className="tasks-empty">
+                <span className="tasks-state-icon">
+                  {data.items.length ? (
+                    <CircleCheck size={28} aria-hidden="true" />
+                  ) : (
+                    <ListTodo size={28} aria-hidden="true" />
+                  )}
+                </span>
+                <h3>{data.items.length ? t.restTitle : t.emptyTitle}</h3>
+                <p>{data.items.length ? t.restBody : t.emptyBody}</p>
+              </div>
+            )
+          ) : null}
+        </div>
+        <div
+          role="status"
+          className={`tasks-save-status${notice || busy ? " is-visible" : ""}`}
+        >
+          {busy ? t.saving : notice}
+        </div>
+      </section>
 
       {editor && (
         <TaskDialog
@@ -619,7 +719,8 @@ function TaskBoard({ profile }: { profile: Profile }) {
                   ? t.chooseDate
                   : t.details
           }
-          closeLabel={t.cancel}
+          closeLabel={t.close}
+          kind={editor.kind}
           busy={busy}
           onClose={closeEditor}
         >
@@ -647,7 +748,6 @@ function TaskBoard({ profile }: { profile: Profile }) {
               </div>
               <div className="tasks-dialog-footer">
                 <button
-                  ref={refreshButton}
                   type="button"
                   className="quiet"
                   onClick={() => {
@@ -746,7 +846,10 @@ function TaskBoard({ profile }: { profile: Profile }) {
                             checked={intervalDays === days}
                             onChange={() => setIntervalDays(days)}
                           />
-                          <span>{frequency(days, t)}</span>
+                          <span>
+                            <Repeat2 size={17} aria-hidden="true" />
+                            {frequency(days, t)}
+                          </span>
                         </label>
                       ))}
                     </fieldset>
@@ -819,7 +922,7 @@ function TaskBoard({ profile }: { profile: Profile }) {
           )}
         </TaskDialog>
       )}
-    </div>
+    </main>
   );
 }
 

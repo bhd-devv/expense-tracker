@@ -9,7 +9,7 @@ namespace ExpenseTracker.Api.Features.Expenses;
 
 public sealed record ExpenseInput(string Amount, string Currency, Guid CategoryId, string Description, DateOnly Date, int Version);
 public sealed record ExpenseDto(Guid Id, string Amount, string Currency, string Description, DateOnly Date,
-    Guid CategoryId, string Source, int Version);
+    Guid CategoryId, string Source, int Version, bool IsPartner = false);
 public sealed record ExpensePage(IReadOnlyList<ExpenseDto> Items, int Page, bool HasMore);
 public sealed record DraftDto(Guid Id, string Status, string? Amount, string Currency, string Description, string Transcript,
     DateOnly Date, Guid? CategoryId, string? ErrorCode, int Version, Guid? ExpenseId);
@@ -19,33 +19,40 @@ public sealed record DraftEditRequest(string? Amount, string Currency, string De
 
 public sealed class ExpenseService(Database db, TimeProvider clock, OpenRouter ai, ILogger<ExpenseService>? logger = null)
 {
-    public static ExpenseDto View(Expense x, User user) => new(x.Id, Rules.Money(x.Amount), user.Currency, x.Description, x.Date,
-        x.CategoryId, x.Source, x.Version);
+    public static ExpenseDto View(Expense x, User user, bool isPartner = false) => new(x.Id, Rules.Money(x.Amount), user.Currency, x.Description, x.Date,
+        x.CategoryId, x.Source, x.Version, isPartner);
 
     public static DraftDto ViewDraft(Draft x, User user) => new(
         x.Id, x.Status, x.Amount is { } amount ? Rules.Money(amount) : null, user.Currency, x.Description,
         x.Transcript, x.Date, x.CategoryId, x.ErrorCode, x.Version, x.ExpenseId);
 
-    public async Task<ExpensePage> List(User user, DateOnly? from, DateOnly? to, Guid? categoryId, int page, CancellationToken ct)
+    public async Task<ExpensePage> List(User user, DateOnly? from, DateOnly? to, Guid? categoryId, int page, CancellationToken ct,
+        User? partner = null, bool includeOwn = true)
     {
         if (page is < 0 or > 100000 || from > to) throw new ApiError("invalid_filter");
-        var query = Filter(user.Id, from, to, categoryId);
+        var query = Filter(includeOwn ? user.Id : null, partner?.Id, from, to, categoryId);
         var items = await query.OrderByDescending(x => x.Date).ThenByDescending(x => x.CreatedAt).ThenBy(x => x.Id)
             .Skip(page * 20).Take(21).ToListAsync(ct);
-        return new(items.Take(20).Select(x => View(x, user)).ToArray(), page, items.Count > 20);
+        return new(items.Take(20).Select(x => partner is not null && x.UserId == partner.Id
+            ? View(x, partner, true) : View(x, user)).ToArray(), page, items.Count > 20);
     }
 
-    private IQueryable<Expense> Filter(Guid userId, DateOnly? from, DateOnly? to, Guid? categoryId) =>
-        db.Expenses.AsNoTracking().Where(x => x.UserId == userId && (from == null || x.Date >= from)
+    private IQueryable<Expense> Filter(Guid? userId, Guid? partnerId, DateOnly? from, DateOnly? to, Guid? categoryId) =>
+        db.Expenses.AsNoTracking().Where(x => (x.UserId == userId || x.UserId == partnerId) && (from == null || x.Date >= from)
             && (to == null || x.Date <= to) && (categoryId == null || x.CategoryId == categoryId));
 
-    public async Task<ReportDto> Report(User user, DateOnly? from, DateOnly? to, Guid? categoryId, CancellationToken ct)
+    public async Task<ReportDto> Report(User user, DateOnly? from, DateOnly? to, Guid? categoryId, CancellationToken ct,
+        User? partner = null, bool includeOwn = true)
     {
         if (from > to) throw new ApiError("invalid_filter");
-        var rows = await Filter(user.Id, from, to, categoryId).GroupBy(x => x.CategoryId)
-            .Select(g => new { CategoryId = g.Key, Amount = g.Sum(x => x.Amount), Count = g.Count() }).ToListAsync(ct);
-        return new(rows.Count == 0 ? [] : [new ReportTotal(user.Currency, Rules.Money(rows.Sum(x => x.Amount)), rows.Sum(x => x.Count))],
-            rows.OrderByDescending(x => x.Amount).Select(x => new ReportRow(user.Currency, x.CategoryId, Rules.Money(x.Amount), x.Count)).ToArray());
+        var rows = await Filter(includeOwn ? user.Id : null, partner?.Id, from, to, categoryId)
+            .GroupBy(x => new { x.UserId, x.CategoryId })
+            .Select(g => new { g.Key.UserId, g.Key.CategoryId, Amount = g.Sum(x => x.Amount), Count = g.Count() }).ToListAsync(ct);
+        var grouped = rows.GroupBy(x => partner is not null && x.UserId == partner.Id ? partner.Currency : user.Currency)
+            .OrderBy(group => group.Key != user.Currency).ThenBy(group => group.Key).ToArray();
+        return new(grouped.Select(g => new ReportTotal(g.Key, Rules.Money(g.Sum(x => x.Amount)), g.Sum(x => x.Count))).ToArray(),
+            grouped.SelectMany(g => g.OrderByDescending(x => x.Amount)
+                .Select(x => new ReportRow(g.Key, x.CategoryId, Rules.Money(x.Amount), x.Count))).ToArray());
     }
 
     public async Task<Expense> Find(User user, Guid id, CancellationToken ct) =>

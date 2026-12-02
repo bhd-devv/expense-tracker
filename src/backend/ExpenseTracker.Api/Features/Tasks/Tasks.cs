@@ -12,7 +12,7 @@ public sealed record RecurringTaskDto(Guid Id, string Name, int IntervalDays, Da
     int Version, bool IsDue, bool Completed, bool CanComplete);
 public sealed record TaskListDto(DateOnly Today, DateOnly Date, IReadOnlyList<RecurringTaskDto> Items);
 
-public sealed class TaskService(Database db, TimeProvider clock)
+public sealed partial class TaskService(Database db, TimeProvider clock)
 {
     public static bool IsDue(DateOnly start, int intervalDays, DateOnly date) =>
         intervalDays is 1 or 2 or 3 or 7 && date >= start && (date.DayNumber - start.DayNumber) % intervalDays == 0;
@@ -122,6 +122,8 @@ public static class TaskEndpoints
     {
         group.MapGet("/tasks", async (DateOnly? date, HttpContext context, UserService users, TaskService tasks, CancellationToken ct) =>
             await tasks.List(await users.Current(context, ct), date, ct));
+        group.MapGet("/tasks/statistics", async (int? days, Guid? taskId, HttpContext context, UserService users, TaskService tasks, CancellationToken ct) =>
+            await tasks.Statistics(await users.Current(context, ct), days ?? 30, taskId, ct));
         group.MapPost("/tasks", async (CreateTaskRequest input, HttpContext context, UserService users, TaskService tasks, CancellationToken ct) =>
             await tasks.Create(await users.Current(context, ct), input, ct));
         group.MapPut("/tasks/{id:guid}", async (Guid id, RenameTaskRequest input, HttpContext context, UserService users, TaskService tasks, CancellationToken ct) =>

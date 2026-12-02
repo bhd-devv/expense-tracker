@@ -17,6 +17,7 @@ public sealed class Maintenance(IServiceScopeFactory scopes, TimeProvider clock,
                 logger.LogInformation("Maintenance started");
                 var sessions = await db.Sessions.Where(x => x.ExpiresAt < now).ExecuteDeleteAsync(stoppingToken);
                 var proofs = await db.AuthProofs.Where(x => x.ExpiresAt < now).ExecuteDeleteAsync(stoppingToken);
+                await db.WebAppLoginCodes.Where(x => x.ExpiresAt < now).ExecuteDeleteAsync(stoppingToken);
                 var drafts = await db.Drafts.Where(x => x.ExpiresAt < now && x.Status != "saved" && x.Status != "cancelled").ExecuteUpdateAsync(
                     set => set.SetProperty(x => x.Transcript, "").SetProperty(x => x.Description, "")
                         .SetProperty(x => x.Amount, (decimal?)null).SetProperty(x => x.CategoryId, (Guid?)null)

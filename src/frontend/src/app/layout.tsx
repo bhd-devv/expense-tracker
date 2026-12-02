@@ -6,6 +6,7 @@ export const metadata: Metadata = {
   title: "Lime · Expense tracker",
   description:
     "Витрати, доходи й накопичувальні рахунки. Expenses, income and savings.",
+  appleWebApp: { capable: true, title: "Lime", statusBarStyle: "default" },
 };
 export const viewport: Viewport = {
   width: "device-width",

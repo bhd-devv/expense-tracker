@@ -8,6 +8,7 @@ using ExpenseTracker.Api.Features.Auth;
 using ExpenseTracker.Api.Features.BotIntegration;
 using ExpenseTracker.Api.Features.Catalogs;
 using ExpenseTracker.Api.Features.Expenses;
+using ExpenseTracker.Api.Features.ExpenseSharing;
 using ExpenseTracker.Api.Features.Users;
 using ExpenseTracker.Api.Features.Savings;
 using ExpenseTracker.Api.Features.Tasks;
@@ -63,6 +64,7 @@ try
     builder.Services.AddScoped<TaskService>();
     builder.Services.AddScoped<IncomeService>();
     builder.Services.AddScoped<ExpenseService>();
+    builder.Services.AddScoped<ExpenseSharingService>();
     builder.Services.AddSingleton<TelegramBotIdentity>();
     builder.Services.AddHttpClient("TelegramIdentity", client =>
     {
@@ -197,7 +199,9 @@ try
         await db.Database.CanConnectAsync(ct) ? Results.Ok(new { status = "ok" }) : Results.StatusCode(503));
     if (development) app.MapOpenApi();
     app.MapAuth();
-    app.MapGroup("/api").RequireAuthorization("Browser").RequireRateLimiting("workspace").MapWorkspace();
+    var workspace = app.MapGroup("/api").RequireAuthorization("Browser").RequireRateLimiting("workspace");
+    workspace.MapWorkspace();
+    workspace.MapExpenseSharing();
     app.MapGroup("/api").RequireAuthorization("Browser").RequireRateLimiting("workspace").MapTasks();
     app.MapGroup("/api").RequireAuthorization("Browser").RequireRateLimiting("workspace").MapIncomes();
     app.MapBot();

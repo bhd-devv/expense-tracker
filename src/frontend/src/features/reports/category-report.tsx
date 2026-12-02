@@ -13,6 +13,7 @@ function scaled(value: string) {
 export default function CategoryReport({
   report,
   categories,
+  ownerLabels,
   lang,
   t,
   totalLabel,
@@ -20,6 +21,7 @@ export default function CategoryReport({
 }: {
   report: components["schemas"]["ReportDto"];
   categories: Item[];
+  ownerLabels?: { mine: string; partner: string };
   lang: Language;
   t: Copy;
   totalLabel: string;
@@ -65,10 +67,7 @@ export default function CategoryReport({
                     (item) => item.id === row.categoryId,
                   );
                   const percent =
-                    Number(
-                      (scaled(row.amount) * 10000n) /
-                        (scaled(total.amount) || 1n),
-                    ) / 100;
+                    Number((scaled(row.amount) * 10000n) / chartTotal) / 100;
                   return (
                     <li
                       className="report-row"
@@ -82,6 +81,16 @@ export default function CategoryReport({
                             code={category?.code}
                           />
                           {category ? categoryName(category, t) : "—"}
+                          {ownerLabels && category && (
+                            <span
+                              className="expense-owner"
+                              data-partner={category.isPartner || undefined}
+                            >
+                              {category.isPartner
+                                ? ownerLabels.partner
+                                : ownerLabels.mine}
+                            </span>
+                          )}
                         </span>
                         <strong>
                           <Money

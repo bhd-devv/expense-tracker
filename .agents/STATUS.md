@@ -5,6 +5,19 @@
 
 ## Активна робота
 
+[Оформлення завдань за референсом Habitify](tasks/habitify-tasks-2026-11-21/README.md)
+реалізоване локально. Журнал, форми й статистику перевірено у Chrome
+в обох темах і мовах. Telegram WebView очікує окремої перевірки.
+
+[Статистика регулярних завдань](tasks/task-statistics-2026-11-21/README.md)
+реалізована локально. Розрахунки перевірені на ізольованій PostgreSQL,
+інтерфейс у Chrome. Telegram WebView і Coolify очікують окремої перевірки.
+
+[Редизайн завдань за Taste Skill](tasks/taste-tasks-2026-11-20/README.md)
+завершено локально. Typecheck, production build і Chrome smoke пройшли.
+Taste gate перевіряє також структуру промосторінки. Реальний Telegram
+WebView і Coolify поза межами локального прогону.
+
 [Переробка обох Mini Apps за Unslop](tasks/unslop-mini-apps-2026-11-20/README.md)
 завершена локально. Production build, frontend typecheck/lint/format і
 Chrome smoke на синтетичному API пройшли. Реальний Telegram, мікрофон

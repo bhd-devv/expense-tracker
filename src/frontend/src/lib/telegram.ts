@@ -3,6 +3,7 @@ interface TelegramWebApp {
   colorScheme: "light" | "dark";
   ready(): void;
   expand(): void;
+  openLink?(url: string): void;
   isVersionAtLeast(version: string): boolean;
   BackButton?: {
     show(): void;

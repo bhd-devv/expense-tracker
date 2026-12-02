@@ -30,14 +30,11 @@ import { z } from "zod";
 import {
   ApiError,
   authenticate,
-  catalogSchema,
   draftSchema,
   expenseSchema,
   itemSchema,
   nothing,
-  pageSchema,
   profileSchema,
-  reportSchema,
   request,
   type Catalog,
   type Draft,
@@ -66,6 +63,14 @@ import CategoryLimit from "@/features/categories/category-limit";
 import Savings from "@/features/savings/savings";
 import Incomes from "@/features/incomes/incomes";
 import CategoryReport from "@/features/reports/category-report";
+import { expenseViewSchema } from "@/features/expense-sharing/api";
+import {
+  sharingCopy,
+  type ExpenseScope,
+} from "@/features/expense-sharing/copy";
+import SharingSettings from "@/features/expense-sharing/sharing-settings";
+import InstallWebApp from "@/features/web-app/install";
+import WebAppSignIn from "@/features/web-app/sign-in";
 
 type Tab =
   | "overview"
@@ -79,12 +84,8 @@ type Tab =
 type Editor =
   | { kind: "draft"; value: Draft }
   | { kind: "expense"; value: Expense };
-type Data = {
-  key: string;
-  catalog: Catalog;
-  page: z.infer<typeof pageSchema>;
-  report: z.infer<typeof reportSchema>;
-};
+type Data = z.infer<typeof expenseViewSchema> & { key: string };
+const expenseScopes = ["both", "mine", "partner"] as const;
 const currencies = ["UAH", "USD", "EUR", "GBP", "PLN", "JPY"];
 const nav = [
   { key: "overview", Icon: House },
@@ -109,8 +110,11 @@ export default function Workspace() {
   const [profile, setProfile] = useState<Profile>();
   const [data, setData] = useState<Data>();
   const [booting, setBooting] = useState(true);
+  const [inTelegram, setInTelegram] = useState(false);
   const [botName, setBotName] = useState("");
   const [tab, setTab] = useState<Tab>("overview");
+  const [expenseScope, setExpenseScope] = useState<ExpenseScope>("both");
+  const [sharingRevision, setSharingRevision] = useState(0);
   const [incomeRefresh, setIncomeRefresh] = useState(0);
   const [notice, setNotice] = useState("");
   const [fault, setFault] = useState("");
@@ -136,34 +140,81 @@ export default function Workspace() {
   );
   const lang = language(profile?.language ?? "uk");
   const t = dictionaries[lang];
+  const sharing = sharingCopy[lang];
   const inputMode = pending?.mode ?? profile?.inputMode ?? "ai";
-  const query = new URLSearchParams(
-    Object.entries(filters)
-      .filter(([, v]) => v !== "")
-      .map(([k, v]) => [k, String(v)]),
-  ).toString();
   const month = profile?.today?.slice(0, 7);
-  const expenseQuery = tab === "overview" ? "page=0" : query;
-  const reportQuery = tab === "overview" && month ? `from=${month}-01` : query;
-  const dataKey = `${expenseQuery}|${reportQuery}`;
+  const viewQuery = new URLSearchParams({
+    scope: tab === "categories" ? "both" : expenseScope,
+  });
+  if (tab === "overview") {
+    if (month) viewQuery.set("reportFrom", `${month}-01`);
+  } else if (tab === "expenses" || tab === "reports") {
+    if (filters.from) viewQuery.set("from", filters.from);
+    if (filters.to) viewQuery.set("to", filters.to);
+    if (filters.categoryId) viewQuery.set("categoryId", filters.categoryId);
+    if (tab === "expenses" && filters.page)
+      viewQuery.set("page", String(filters.page));
+  }
+  const expenseQuery = viewQuery.toString();
+  const dataKey = `${sharingRevision}|${expenseQuery}`;
   const loadVersion = useRef(0);
+  const lastConnection = useRef<string | null>(null);
+  const connectionChanged = useCallback(() => {
+    loadVersion.current += 1;
+    setExpenseScope("both");
+    setFilters((value) => ({ ...value, categoryId: "", page: 0 }));
+    setSharingRevision((value) => value + 1);
+  }, []);
   const load = useCallback(async () => {
     const version = ++loadVersion.current;
-    const [catalog, page, report] = await Promise.all([
-      request("/catalog", catalogSchema),
-      request(`/expenses?${expenseQuery}`, pageSchema),
-      request(`/reports?${reportQuery}`, reportSchema),
-    ]);
-    if (version === loadVersion.current)
-      setData({ key: dataKey, catalog, page, report });
-  }, [dataKey, expenseQuery, reportQuery]);
+    try {
+      const next = await request(
+        `/expense-view?${expenseQuery}`,
+        expenseViewSchema,
+      );
+      if (version !== loadVersion.current) return;
+      const previous = lastConnection.current;
+      lastConnection.current = next.connectionId;
+      if (previous && previous !== next.connectionId) connectionChanged();
+      setData({ ...next, key: dataKey });
+    } catch (error) {
+      if (version !== loadVersion.current) return;
+      if (!inTelegram && error instanceof ApiError && error.status === 401) {
+        setProfile(undefined);
+        setEditor(undefined);
+        setData(undefined);
+        return;
+      }
+      setData((value) =>
+        value?.connectionId
+          ? {
+              key: "",
+              connectionId: null,
+              catalog: {
+                categories: value.catalog.categories.filter(
+                  (item) => !item.isPartner,
+                ),
+              },
+              page: { ...value.page, items: [] },
+              report: { totals: [], categories: [] },
+            }
+          : value,
+      );
+      throw error;
+    }
+  }, [connectionChanged, dataKey, expenseQuery, inTelegram]);
   useEffect(() => {
     authenticate()
       .then((value) => {
+        setInTelegram(!!telegram()?.initData);
         setProfile(value);
         setRecoverId(sessionStorage.getItem("lime-draft") ?? "");
       })
-      .catch((error) => setFault(errorText(error, dictionaries.uk)))
+      .catch((error) => {
+        setInTelegram(!!telegram()?.initData);
+        if (!(error instanceof ApiError && error.code === "telegram_required"))
+          setFault(errorText(error, dictionaries.uk));
+      })
       .finally(() => setBooting(false));
     request("/config", z.object({ botUsername: z.string() }))
       .then((v) => setBotName(v.botUsername))
@@ -199,11 +250,18 @@ export default function Workspace() {
           if (active) setFault(errorText(error, t));
         });
     };
+    const refreshVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
     void refresh();
     window.addEventListener("focus", focus);
+    document.addEventListener("visibilitychange", refreshVisible);
+    const shareTimer = window.setInterval(refreshVisible, 30_000);
     return () => {
       active = false;
       window.removeEventListener("focus", focus);
+      document.removeEventListener("visibilitychange", refreshVisible);
+      window.clearInterval(shareTimer);
     };
   }, [profile, load, t]);
   useEffect(
@@ -250,7 +308,7 @@ export default function Workspace() {
   }
   function openCategoryExpenses(categoryId: string) {
     loadVersion.current += 1;
-    setData(undefined);
+    setExpenseScope("both");
     setFault("");
     setNotice("");
     setFilters({ from: "", to: "", categoryId, page: 0 });
@@ -377,11 +435,12 @@ export default function Workspace() {
           <Leaf size={48} />
         </div>
         <h1>{booting ? t.loading : t.signInTitle}</h1>
-        <p>{t.signInBody}</p>
+        {inTelegram && <p>{t.signInBody}</p>}
         {!booting && (
           <>
+            {!inTelegram && <WebAppSignIn lang={lang} />}
             <a
-              className="button primary"
+              className={`button ${inTelegram ? "primary" : "secondary"}`}
               href={
                 botName
                   ? `https://t.me/${encodeURIComponent(botName)}?start=app`
@@ -403,8 +462,17 @@ export default function Workspace() {
         )}
       </main>
     );
-  const catalog = data?.catalog;
+  const ownCategories = data?.catalog.categories.filter(
+    (item) => !item.isPartner,
+  );
   const recordsCurrent = data?.key === dataKey;
+  const connected = !!data?.connectionId;
+  const filterCategories = data?.catalog.categories.filter(
+    (item) =>
+      !connected ||
+      expenseScope === "both" ||
+      !!item.isPartner === (expenseScope === "partner"),
+  );
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -734,7 +802,36 @@ export default function Workspace() {
                 onHome={() => setTab("overview")}
               />
             )}
-            {tab === "expenses" && filters.categoryId && (
+            {connected &&
+              (tab === "overview" ||
+                tab === "expenses" ||
+                tab === "reports") && (
+                <div
+                  className="expense-scope"
+                  role="group"
+                  aria-label={sharing.scope}
+                >
+                  {expenseScopes.map((scope) => (
+                    <button
+                      key={scope}
+                      type="button"
+                      aria-pressed={expenseScope === scope}
+                      onClick={() => {
+                        if (expenseScope === scope) return;
+                        setExpenseScope(scope);
+                        setFilters((value) => ({
+                          ...value,
+                          categoryId: "",
+                          page: 0,
+                        }));
+                      }}
+                    >
+                      {sharing[scope]}
+                    </button>
+                  ))}
+                </div>
+              )}
+            {tab === "expenses" && filters.categoryId && recordsCurrent && (
               <div className="category-history-heading">
                 <button className="quiet" onClick={() => setTab("categories")}>
                   <ChevronLeft size={20} aria-hidden="true" />
@@ -810,11 +907,15 @@ export default function Workspace() {
                       }
                     >
                       <option value="">{t.all}</option>
-                      {data.catalog.categories.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {categoryName(item, t)}
-                        </option>
-                      ))}
+                      {recordsCurrent &&
+                        filterCategories?.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {categoryName(item, t)}
+                            {connected &&
+                              expenseScope === "both" &&
+                              ` (${item.isPartner ? sharing.partner : sharing.mine})`}
+                          </option>
+                        ))}
                     </select>
                   </label>
                 </div>
@@ -847,7 +948,11 @@ export default function Workspace() {
                           (c) => c.id === expense.categoryId,
                         );
                         return (
-                          <div className="expense-row" key={expense.id}>
+                          <div
+                            className="expense-row"
+                            key={expense.id}
+                            data-partner={expense.isPartner || undefined}
+                          >
                             <div className="expense-description">
                               <span className="category-icon">
                                 <CategoryIcon
@@ -857,6 +962,18 @@ export default function Workspace() {
                               </span>
                               <div>
                                 <strong>{expense.description}</strong>
+                                {connected && (
+                                  <span
+                                    className="expense-owner"
+                                    data-partner={
+                                      expense.isPartner || undefined
+                                    }
+                                  >
+                                    {expense.isPartner
+                                      ? sharing.partner
+                                      : sharing.mine}
+                                  </span>
+                                )}
                                 <small className="expense-meta">
                                   {cat ? categoryName(cat, t) : "—"}
                                   {" · "}
@@ -885,36 +1002,41 @@ export default function Workspace() {
                                 lang={lang}
                               />
                             </strong>
-                            <div className="record-actions">
-                              <button
-                                className="icon-button"
-                                aria-label={`${t.edit}: ${expense.description}`}
-                                title={t.edit}
-                                disabled={busy}
-                                onClick={() =>
-                                  setEditor({ kind: "expense", value: expense })
-                                }
-                              >
-                                <PencilLine
-                                  size={20}
-                                  strokeWidth={1.8}
-                                  aria-hidden="true"
-                                />
-                              </button>
-                              <button
-                                className="icon-button danger"
-                                aria-label={`${t.remove}: ${expense.description}`}
-                                title={t.remove}
-                                disabled={busy}
-                                onClick={() => void deleteExpense(expense)}
-                              >
-                                <Trash2
-                                  size={20}
-                                  strokeWidth={1.8}
-                                  aria-hidden="true"
-                                />
-                              </button>
-                            </div>
+                            {!expense.isPartner && (
+                              <div className="record-actions">
+                                <button
+                                  className="icon-button"
+                                  aria-label={`${t.edit}: ${expense.description}`}
+                                  title={t.edit}
+                                  disabled={busy}
+                                  onClick={() =>
+                                    setEditor({
+                                      kind: "expense",
+                                      value: expense,
+                                    })
+                                  }
+                                >
+                                  <PencilLine
+                                    size={20}
+                                    strokeWidth={1.8}
+                                    aria-hidden="true"
+                                  />
+                                </button>
+                                <button
+                                  className="icon-button danger"
+                                  aria-label={`${t.remove}: ${expense.description}`}
+                                  title={t.remove}
+                                  disabled={busy}
+                                  onClick={() => void deleteExpense(expense)}
+                                >
+                                  <Trash2
+                                    size={20}
+                                    strokeWidth={1.8}
+                                    aria-hidden="true"
+                                  />
+                                </button>
+                              </div>
+                            )}
                           </div>
                         );
                       })}
@@ -971,6 +1093,11 @@ export default function Workspace() {
                   <CategoryReport
                     report={data.report}
                     categories={data.catalog.categories}
+                    ownerLabels={
+                      connected
+                        ? { mine: sharing.mine, partner: sharing.partner }
+                        : undefined
+                    }
                     lang={lang}
                     t={t}
                     totalLabel={t.total}
@@ -998,7 +1125,7 @@ export default function Workspace() {
                 <h2 className="catalog-heading">{t.expenseCategories}</h2>
                 <CatalogEditor
                   key={tab}
-                  items={data.catalog.categories}
+                  items={ownCategories ?? []}
                   defaultCurrency={profile.currency}
                   lang={lang}
                   t={t}
@@ -1010,42 +1137,93 @@ export default function Workspace() {
                     setProfile(await request("/profile", profileSchema));
                   }}
                 />
+                {recordsCurrent && connected && (
+                  <section
+                    className="panel"
+                    aria-labelledby="partner-categories"
+                  >
+                    <h2 id="partner-categories" className="catalog-heading">
+                      {sharing.partnerCategories}
+                    </h2>
+                    {data.catalog.categories.some((item) => item.isPartner) ? (
+                      data.catalog.categories
+                        .filter((item) => item.isPartner)
+                        .map((item) => (
+                          <div className="catalog-item" key={item.id}>
+                            <div className="catalog-name">
+                              <span className="category-icon">
+                                <CategoryIcon
+                                  icon={item.icon}
+                                  code={item.code}
+                                />
+                              </span>
+                              <div>
+                                <button
+                                  type="button"
+                                  className="category-open"
+                                  onClick={() => openCategoryExpenses(item.id)}
+                                >
+                                  <strong>{categoryName(item, t)}</strong>
+                                  <ChevronRight size={20} aria-hidden="true" />
+                                </button>
+                                {item.archived && <small>{t.archived}</small>}
+                              </div>
+                            </div>
+                          </div>
+                        ))
+                    ) : (
+                      <p className="hint">{t.emptyCategories}</p>
+                    )}
+                  </section>
+                )}
               </>
             )}
             {tab === "settings" && (
-              <Preferences
-                key={profile.version}
-                profile={profile}
-                t={t}
-                busy={busy}
-                onSave={(value) =>
-                  action(async () => {
-                    setProfile(
-                      await request("/profile", profileSchema, "PUT", value),
-                    );
-                    setNotice(dictionaries[language(value.language)].updated);
-                  })
-                }
-                logout={() =>
-                  void action(async () => {
-                    await request("/auth/logout", nothing, "POST");
-                    sessionStorage.removeItem("lime-draft");
-                    sessionStorage.removeItem(
-                      `lime-income-pending-${profile.id}`,
-                    );
-                    setProfile(undefined);
-                    setFault(t.signedOut);
-                  })
-                }
-              />
+              <>
+                {inTelegram && (
+                  <div className="panel web-app-setting">
+                    <InstallWebApp lang={lang} />
+                  </div>
+                )}
+                <SharingSettings
+                  lang={lang}
+                  t={t}
+                  onConnectionChanged={connectionChanged}
+                />
+                <Preferences
+                  key={profile.version}
+                  profile={profile}
+                  t={t}
+                  busy={busy}
+                  onSave={(value) =>
+                    action(async () => {
+                      setProfile(
+                        await request("/profile", profileSchema, "PUT", value),
+                      );
+                      setNotice(dictionaries[language(value.language)].updated);
+                    })
+                  }
+                  logout={() =>
+                    void action(async () => {
+                      await request("/auth/logout", nothing, "POST");
+                      sessionStorage.removeItem("lime-draft");
+                      sessionStorage.removeItem(
+                        `lime-income-pending-${profile.id}`,
+                      );
+                      setProfile(undefined);
+                      setFault(t.signedOut);
+                    })
+                  }
+                />
+              </>
             )}
           </div>
         )}
       </main>
-      {editor && catalog && (
+      {editor && ownCategories && (
         <ExpenseEditor
           editor={editor}
-          catalog={catalog}
+          catalog={{ categories: ownCategories }}
           t={t}
           busy={busy}
           error={fault}

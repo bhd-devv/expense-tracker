@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace ExpenseTracker.Api.Features.Auth;
 
@@ -24,9 +25,9 @@ public static class AuthEndpoints
             UserService.View(await users.Current(context, ct))).RequireAuthorization("Browser");
 
         app.MapPost("/api/auth/telegram", async (LoginRequest input, HttpContext context, IConfiguration config,
-            Database db, UserService users, TimeProvider clock, Microsoft.Extensions.Options.IOptions<TelegramValidationOptions> validation, CancellationToken ct) =>
+            Database db, UserService users, TimeProvider clock, IOptions<TelegramValidationOptions> validation, CancellationToken ct) =>
         {
-            var proof = TelegramProof.Validate(input.InitData, config["Telegram:BotToken"] ?? "", clock.GetUtcNow(), validation.Value.ProofMaxAgeSeconds, validation.Value.ProofFutureSkewSeconds);
+            var proof = ValidateTelegram(input, config, clock, validation);
             var user = await users.GetOrCreate(proof.Id, proof.Language, ct);
             if (await db.AuthProofs.AnyAsync(x => x.Id == proof.Fingerprint, ct))
             {
@@ -41,20 +42,12 @@ public static class AuthEndpoints
             try { await db.SaveChangesAsync(ct); }
             catch (DbUpdateException error) when (error.InnerException is Npgsql.PostgresException { SqlState: "23505" })
             { throw new ApiError("replayed_telegram_proof", 401); }
-            var properties = new AuthenticationProperties
-            {
-                IsPersistent = true,
-                IssuedUtc = clock.GetUtcNow(),
-                ExpiresUtc = clock.GetUtcNow().AddHours(24),
-                Items = { ["absolute"] = clock.GetUtcNow().AddDays(7).ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture) }
-            };
-            var subject = user.Id.ToString();
-            var principal = new ClaimsPrincipal(new ClaimsIdentity(
-                [new Claim("user_id", subject), new Claim(ClaimTypes.NameIdentifier, subject)], "Session"));
-            await context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, properties);
+            await SignIn(context, user, clock);
             app.Logger.LogInformation("Login succeeded userId={UserId}", user.Id);
             return UserService.View(user);
         }).RequireRateLimiting("auth");
+
+        app.MapWebAppLogin();
 
         app.MapPost("/api/auth/logout", async (HttpContext context) =>
         {
@@ -62,5 +55,28 @@ public static class AuthEndpoints
             app.Logger.LogInformation("Logout succeeded userId={UserId}", context.User.FindFirst("user_id")?.Value);
             return Results.NoContent();
         }).RequireAuthorization("Browser");
+    }
+
+    internal static VerifiedTelegramUser ValidateTelegram(LoginRequest input, IConfiguration config, TimeProvider clock,
+        IOptions<TelegramValidationOptions> validation) => TelegramProof.Validate(input.InitData,
+        config["Telegram:BotToken"] ?? "", clock.GetUtcNow(), validation.Value.ProofMaxAgeSeconds, validation.Value.ProofFutureSkewSeconds);
+
+    internal static Task SignIn(HttpContext context, User user, TimeProvider clock, bool installedWebApp = false)
+    {
+        var now = clock.GetUtcNow();
+        var absoluteExpiry = now.AddDays(installedWebApp ? 30 : 7);
+        var properties = new AuthenticationProperties
+        {
+            IsPersistent = true,
+            IssuedUtc = now,
+            ExpiresUtc = installedWebApp ? absoluteExpiry : now.AddHours(24),
+            AllowRefresh = !installedWebApp,
+            Items = { ["absolute"] = absoluteExpiry.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture) }
+        };
+        if (installedWebApp) properties.Items[SessionStore.InstalledWebApp] = "true";
+        var subject = user.Id.ToString();
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim("user_id", subject), new Claim(ClaimTypes.NameIdentifier, subject)], "Session"));
+        return context.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, principal, properties);
     }
 }

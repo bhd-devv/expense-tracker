@@ -35,6 +35,7 @@ export const itemSchema: z.ZodType<components["schemas"]["CatalogItemDto"]> =
       .default(null),
     archived: z.boolean(),
     version: z.number().int(),
+    isPartner: z.boolean().default(false),
   });
 export const iconLibrarySchema: z.ZodType<
   components["schemas"]["CategoryIconLibraryDto"]
@@ -100,6 +101,7 @@ export const expenseSchema: z.ZodType<components["schemas"]["ExpenseDto"]> =
     categoryId: id,
     source: z.string(),
     version: z.number().int(),
+    isPartner: z.boolean().default(false),
   });
 export const pageSchema: z.ZodType<components["schemas"]["ExpensePage"]> =
   z.object({
@@ -190,6 +192,12 @@ export async function request<T>(
   );
 }
 export const nothing = z.undefined();
+export async function signInWebApp(
+  input: components["schemas"]["WebAppSignInRequest"],
+) {
+  await refreshCsrf();
+  return request("/auth/web-app/login", profileSchema, "POST", input);
+}
 async function refreshCsrf() {
   const value = await request("/auth/csrf", z.object({ token: z.string() }));
   csrf = value.token;
@@ -213,8 +221,7 @@ export function authenticate() {
     });
     await refreshCsrf();
     return profile;
-  })();
-  bootstrap.catch(() => {
+  })().finally(() => {
     bootstrap = undefined;
   });
   return bootstrap;

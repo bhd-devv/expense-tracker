@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using ExpenseTracker.Api.Features.ExpenseSharing;
+using ExpenseTracker.Api.Features.Auth;
 
 namespace ExpenseTracker.Api.Infrastructure;
 
@@ -182,11 +184,14 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
     public DbSet<User> Users => Set<User>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Expense> Expenses => Set<Expense>();
+    public DbSet<ExpenseSharingInvite> ExpenseSharingInvites => Set<ExpenseSharingInvite>();
+    public DbSet<ExpenseSharingMember> ExpenseSharingMembers => Set<ExpenseSharingMember>();
     public DbSet<IncomeCategory> IncomeCategories => Set<IncomeCategory>();
     public DbSet<Income> Incomes => Set<Income>();
     public DbSet<Draft> Drafts => Set<Draft>();
     public DbSet<Session> Sessions => Set<Session>();
     public DbSet<AuthProof> AuthProofs => Set<AuthProof>();
+    public DbSet<WebAppLoginCode> WebAppLoginCodes => Set<WebAppLoginCode>();
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<Delivery> Deliveries => Set<Delivery>();
     public DbSet<DemoSeed> DemoSeeds => Set<DemoSeed>();
@@ -195,13 +200,19 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
     public DbSet<RecurringTask> RecurringTasks => Set<RecurringTask>();
     public DbSet<TaskCompletion> TaskCompletions => Set<TaskCompletion>();
 
-    // Serialize short financial/catalogue mutations for one owner. Never hold this over AI/Telegram I/O.
-    public async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> LockUser(User user, CancellationToken ct)
+    // Serialize short mutations for an owner. Acquire two owner locks in a consistent order.
+    public async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> LockUser(User user, CancellationToken ct, long? otherTelegramId = null)
     {
         var transaction = await Database.BeginTransactionAsync(ct);
         try
         {
-            await Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({user.TelegramId})", ct);
+            var first = Math.Min(user.TelegramId, otherTelegramId ?? user.TelegramId);
+            await Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({first})", ct);
+            if (otherTelegramId is { } other && other != user.TelegramId)
+            {
+                var second = Math.Max(user.TelegramId, other);
+                await Database.ExecuteSqlInterpolatedAsync($"SELECT pg_advisory_xact_lock({second})", ct);
+            }
             return transaction;
         }
         catch { await transaction.DisposeAsync(); throw; }
@@ -209,6 +220,26 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
 
     protected override void OnModelCreating(ModelBuilder model)
     {
+        model.Entity<WebAppLoginCode>(entity =>
+        {
+            entity.HasKey(x => x.UserId);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId);
+            entity.Property(x => x.CodeHash).HasMaxLength(64);
+            entity.HasIndex(x => x.CodeHash).IsUnique();
+        });
+        model.Entity<ExpenseSharingInvite>(entity =>
+        {
+            entity.HasKey(x => x.UserId);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId);
+            entity.Property(x => x.CodeHash).HasMaxLength(64);
+            entity.HasIndex(x => x.CodeHash).IsUnique();
+        });
+        model.Entity<ExpenseSharingMember>(entity =>
+        {
+            entity.HasKey(x => x.UserId);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(x => x.ConnectionId);
+        });
         model.Entity<IncomeCategory>(entity =>
         {
             entity.HasAlternateKey(x => new { x.UserId, x.Id });

@@ -8,6 +8,7 @@ import {
   type CSSProperties,
 } from "react";
 import {
+  UsersRound,
   TrendingUp,
   PencilLine,
   ArrowUpRight,
@@ -17,7 +18,6 @@ import {
   ChevronDown,
   Leaf,
   LoaderCircle,
-  LogOut,
   Plus,
   RefreshCw,
   Trash2,
@@ -54,6 +54,7 @@ import {
   CategoryIcon,
   categoryIconId,
 } from "@/features/categories/category-icon";
+import CategoryEditor from "@/features/categories/category-editor";
 import IconPicker from "@/features/categories/icon-picker";
 import CategoryLimit from "@/features/categories/category-limit";
 import Savings from "@/features/savings/savings";
@@ -66,6 +67,7 @@ import {
 } from "@/features/expense-sharing/copy";
 import SharingSettings from "@/features/expense-sharing/sharing-settings";
 import InstallWebApp from "@/features/web-app/install";
+import Preferences from "./preferences";
 import WebAppSignIn from "@/features/web-app/sign-in";
 import Overview, { expenseRows } from "@/features/overview/overview";
 import DayList from "@/components/day-list";
@@ -92,7 +94,6 @@ type Editor =
   | { kind: "expense"; value: Expense };
 type Data = z.infer<typeof expenseViewSchema> & { key: string };
 const expenseScopes = ["both", "mine", "partner"] as const;
-const currencies = ["UAH", "USD", "EUR", "GBP", "PLN", "JPY"];
 const nav = [
   { key: "overview", Icon: OverviewIcon },
   { key: "expenses", Icon: ExpensesIcon },
@@ -124,11 +125,14 @@ export default function Workspace() {
   const [data, setData] = useState<Data>();
   const [booting, setBooting] = useState(true);
   const [inTelegram, setInTelegram] = useState(false);
+  const [showInstallHelp, setShowInstallHelp] = useState(false);
+  const [installOpen, setInstallOpen] = useState(false);
   const [botName, setBotName] = useState("");
   const [tab, setTab] = useState<Tab>("overview");
   const [expenseScope, setExpenseScope] = useState<ExpenseScope>("both");
   const [sharingRevision, setSharingRevision] = useState(0);
-  const [incomeRefresh, setIncomeRefresh] = useState(0);
+  const [creatingCategory, setCreatingCategory] = useState(false);
+  const [sharingOpen, setSharingOpen] = useState(false);
   const [notice, setNotice] = useState("");
   const [fault, setFault] = useState("");
   const [busy, setBusy] = useState(false);
@@ -154,7 +158,8 @@ export default function Workspace() {
   const lang = language(profile?.language ?? "uk");
   const t = dictionaries[lang];
   const sharing = sharingCopy[lang];
-  const inputMode = pending?.mode ?? profile?.inputMode ?? "ai";
+  const aiEnabled = profile?.inputMode === "ai" && profile.aiConsent;
+  const inputMode = pending?.mode ?? (aiEnabled ? "ai" : "manual");
   const month = profile?.today?.slice(0, 7);
   const viewQuery = new URLSearchParams({
     scope: tab === "categories" ? "mine" : expenseScope,
@@ -229,7 +234,14 @@ export default function Workspace() {
         if (!(error instanceof ApiError && error.code === "telegram_required"))
           setFault(errorText(error, dictionaries.uk));
       })
-      .finally(() => setBooting(false));
+      .finally(() => {
+        setShowInstallHelp(
+          /iPhone|iPod/.test(navigator.userAgent) &&
+            !matchMedia("(display-mode: standalone)").matches &&
+            !("standalone" in navigator && navigator.standalone === true),
+        );
+        setBooting(false);
+      });
     request("/config", z.object({ botUsername: z.string() }))
       .then((v) => setBotName(v.botUsername))
       .catch(() => {});
@@ -299,7 +311,13 @@ export default function Workspace() {
             ? "categories"
             : "overview",
       );
-    if (tab !== "overview" && !editor) {
+    if (
+      tab !== "overview" &&
+      !editor &&
+      !sharingOpen &&
+      !creatingCategory &&
+      !installOpen
+    ) {
       back.show();
       back.onClick(goBack);
     } else back.hide();
@@ -307,15 +325,25 @@ export default function Workspace() {
       back.offClick(goBack);
       back.hide();
     };
-  }, [tab, editor, filters.categoryId]);
-  async function action(fn: () => Promise<void>) {
+  }, [
+    tab,
+    editor,
+    filters.categoryId,
+    sharingOpen,
+    creatingCategory,
+    installOpen,
+  ]);
+  async function action(
+    fn: () => Promise<void>,
+    reportError: (message: string) => void = setFault,
+  ) {
     setFault("");
     setNotice("");
     setBusy(true);
     try {
       await fn();
     } catch (error) {
-      setFault(errorText(error, t));
+      reportError(errorText(error, t));
     } finally {
       setBusy(false);
     }
@@ -441,7 +469,9 @@ export default function Workspace() {
         {inTelegram && <p>{t.signInBody}</p>}
         {!booting && (
           <>
-            {!inTelegram && <WebAppSignIn lang={lang} />}
+            {!inTelegram && (
+              <WebAppSignIn lang={lang} showInstallHelp={showInstallHelp} />
+            )}
             <a
               className={`button ${inTelegram ? "primary" : "secondary"}`}
               href={
@@ -453,9 +483,11 @@ export default function Workspace() {
               {t.openTelegram}
               <ArrowUpRight size={18} />
             </a>
-            <button className="quiet" onClick={() => location.reload()}>
-              {t.retry}
-            </button>
+            {(inTelegram || fault) && (
+              <button className="quiet" onClick={() => location.reload()}>
+                {t.retry}
+              </button>
+            )}
           </>
         )}
         {fault && !booting && (
@@ -514,17 +546,6 @@ export default function Workspace() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <a
-          className="brand"
-          href="#"
-          aria-label="Lime"
-          onClick={() => setTab("overview")}
-        >
-          <span className="brand-mark">
-            <Leaf aria-hidden="true" />
-          </span>
-          Lime
-        </a>
         <nav
           aria-label={t.brand}
           style={{ "--slot": mobileSlot(tab) } as CSSProperties}
@@ -559,27 +580,6 @@ export default function Workspace() {
         </nav>
       </aside>
       <main className="main-content">
-        <header className="topbar">
-          <span className="mobile-brand">
-            <span className="brand-mark">
-              <Leaf aria-hidden="true" />
-            </span>
-            Lime
-          </span>
-          <button
-            className="icon-button"
-            aria-label={t.refresh}
-            disabled={busy}
-            onClick={() =>
-              void action(async () => {
-                await load();
-                setIncomeRefresh((value) => value + 1);
-              })
-            }
-          >
-            <RefreshCw className={busy ? "spin" : ""} aria-hidden="true" />
-          </button>
-        </header>
         {tab !== "overview" && tab !== "savings" && (
           <section className="page-heading">
             {back && (
@@ -594,12 +594,21 @@ export default function Workspace() {
             )}
             <div className="page-title">
               <h1>{title}</h1>
+              {tab === "settings" && inTelegram && (
+                <InstallWebApp
+                  lang={lang}
+                  open={installOpen}
+                  onOpenChange={setInstallOpen}
+                />
+              )}
               {(tab === "expenses" || tab === "categories") && (
                 <button
                   className="button primary"
+                  disabled={busy || (tab === "categories" && !recordsCurrent)}
+                  aria-haspopup={tab === "categories" ? "dialog" : undefined}
                   onClick={() => {
                     if (tab === "categories") {
-                      document.getElementById(`${tab}-name`)?.focus();
+                      setCreatingCategory(true);
                       return;
                     }
                     setTab("overview");
@@ -677,7 +686,7 @@ export default function Workspace() {
                 connected={connected}
                 owners={{ mine: sharing.mine, partner: sharing.partner }}
                 scopeSwitch={connected ? scopeSwitch : undefined}
-                mode={inputMode === "manual" ? "manual" : "ai"}
+                mode={inputMode}
                 text={text}
                 busy={busy}
                 pending={!!pending}
@@ -708,7 +717,6 @@ export default function Workspace() {
                 profile={profile}
                 lang={lang}
                 t={t}
-                refreshVersion={incomeRefresh}
                 categoriesView={tab === "incomeCategories"}
                 onCategories={() => setTab("incomeCategories")}
                 onIncomes={() => setTab("incomes")}
@@ -922,7 +930,8 @@ export default function Workspace() {
                 </div>
                 <h2 className="catalog-heading">{t.expenseCategories}</h2>
                 <CatalogEditor
-                  key={tab}
+                  creating={creatingCategory}
+                  onCreateClose={() => setCreatingCategory(false)}
                   items={ownCategories ?? []}
                   defaultCurrency={profile.currency}
                   lang={lang}
@@ -931,8 +940,12 @@ export default function Workspace() {
                   onOpen={openCategoryExpenses}
                   perform={action}
                   reload={async () => {
-                    await load();
-                    setProfile(await request("/profile", profileSchema));
+                    try {
+                      await load();
+                      setProfile(await request("/profile", profileSchema));
+                    } catch (error) {
+                      setFault(errorText(error, t));
+                    }
                   }}
                 />
               </>
@@ -964,16 +977,25 @@ export default function Workspace() {
                     })
                   }
                 />
+                <button
+                  type="button"
+                  className="panel settings-link"
+                  aria-haspopup="dialog"
+                  onClick={() => setSharingOpen(true)}
+                >
+                  <span className="settings-link-icon">
+                    <UsersRound size={20} aria-hidden="true" />
+                  </span>
+                  <span>{sharing.title}</span>
+                  <ChevronRight size={18} aria-hidden="true" />
+                </button>
                 <SharingSettings
+                  open={sharingOpen}
                   lang={lang}
                   t={t}
+                  onClose={() => setSharingOpen(false)}
                   onConnectionChanged={connectionChanged}
                 />
-                {inTelegram && (
-                  <div className="panel web-app-setting">
-                    <InstallWebApp lang={lang} />
-                  </div>
-                )}
               </>
             )}
           </div>
@@ -1196,6 +1218,8 @@ function ExpenseEditor({
   );
 }
 function CatalogEditor({
+  creating,
+  onCreateClose,
   items,
   defaultCurrency,
   lang,
@@ -1205,192 +1229,101 @@ function CatalogEditor({
   perform,
   reload,
 }: {
+  creating: boolean;
+  onCreateClose: () => void;
   items: Item[];
   defaultCurrency: string;
   lang: Language;
   t: Copy;
   busy: boolean;
   onOpen: (categoryId: string) => void;
-  perform: (fn: () => Promise<void>) => Promise<void>;
+  perform: (
+    fn: () => Promise<void>,
+    onError?: (message: string) => void,
+  ) => Promise<void>;
   reload: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState<Item>();
-  const [editName, setEditName] = useState("");
-  const editInput = useRef<HTMLInputElement>(null);
-  const editTriggerId = useRef<string | undefined>(undefined);
-  const [name, setName] = useState("");
-  const [icon, setIcon] = useState("tags");
-  const [picker, setPicker] = useState<
-    { kind: "form" } | { kind: "category"; item: Item }
-  >();
-  const editingId = editing?.id;
-  useEffect(() => {
-    if (editingId) {
-      editInput.current?.focus();
-      editInput.current?.select();
-    }
-  }, [editingId]);
-  useEffect(() => {
-    if (!editingId && !busy && editTriggerId.current) {
-      document.getElementById(editTriggerId.current)?.focus();
-      editTriggerId.current = undefined;
-    }
-  }, [editingId, busy]);
-  async function submit() {
-    await perform(async () => {
-      await request("/categories", itemSchema, "POST", {
-        name,
-        icon,
-        archived: false,
-        version: 0,
-      });
-      setName("");
-      setIcon("tags");
-      await reload();
-    });
-  }
-  async function rename() {
-    if (!editing) return;
-    await perform(async () => {
-      await request(`/categories/${editing.id}`, itemSchema, "PUT", {
-        ...editing,
-        name: editName === categoryName(editing, t) ? editing.name : editName,
-      });
-      setEditing(undefined);
-      await reload();
-    });
-  }
+  const [error, setError] = useState("");
+  const [picker, setPicker] = useState<Item>();
+  const closeEditor = () => {
+    setError("");
+    if (editing) setEditing(undefined);
+    else onCreateClose();
+  };
+
   return (
     <div className="catalog-layout">
       <section className="panel">
         {!items.length && <p className="empty">{t.emptyCategories}</p>}
         {items.map((item) => (
           <div className="catalog-item" key={item.id}>
-            <form
-              className="catalog-row"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (editing?.id === item.id) void rename();
-              }}
-              onKeyDown={(event) => {
-                if (
-                  event.key === "Escape" &&
-                  editing?.id === item.id &&
-                  !busy
-                ) {
-                  event.preventDefault();
-                  setEditing(undefined);
-                }
-              }}
-            >
+            <div className="catalog-row">
               <div className="catalog-name">
                 <button
                   type="button"
                   className="category-icon category-icon-edit"
                   aria-label={`${t.chooseIcon}: ${categoryName(item, t)}`}
                   title={t.chooseIcon}
+                  aria-haspopup="dialog"
                   disabled={busy}
-                  onClick={() => setPicker({ kind: "category", item })}
+                  onClick={() => setPicker(item)}
                 >
                   <CategoryIcon icon={item.icon} code={item.code} />
                 </button>
                 <div>
-                  {editing?.id === item.id ? (
-                    <input
-                      ref={editInput}
-                      className="category-name-input"
-                      aria-label={`${t.name}: ${categoryName(item, t)}`}
-                      required
-                      maxLength={60}
-                      value={editName}
-                      disabled={busy}
-                      onChange={(event) => setEditName(event.target.value)}
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      className="category-open"
-                      aria-label={`${t.viewExpenses}: ${categoryName(item, t)}`}
-                      disabled={busy}
-                      onClick={() => onOpen(item.id)}
-                    >
-                      <strong>{categoryName(item, t)}</strong>
-                      <ChevronRight size={20} aria-hidden="true" />
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="category-open"
+                    aria-label={`${t.viewExpenses}: ${categoryName(item, t)}`}
+                    disabled={busy}
+                    onClick={() => onOpen(item.id)}
+                  >
+                    <strong>{categoryName(item, t)}</strong>
+                    <ChevronRight size={20} aria-hidden="true" />
+                  </button>
                   {item.archived && <small>{t.archived}</small>}
                 </div>
               </div>
               <div className="record-actions">
-                {editing?.id === item.id ? (
-                  <>
-                    <button
-                      type="submit"
-                      className="icon-button"
-                      aria-label={`${t.update}: ${categoryName(item, t)}`}
-                      title={t.update}
-                      disabled={busy}
-                    >
-                      <Check size={20} strokeWidth={1.8} aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={t.cancel}
-                      title={t.cancel}
-                      disabled={busy}
-                      onClick={() => setEditing(undefined)}
-                    >
-                      <X size={20} strokeWidth={1.8} aria-hidden="true" />
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button
-                      type="button"
-                      id={`category-edit-${item.id}`}
-                      className="icon-button"
-                      aria-label={`${t.rename}: ${categoryName(item, t)}`}
-                      title={t.rename}
-                      disabled={busy}
-                      onClick={(event) => {
-                        event.preventDefault();
-                        editTriggerId.current = `category-edit-${item.id}`;
-                        setEditing(item);
-                        setEditName(categoryName(item, t));
-                      }}
-                    >
-                      <PencilLine size={20} strokeWidth={1.8} />
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-button danger"
-                      aria-label={`${t.remove}: ${categoryName(item, t)}`}
-                      title={t.remove}
-                      disabled={busy}
-                      onClick={() => {
-                        if (
-                          !window.confirm(
-                            `${t.confirmDeleteCategory}\n${categoryName(item, t)}`,
-                          )
-                        )
-                          return;
-                        void perform(async () => {
-                          await request(
-                            `/categories/${item.id}?version=${item.version}`,
-                            nothing,
-                            "DELETE",
-                          );
-                          await reload();
-                        });
-                      }}
-                    >
-                      <Trash2 size={20} strokeWidth={1.8} aria-hidden="true" />
-                    </button>
-                  </>
-                )}
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`${t.edit}: ${categoryName(item, t)}`}
+                  title={t.edit}
+                  aria-haspopup="dialog"
+                  disabled={busy}
+                  onClick={() => setEditing(item)}
+                >
+                  <PencilLine size={20} strokeWidth={1.8} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button danger"
+                  aria-label={`${t.remove}: ${categoryName(item, t)}`}
+                  title={t.remove}
+                  disabled={busy}
+                  onClick={() => {
+                    if (
+                      !window.confirm(
+                        `${t.confirmDeleteCategory}\n${categoryName(item, t)}`,
+                      )
+                    )
+                      return;
+                    void perform(async () => {
+                      await request(
+                        `/categories/${item.id}?version=${item.version}`,
+                        nothing,
+                        "DELETE",
+                      );
+                      await reload();
+                    });
+                  }}
+                >
+                  <Trash2 size={20} strokeWidth={1.8} aria-hidden="true" />
+                </button>
               </div>
-            </form>
+            </div>
             <CategoryLimit
               item={item}
               defaultCurrency={defaultCurrency}
@@ -1398,247 +1331,67 @@ function CatalogEditor({
               t={t}
               busy={busy}
               perform={perform}
-              onSaved={async (updated) => {
-                if (editing?.id === updated.id) setEditing(updated);
-                await reload();
-              }}
+              onSaved={reload}
             />
           </div>
         ))}
       </section>
-      <form
-        className="panel catalog-form"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void submit();
-        }}
-      >
-        <h2>{t.create}</h2>
-        <button
-          type="button"
-          className="button secondary category-icon-trigger"
-          disabled={busy}
-          onClick={() => setPicker({ kind: "form" })}
-        >
-          <CategoryIcon icon={icon} />
-          <span>{t.chooseIcon}</span>
-        </button>
-        <label>
-          {t.name}
-          <input
-            id="categories-name"
-            required
-            maxLength={60}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-        <div className="dialog-actions">
-          <button disabled={busy} className="button primary">
-            <Plus size={20} />
-            {t.create}
-          </button>
-        </div>
-      </form>
+      {(creating || editing) && (
+        <CategoryEditor
+          initialName={editing && categoryName(editing, t)}
+          initialIcon={editing && categoryIconId(editing.icon, editing.code)}
+          lang={lang}
+          t={t}
+          busy={busy}
+          error={error}
+          onClose={closeEditor}
+          onSave={(name, icon) => {
+            setError("");
+            void perform(async () => {
+              if (editing) {
+                await request(`/categories/${editing.id}`, itemSchema, "PUT", {
+                  archived: editing.archived,
+                  version: editing.version,
+                  name: name === categoryName(editing, t) ? editing.name : name,
+                  icon:
+                    icon === categoryIconId(editing.icon, editing.code)
+                      ? editing.icon
+                      : icon,
+                });
+              } else {
+                await request("/categories", itemSchema, "POST", {
+                  name,
+                  icon,
+                  archived: false,
+                  version: 0,
+                });
+              }
+              await reload();
+              closeEditor();
+            }, setError);
+          }}
+        />
+      )}
       {picker && (
         <IconPicker
-          value={
-            picker.kind === "category"
-              ? categoryIconId(picker.item.icon, picker.item.code)
-              : icon
-          }
-          title={
-            picker.kind === "category"
-              ? categoryName(picker.item, t)
-              : name || t.categories
-          }
+          value={categoryIconId(picker.icon, picker.code)}
+          title={categoryName(picker, t)}
           lang={lang}
           t={t}
           onClose={() => setPicker(undefined)}
-          onSelect={(selected) => {
+          onSelect={(icon) => {
             setPicker(undefined);
-            if (picker.kind === "form") {
-              setIcon(selected);
-              return;
-            }
-            const item = picker.item;
+            if (icon === categoryIconId(picker.icon, picker.code)) return;
             void perform(async () => {
-              const updated = await request(
-                `/categories/${item.id}`,
-                itemSchema,
-                "PUT",
-                { ...item, icon: selected },
-              );
-              if (editing?.id === updated.id) {
-                setEditing(updated);
-              }
+              await request(`/categories/${picker.id}`, itemSchema, "PUT", {
+                ...picker,
+                icon,
+              });
               await reload();
             });
           }}
         />
       )}
     </div>
-  );
-}
-function Preferences({
-  profile,
-  t,
-  busy,
-  onSave,
-  logout,
-}: {
-  profile: Profile;
-  t: Copy;
-  busy: boolean;
-  onSave: (value: Profile) => Promise<void>;
-  logout: () => void;
-}) {
-  const [value, setValue] = useState(profile);
-  return (
-    <form
-      className="panel preferences"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void onSave(value);
-      }}
-    >
-      <fieldset className="settings-group">
-        <legend>{t.appearance}</legend>
-        <div className="field">
-          <span id="language-label">{t.language}</span>
-          <div
-            className="segmented"
-            role="radiogroup"
-            aria-labelledby="language-label"
-          >
-            {[
-              ["uk", "Українська"],
-              ["en", "English"],
-            ].map(([code, label]) => (
-              <label key={code}>
-                <input
-                  type="radio"
-                  name="language"
-                  value={code}
-                  checked={value.language === code}
-                  onChange={() => setValue({ ...value, language: code })}
-                />
-                <span>{label}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-        <div className="field">
-          <span id="theme-label">{t.theme}</span>
-          <div
-            className="segmented"
-            role="radiogroup"
-            aria-labelledby="theme-label"
-          >
-            {(["auto", "light", "dark"] as const).map((theme) => (
-              <label key={theme}>
-                <input
-                  type="radio"
-                  name="theme"
-                  value={theme}
-                  checked={value.theme === theme}
-                  onChange={() => {
-                    setValue({ ...value, theme });
-                    applyTheme(theme);
-                  }}
-                />
-                <span>{t[theme]}</span>
-              </label>
-            ))}
-          </div>
-        </div>
-      </fieldset>
-      <fieldset className="settings-group">
-        <legend>{t.moneyAndTime}</legend>
-        <div className="form-grid">
-          <label>
-            {t.currency}
-            <select
-              value={value.currency}
-              onChange={(e) => setValue({ ...value, currency: e.target.value })}
-            >
-              {currencies.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t.timezone}
-            <input
-              required
-              maxLength={100}
-              value={value.timeZone}
-              list="timezones"
-              onChange={(e) => setValue({ ...value, timeZone: e.target.value })}
-            />
-            <datalist id="timezones">
-              {[
-                "Europe/Kyiv",
-                "Europe/London",
-                "Europe/Warsaw",
-                "America/New_York",
-                "UTC",
-              ].map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </datalist>
-          </label>
-        </div>
-        <p className="hint">{t.currencyHint}</p>
-      </fieldset>
-      <fieldset className="settings-group">
-        <legend>{t.inputMode}</legend>
-        <label className="switch-row">
-          <span>
-            <strong>{t.useAi}</strong>
-            <small>{value.inputMode === "ai" ? t.aiMode : t.manualMode}</small>
-          </span>
-          <input
-            type="checkbox"
-            role="switch"
-            checked={value.inputMode === "ai"}
-            onChange={(e) =>
-              setValue({
-                ...value,
-                inputMode: e.target.checked ? "ai" : "manual",
-              })
-            }
-          />
-        </label>
-        <label className="check-row">
-          <input
-            type="checkbox"
-            checked={value.aiConsent}
-            onChange={(e) =>
-              setValue({ ...value, aiConsent: e.target.checked })
-            }
-          />
-          <span>
-            <strong>{t.consent}</strong>
-            <small>{t.consentBody}</small>
-          </span>
-        </label>
-      </fieldset>
-      <div className="settings-actions">
-        <button
-          type="button"
-          className="quiet danger"
-          disabled={busy}
-          onClick={logout}
-        >
-          <LogOut size={17} />
-          {t.logout}
-        </button>
-        <button className="button primary" disabled={busy}>
-          <Check size={17} />
-          {t.update}
-        </button>
-      </div>
-    </form>
   );
 }

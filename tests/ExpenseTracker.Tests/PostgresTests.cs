@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using ExpenseTracker.Api.Features.Auth;
 using ExpenseTracker.Api.Features.Catalogs;
 using ExpenseTracker.Api.Features.Expenses;
+using ExpenseTracker.Api.Features.Incomes;
 using ExpenseTracker.Api.Features.Reports;
 using ExpenseTracker.Api.Features.Users;
 using ExpenseTracker.Api.Features.Savings;
@@ -28,6 +29,44 @@ public sealed partial class PostgresTests
 {
 
     [PostgresFact]
+    public async Task FirstSignInCreatesStarterRecordsOnce()
+    {
+        await using var factory = await Factory();
+        var telegramId = Random.Shared.NextInt64(10_000_000_000, 90_000_000_000);
+        var sessions = await Task.WhenAll(Browser(factory, telegramId), Browser(factory, telegramId));
+        using var first = sessions[0];
+        using var second = sessions[1];
+        var profile = await first.GetFromJsonAsync<ProfileDto>("/api/profile") ?? throw new InvalidOperationException();
+        var expense = Assert.Single((await first.GetFromJsonAsync<ExpensePage>("/api/expenses"))!.Items);
+        var income = Assert.Single((await first.GetFromJsonAsync<IncomePage>("/api/incomes"))!.Items);
+        var expenseCategory = Assert.Single((await first.GetFromJsonAsync<CatalogDto>("/api/catalog"))!.Categories);
+        var incomeCategory = Assert.Single((await first.GetFromJsonAsync<CatalogDto>("/api/income-categories"))!.Categories);
+
+        Assert.Equal("food", expenseCategory.Code);
+        Assert.Equal("Зарплата", incomeCategory.Name);
+        Assert.True(CategoryIcons.Contains(incomeCategory.Icon ?? ""));
+        Assert.Equal(expenseCategory.Id, expense.CategoryId);
+        Assert.Equal(incomeCategory.Id, income.CategoryId);
+        Assert.Equal(profile.Today, expense.Date);
+        Assert.Equal(profile.Today, income.Date);
+        Assert.Equal("85", expense.Amount);
+        Assert.Equal("1000", income.Amount);
+        Assert.Equal(expense, Assert.Single((await second.GetFromJsonAsync<ExpensePage>("/api/expenses"))!.Items));
+        Assert.Equal(income, Assert.Single((await second.GetFromJsonAsync<IncomePage>("/api/incomes"))!.Items));
+
+        (await second.DeleteAsync($"/api/expenses/{expense.Id}?version={expense.Version}")).EnsureSuccessStatusCode();
+        (await second.DeleteAsync($"/api/incomes/{income.Id}?version={income.Version}")).EnsureSuccessStatusCode();
+        (await second.DeleteAsync($"/api/categories/{expenseCategory.Id}?version={expenseCategory.Version}")).EnsureSuccessStatusCode();
+        (await second.DeleteAsync($"/api/income-categories/{incomeCategory.Id}?version={incomeCategory.Version}")).EnsureSuccessStatusCode();
+
+        using var reopened = await Browser(factory, telegramId);
+        Assert.Empty((await reopened.GetFromJsonAsync<ExpensePage>("/api/expenses"))!.Items);
+        Assert.Empty((await reopened.GetFromJsonAsync<IncomePage>("/api/incomes"))!.Items);
+        Assert.Empty((await reopened.GetFromJsonAsync<CatalogDto>("/api/catalog"))!.Categories);
+        Assert.Empty((await reopened.GetFromJsonAsync<CatalogDto>("/api/income-categories"))!.Categories);
+    }
+
+    [PostgresFact]
     public async Task SavingsAreExactIdempotentAcrossBrowserSessionsAndIsolatedFromExpensesAndOtherOwners()
     {
         await using var factory = await Factory();
@@ -35,7 +74,7 @@ public sealed partial class PostgresTests
         using var browser = await Browser(factory, telegramId);
         using var stranger = await Browser(factory, telegramId + 1);
         using var secondSession = await Browser(factory, telegramId);
-        var reportBefore = await browser.GetStringAsync("/api/reports");
+        var reportBefore = await browser.GetFromJsonAsync<ReportDto>("/api/reports") ?? throw new InvalidOperationException();
         var create = new CreateSavingsRequest(Guid.NewGuid(), "Vacation", "USD");
         var created = await browser.PostAsJsonAsync("/api/savings", create);
         created.EnsureSuccessStatusCode();
@@ -84,7 +123,9 @@ public sealed partial class PostgresTests
         (await browser.PutAsJsonAsync("/api/profile", new PreferencesRequest(profile.Language, profile.Theme,
             profile.TimeZone, "EUR", profile.AiConsent, profile.Version))).EnsureSuccessStatusCode();
         Assert.Equal("EUR", (await browser.GetFromJsonAsync<SavingsEntryPage>(path))?.Account.Currency);
-        Assert.Equal(reportBefore, await browser.GetStringAsync("/api/reports"));
+        var reportAfter = await browser.GetFromJsonAsync<ReportDto>("/api/reports") ?? throw new InvalidOperationException();
+        Assert.Equal(reportBefore.Totals.Select(total => total with { Currency = "EUR" }), reportAfter.Totals);
+        Assert.Equal(reportBefore.Categories.Select(row => row with { Currency = "EUR" }), reportAfter.Categories);
         Assert.Empty((await stranger.GetFromJsonAsync<SavingsAccountsDto>("/api/savings"))?.Items ?? throw new InvalidOperationException());
         for (var i = 0; i < 20; i++)
             (await browser.PostAsJsonAsync(path, input with { RequestId = Guid.NewGuid(), Amount = "1", Date = new(2026, 10, 1) })).EnsureSuccessStatusCode();
@@ -106,8 +147,7 @@ public sealed partial class PostgresTests
         var telegramId = Random.Shared.NextInt64(1_000_000, 9_000_000_000);
         using var browser = await Browser(factory, telegramId, clock.Now);
         using var stranger = await Browser(factory, telegramId + 1, clock.Now);
-        var catalog = await browser.GetFromJsonAsync<CatalogDto>("/api/catalog") ?? throw new InvalidOperationException();
-        var category = catalog.Categories[0];
+        var category = await CreateSharedTestCategory(browser, "Limited category", "tags");
         Assert.Null(category.Limit);
         var path = $"/api/categories/{category.Id}/limit";
         var input = new CategoryLimitRequest("100", "UAH", category.Version);
@@ -145,7 +185,8 @@ public sealed partial class PostgresTests
         }
         var first = await Save("40", "UAH", category.Id, new(2026, 12, 1));
         await Save("900", "USD", category.Id, new(2026, 12, 1));
-        await Save("200", "UAH", catalog.Categories[1].Id, new(2026, 12, 1));
+        var other = await CreateSharedTestCategory(browser, "Other category", "tags");
+        await Save("200", "UAH", other.Id, new(2026, 12, 1));
         await Save("30", "UAH", category.Id, new(2026, 11, 30));
         await Save("5", "UAH", category.Id, new(2027, 1, 1));
         var pending = await browser.PostAsJsonAsync("/api/drafts", new CreateDraftRequest(Guid.NewGuid(), "", "manual"));
@@ -203,8 +244,7 @@ public sealed partial class PostgresTests
         var telegramId = Random.Shared.NextInt64(1_000_000, 9_000_000_000);
         using var browser = await Browser(factory, telegramId);
         using var stranger = await Browser(factory, telegramId + 1);
-        var catalog = await browser.GetFromJsonAsync<CatalogDto>("/api/catalog") ?? throw new InvalidOperationException();
-        var category = catalog.Categories[0];
+        var category = await CreateSharedTestCategory(browser, "Disposable category", "tags");
         var path = $"/api/categories/{category.Id}";
         Assert.Equal(HttpStatusCode.NotFound, (await stranger.DeleteAsync($"{path}?version={category.Version}")).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await browser.DeleteAsync($"{path}?version={category.Version - 1}")).StatusCode);
@@ -234,7 +274,7 @@ public sealed partial class PostgresTests
         (await browser.DeleteAsync($"/api/expenses/{expense.Id}?version={expense.Version}")).EnsureSuccessStatusCode();
         using var secondSession = await Browser(factory, telegramId);
         Assert.Equal(HttpStatusCode.NoContent, (await secondSession.DeleteAsync($"/api/categories/{category.Id}?version={category.Version}")).StatusCode);
-        catalog = await browser.GetFromJsonAsync<CatalogDto>("/api/catalog") ?? throw new InvalidOperationException();
+        var catalog = await browser.GetFromJsonAsync<CatalogDto>("/api/catalog") ?? throw new InvalidOperationException();
         Assert.DoesNotContain(catalog.Categories, item => item.Id == category.Id);
         Assert.Equal(HttpStatusCode.NotFound, (await browser.DeleteAsync($"{path}?version={category.Version}")).StatusCode);
     }
@@ -323,7 +363,7 @@ public sealed partial class PostgresTests
         first.EnsureSuccessStatusCode();
         var expense = await first.Content.ReadFromJsonAsync<ExpenseDto>() ?? throw new InvalidOperationException();
         (await browser.PostAsJsonAsync($"/api/drafts/{draft.Id}/confirm", input)).EnsureSuccessStatusCode();
-        Assert.Single((await browser.GetFromJsonAsync<ExpensePage>("/api/expenses"))!.Items);
+        Assert.Single((await browser.GetFromJsonAsync<ExpensePage>("/api/expenses"))!.Items, item => item.Description == "Кава");
         Assert.Equal(HttpStatusCode.NotFound, (await stranger.GetAsync($"/api/expenses/{expense.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await browser.PostAsJsonAsync($"/api/drafts/{draft.Id}/confirm", input with { Amount = "90" })).StatusCode);
         var edited = await browser.PutAsJsonAsync($"/api/expenses/{expense.Id}", input with { Amount = "90", Version = expense.Version });
@@ -331,7 +371,7 @@ public sealed partial class PostgresTests
         Assert.Equal(HttpStatusCode.Conflict, (await browser.PutAsJsonAsync($"/api/expenses/{expense.Id}", input with { Version = expense.Version })).StatusCode);
         using var secondSession = await Browser(factory, userId);
         var shared = await secondSession.GetFromJsonAsync<ExpensePage>("/api/expenses");
-        Assert.Equal("90", Assert.Single(shared!.Items).Amount);
+        Assert.Equal("90", Assert.Single(shared!.Items, item => item.Id == expense.Id).Amount);
         Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().GetAsync("/api/profile")).StatusCode);
     }
 
@@ -348,6 +388,8 @@ public sealed partial class PostgresTests
         var telegramId = Random.Shared.NextInt64(1_000_000, 9_000_000_000);
         using var browser = await Browser(factory, telegramId);
         var profile = await browser.GetFromJsonAsync<ProfileDto>("/api/profile") ?? throw new InvalidOperationException();
+        Assert.Equal("ai", profile.InputMode);
+        Assert.True(profile.AiConsent);
         var preferences = new PreferencesRequest(profile.Language, profile.Theme, profile.TimeZone, profile.Currency,
             false, profile.Version, "manual");
         (await browser.PutAsJsonAsync("/api/profile", preferences)).EnsureSuccessStatusCode();
@@ -374,7 +416,7 @@ public sealed partial class PostgresTests
         Assert.Equal(confirmation.Date, (await saved.Content.ReadFromJsonAsync<ExpenseDto>())?.Date);
         (await browser.PostAsJsonAsync($"/api/drafts/{draft.Id}/confirm", confirmation)).EnsureSuccessStatusCode();
         var sharedExpenses = await secondSession.GetFromJsonAsync<ExpensePage>("/api/expenses") ?? throw new InvalidOperationException();
-        Assert.Single(sharedExpenses.Items);
+        Assert.Single(sharedExpenses.Items, item => item.Description == confirmation.Description);
         // Older clients can update preferences without resetting the newly selected mode.
         (await browser.PutAsJsonAsync("/api/profile", preferences with { Version = shared.Version, InputMode = null })).EnsureSuccessStatusCode();
         Assert.Equal("manual", (await browser.GetFromJsonAsync<ProfileDto>("/api/profile"))?.InputMode);
@@ -388,8 +430,7 @@ public sealed partial class PostgresTests
         var telegramId = Random.Shared.NextInt64(100_000_000, 900_000_000);
         using var browser = await Browser(factory, telegramId);
         var profile = await browser.GetFromJsonAsync<ProfileDto>("/api/profile") ?? throw new InvalidOperationException();
-        var catalog = await browser.GetFromJsonAsync<CatalogDto>("/api/catalog") ?? throw new InvalidOperationException();
-        var category = catalog.Categories[0];
+        var category = await CreateSharedTestCategory(browser, "Relabel category", "tags");
         (await browser.PutAsJsonAsync($"/api/categories/{category.Id}/limit",
             new CategoryLimitRequest("100.50", "EUR", category.Version))).EnsureSuccessStatusCode();
         var input = new CreateDraftRequest(Guid.NewGuid(), "Lunch", "manual");
@@ -436,11 +477,11 @@ public sealed partial class PostgresTests
         (await browser.PostAsJsonAsync($"/api/drafts/{draft.Id}/confirm", confirmation with { Currency = "JPY" })).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Conflict,
             (await browser.PostAsJsonAsync($"/api/drafts/{draft.Id}/confirm", confirmation with { Amount = "13" })).StatusCode);
-        var report = await browser.GetFromJsonAsync<ReportDto>("/api/reports") ?? throw new InvalidOperationException();
+        var report = await browser.GetFromJsonAsync<ReportDto>($"/api/reports?categoryId={category.Id}") ?? throw new InvalidOperationException();
         Assert.Equal("USD", Assert.Single(report.Totals).Currency);
         Assert.Equal("12.5", Assert.Single(report.Totals).Amount);
-        Assert.Single((await browser.GetFromJsonAsync<ExpensePage>("/api/expenses"))?.Items ?? []);
-        catalog = await browser.GetFromJsonAsync<CatalogDto>("/api/catalog") ?? throw new InvalidOperationException();
+        Assert.Single((await browser.GetFromJsonAsync<ExpensePage>($"/api/expenses?categoryId={category.Id}"))?.Items ?? []);
+        var catalog = await browser.GetFromJsonAsync<CatalogDto>("/api/catalog") ?? throw new InvalidOperationException();
         var limit = catalog.Categories.Single(x => x.Id == category.Id).Limit ?? throw new InvalidOperationException();
         Assert.Equal("USD", limit.Currency);
         Assert.Equal("100.5", limit.Amount);
@@ -492,7 +533,7 @@ public sealed partial class PostgresTests
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await browser.PostAsJsonAsync($"/api/drafts/{draft.Id}/confirm", input with { CategoryId = foreign.Categories[0].Id })).StatusCode);
         var results = await Task.WhenAll(browser.PostAsJsonAsync($"/api/drafts/{draft.Id}/confirm", input), browser.PostAsJsonAsync($"/api/drafts/{draft.Id}/confirm", input));
         Assert.All(results, result => Assert.Equal(HttpStatusCode.OK, result.StatusCode));
-        Assert.Single((await browser.GetFromJsonAsync<ExpensePage>("/api/expenses"))!.Items);
+        Assert.Single((await browser.GetFromJsonAsync<ExpensePage>("/api/expenses"))!.Items, item => item.Description == "Taxi");
         var expense = await results[0].Content.ReadFromJsonAsync<ExpenseDto>() ?? throw new InvalidOperationException();
         (await browser.DeleteAsync($"/api/expenses/{expense.Id}?version={expense.Version}")).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.NotFound, (await browser.PostAsJsonAsync($"/api/drafts/{draft.Id}/confirm", input)).StatusCode);

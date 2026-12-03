@@ -150,7 +150,10 @@ Service credential не створює User і не дає `user_id`; actor rout
 без endpoints, workers чи destructive migration. Деталі — [ADR-020](knowledge/decisions.md).
 
 Унікальний constraint на Telegram user ID захищає одночасний перший вхід
-із двох browser sessions. Не тримай транзакції під час AI/Telegram I/O.
+із двох browser sessions. Backend у тій самій транзакції створює профіль,
+дві стартові категорії та два пов'язані записи. Блокування за Telegram ID
+гарантує, що паралельний вхід знайде вже створений профіль.
+Не тримай транзакції під час AI/Telegram I/O.
 Inbox lease захищає доставку меню; невідома відповідь Telegram може дати
 дубль повідомлення без повтору бізнес-операції.
 

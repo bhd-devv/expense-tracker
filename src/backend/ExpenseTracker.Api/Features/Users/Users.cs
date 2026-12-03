@@ -8,14 +8,8 @@ public sealed record ProfileDto(Guid Id, string Language, string Theme, string T
 public sealed record PreferencesRequest(string Language, string Theme, string TimeZone, string Currency,
     bool AiConsent, int Version, string? InputMode = null);
 
-public sealed class UserService(Database db, ILogger<UserService>? logger = null)
+public sealed class UserService(Database db, TimeProvider clock, ILogger<UserService>? logger = null)
 {
-    public static readonly (string Code, string Name)[] Categories =
-    [
-        ("food", "Їжа та напої"), ("transport", "Транспорт"), ("shopping", "Покупки"),
-        ("home", "Дім"), ("health", "Здоров'я"), ("leisure", "Дозвілля"), ("other", "Інше")
-    ];
-
     public async Task<User> GetOrCreate(long telegramId, string? language, CancellationToken ct)
     {
         if (telegramId <= 0) throw new ApiError("unauthorized", 401);
@@ -25,9 +19,41 @@ public sealed class UserService(Database db, ILogger<UserService>? logger = null
         var created = user is null;
         if (user is null)
         {
-            user = new User { TelegramId = telegramId, Language = language?.StartsWith("en", StringComparison.OrdinalIgnoreCase) == true ? "en" : "uk" };
-            db.Add(user);
-            db.AddRange(Categories.Select(x => new Category { UserId = user.Id, Code = x.Code, Name = x.Name }));
+            var english = language?.StartsWith("en", StringComparison.OrdinalIgnoreCase) == true;
+            user = new User { TelegramId = telegramId, Language = english ? "en" : "uk" };
+            var expenseCategory = new Category { UserId = user.Id, Code = "food", Name = "Їжа та напої" };
+            var incomeCategory = new IncomeCategory
+            {
+                Id = Guid.NewGuid(),
+                UserId = user.Id,
+                Name = english ? "Salary" : "Зарплата",
+                Icon = "banknote"
+            };
+            var now = clock.GetUtcNow();
+            var date = Rules.Today(user, now);
+            db.AddRange(user, expenseCategory, incomeCategory,
+                new Expense
+                {
+                    Id = Guid.NewGuid(),
+                    UserId = user.Id,
+                    CategoryId = expenseCategory.Id,
+                    Amount = 85m,
+                    Currency = user.Currency,
+                    Description = english ? "Example: coffee" : "Приклад: кава",
+                    Date = date,
+                    Source = "starter",
+                    CreatedAt = now
+                },
+                new Income
+                {
+                    Id = Guid.NewGuid(),
+                    UserId = user.Id,
+                    CategoryId = incomeCategory.Id,
+                    Amount = 1000m,
+                    Description = english ? "Example: salary" : "Приклад: зарплата",
+                    Date = date,
+                    CreatedAt = now
+                });
             await db.SaveChangesAsync(ct);
         }
         await transaction.CommitAsync(ct);

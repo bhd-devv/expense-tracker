@@ -26,11 +26,11 @@ public sealed partial class PostgresTests
         var profile = await partner.GetFromJsonAsync<ProfileDto>("/api/profile") ?? throw new InvalidOperationException();
         (await partner.PutAsJsonAsync("/api/profile", new PreferencesRequest(profile.Language, profile.Theme, profile.TimeZone,
             "EUR", profile.AiConsent, profile.Version))).EnsureSuccessStatusCode();
-        var own = await SharedTestExpense(issuer, "Issuer history");
-        var other = await SharedTestExpense(partner, "Partner history");
+        var own = Assert.Single((await ReadExpenseView(issuer)).Page.Items);
+        var other = Assert.Single((await ReadExpenseView(partner)).Page.Items);
         var unique = await CreateSharedTestCategory(issuer, "Weekend trips", "tags");
         var partnerOnly = await CreateSharedTestCategory(partner, "Family outings", "tags");
-        var outsider = await SharedTestExpense(stranger, "Private history");
+        var outsider = Assert.Single((await ReadExpenseView(stranger)).Page.Items);
 
         var invite = await NewSharingInvite(issuer);
         Assert.Equal(HttpStatusCode.NotFound, (await issuer.PostAsJsonAsync("/api/expense-sharing/accept", new AcceptSharingInvitation(invite.Code))).StatusCode);
@@ -47,12 +47,12 @@ public sealed partial class PostgresTests
         Assert.Equal(own.Id, Assert.Single(combined.Page.Items, x => !x.IsPartner).Id);
         Assert.Equal(other.Id, Assert.Single(combined.Page.Items, x => x.IsPartner).Id);
         Assert.Equal(new[] { "UAH", "EUR" }, combined.Report.Totals.Select(x => x.Currency));
-        Assert.Equal(9, combined.Catalog.Categories.Count);
+        Assert.Equal(3, combined.Catalog.Categories.Count);
         Assert.DoesNotContain(combined.Catalog.Categories, x => x.Id == other.CategoryId || x.IsPartner);
         Assert.Equal(own.CategoryId, Assert.Single(combined.Page.Items, x => x.IsPartner).CategoryId);
         Assert.Equal("tags", Assert.Single(combined.Catalog.Categories, x => x.Name == partnerOnly.Name).Icon);
         var partnerCatalog = await partner.GetFromJsonAsync<CatalogDto>("/api/catalog") ?? throw new InvalidOperationException();
-        Assert.Equal(9, partnerCatalog.Categories.Count);
+        Assert.Equal(3, partnerCatalog.Categories.Count);
         var copied = Assert.Single(partnerCatalog.Categories, x => x.Name == unique.Name);
         Assert.NotEqual(unique.Id, copied.Id);
         Assert.Equal(own.Id, Assert.Single((await ReadExpenseView(partner, "?scope=partner")).Page.Items).Id);
@@ -115,15 +115,15 @@ public sealed partial class PostgresTests
         var syncs = await Task.WhenAll(first.PostAsync("/api/expense-sharing/sync-categories", null),
             second.PostAsync("/api/expense-sharing/sync-categories", null));
         Assert.All(syncs, response => Assert.Equal(HttpStatusCode.NoContent, response.StatusCode));
-        var views = await Task.WhenAll(ReadExpenseView(first), ReadExpenseView(second));
+        var views = await Task.WhenAll(ReadExpenseView(first, $"?categoryId={firstCategory.Id}"), ReadExpenseView(second));
         Assert.All(views, view => Assert.False(view.NeedsCategorySync));
-        Assert.All(views, view => Assert.Equal(9, view.Catalog.Categories.Count));
+        Assert.All(views, view => Assert.Equal(3, view.Catalog.Categories.Count));
         Assert.Equal(unmatched.Name, Assert.Single(views[1].Catalog.Categories, x => x.Name == unmatched.Name).Name);
         var summary = Assert.Single(views[0].Report.Categories);
         Assert.Equal(firstCategory.Id, summary.CategoryId);
         Assert.Equal("25", summary.Amount);
         Assert.Equal(2, summary.Count);
-        Assert.Equal(9, (await ReadExpenseView(second)).Catalog.Categories.Count);
+        Assert.Equal(3, (await ReadExpenseView(second)).Catalog.Categories.Count);
     }
 
     [PostgresFact]

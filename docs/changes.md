@@ -3,6 +3,10 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 050 — [Іконка Lime на початковому екрані iPhone](../.agents/changelog/050-lime-home-screen-icon.md)
+- 049 — [Встановлення Lime на iPhone](../.agents/changelog/049-iphone-install-guide.md)
+- 048 — [Стартові записи нового профілю](../.agents/changelog/048-new-profile-starter-records.md)
+- 047 — [Налаштування, спільний доступ і редактори категорій](../.agents/changelog/047-settings-and-category-dialogs.md)
 - 046 — [Нижня навігація в стилі liquid glass](../.agents/changelog/046-liquid-glass-nav.md)
 - 045 — [Синхронізація категорій витрат](../.agents/changelog/045-shared-expense-categories.md)
 - 044 — [Новий дизайн Lime для всього frontend](../.agents/changelog/044-lime-redesign.md)

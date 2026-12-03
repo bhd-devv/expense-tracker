@@ -83,9 +83,6 @@ const en = {
   emptyBody: "Add one by text or voice.",
   quickAdd: "Add expense",
   inputMode: "Expense entry",
-  manualMode: "Manual",
-  aiMode: "AI · text or voice",
-  useAi: "Use AI for expense entry",
   clarifyDate:
     "Choose the expense date: the date in the description was unclear.",
   placeholder: "Coffee 85 UAH…",
@@ -129,18 +126,18 @@ const en = {
     "Applies everywhere. Changing the currency keeps all amounts unchanged.",
   archived: "Archived",
   create: "Create",
-  rename: "Rename",
+  createCategory: "Create category",
+  editCategory: "Edit category",
   language: "Language",
-  theme: "Appearance",
+  theme: "Theme",
   light: "Light",
   dark: "Dark",
   auto: "Match device",
   timezone: "Time zone",
   consent: "AI processing",
-  consentBody:
-    "Text, audio and categories are sent to OpenRouter. Temporary audio is deleted after processing.",
-  consentNeeded:
-    "Enable AI processing in Settings, or choose Manual entry there.",
+  aiEntryNotice:
+    "AI uses OpenRouter to process your text, audio, and categories.",
+  consentNeeded: "Enable AI processing in Settings to use text or voice.",
   logout: "Sign out",
   signedOut:
     "You have signed out. Reopen the app in Telegram to sign in again.",
@@ -263,9 +260,6 @@ const uk: typeof en = {
   emptyBody: "Додайте текстом або голосом.",
   quickAdd: "Додати витрату",
   inputMode: "Введення витрат",
-  manualMode: "Вручну",
-  aiMode: "AI · текст або голос",
-  useAi: "Використовувати AI для введення витрат",
   clarifyDate: "Виберіть дату витрати: дата в описі неоднозначна.",
   placeholder: "Кава 85 грн…",
   parse: "Далі",
@@ -308,7 +302,8 @@ const uk: typeof en = {
     "Спільна для всіх сум. Зміна валюти змінює лише позначення, без перерахунку.",
   archived: "В архіві",
   create: "Створити",
-  rename: "Перейменувати",
+  createCategory: "Створити категорію",
+  editCategory: "Редагувати категорію",
   language: "Мова",
   theme: "Оформлення",
   light: "Світле",
@@ -316,10 +311,10 @@ const uk: typeof en = {
   auto: "Як на пристрої",
   timezone: "Часовий пояс",
   consent: "AI-обробка",
-  consentBody:
-    "Текст, аудіо й категорії надсилаються до OpenRouter. Тимчасове аудіо видаляється після обробки.",
+  aiEntryNotice:
+    "Для AI-обробки текст, аудіо й категорії надсилаються до OpenRouter.",
   consentNeeded:
-    "Увімкніть AI-обробку в налаштуваннях або виберіть там ручне введення.",
+    "Увімкніть AI-обробку в налаштуваннях для введення текстом або голосом.",
   logout: "Вийти",
   signedOut:
     "Ви вийшли. Відкрийте застосунок знову в Telegram для нового входу.",

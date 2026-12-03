@@ -1,8 +1,6 @@
 export const sharingCopy = {
   uk: {
     title: "Спільний доступ",
-    description:
-      "Під час підключення кожен отримає відсутні категорії. У відповідній категорії будуть витрати обох, а редагувати витрату зможе її власник.",
     scope: "Чиї витрати показувати",
     both: "Обидва",
     mine: "Мої",
@@ -12,12 +10,11 @@ export const sharingCopy = {
     inviteCode: "Код запрошення",
     sendCode:
       "Передайте код партнеру. Він діє 24 години та спрацьовує один раз.",
-    pending:
-      "Є активне запрошення. Якщо код загубився, скасуйте його й створіть нове.",
+    pending: "Є активне запрошення. Потрібен новий код? Скасуйте поточне.",
     copy: "Копіювати код",
     copied: "Код скопійовано.",
     copyFailed: "Виділіть і скопіюйте код вручну.",
-    accept: "Підтвердити спільний доступ",
+    accept: "Підключитися за кодом",
     receivedCode: "Код від партнера",
     connected: "Спільний доступ увімкнено.",
     syncCategories: "Синхронізувати категорії",
@@ -33,8 +30,6 @@ export const sharingCopy = {
   },
   en: {
     title: "Sharing",
-    description:
-      "Connecting adds missing categories to each account. You’ll both see expenses in the matching category, and each person can edit their own expenses.",
     scope: "Whose expenses to show",
     both: "Both",
     mine: "Mine",
@@ -45,11 +40,11 @@ export const sharingCopy = {
     sendCode:
       "Send the code to your partner. It expires in 24 hours and can only be used once.",
     pending:
-      "You have an active invitation. If you lost the code, cancel it and create a new one.",
+      "An invitation is active. To get a new code, cancel the current invitation.",
     copy: "Copy code",
     copied: "Code copied.",
     copyFailed: "Select and copy the code manually.",
-    accept: "Confirm sharing",
+    accept: "Connect with code",
     receivedCode: "Code from your partner",
     connected: "Sharing is active.",
     syncCategories: "Sync categories",

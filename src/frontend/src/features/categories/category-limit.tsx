@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Plus } from "lucide-react";
+import EditorDialog from "@/components/editor-dialog";
 import { itemSchema, request, type Item } from "@/lib/api";
 import { categoryName, money, type Copy, type Language } from "@/lib/i18n";
 
@@ -19,25 +20,20 @@ export default function CategoryLimit({
   lang: Language;
   t: Copy;
   busy: boolean;
-  perform: (action: () => Promise<void>) => Promise<void>;
-  onSaved: (updated: Item) => Promise<void>;
+  perform: (
+    action: () => Promise<void>,
+    onError?: (message: string) => void,
+  ) => Promise<void>;
+  onSaved: () => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
   const [amount, setAmount] = useState("");
   const [version, setVersion] = useState(item.version);
-  const input = useRef<HTMLInputElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const restoreFocus = useRef(false);
-  useEffect(() => {
-    if (open) {
-      input.current?.focus();
-      input.current?.select();
-      restoreFocus.current = true;
-    } else if (!busy && restoreFocus.current) {
-      trigger.current?.focus();
-      restoreFocus.current = false;
-    }
-  }, [open, busy]);
+  const [error, setError] = useState("");
+  function close() {
+    setOpen(false);
+    setError("");
+  }
   const limit = item.limit;
   const percent = limit
     ? new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(
@@ -45,20 +41,16 @@ export default function CategoryLimit({
       )
     : "";
   async function save(nextAmount: string | null, nextCurrency: string | null) {
+    setError("");
     await perform(async () => {
-      const updated = await request(
-        `/categories/${item.id}/limit`,
-        itemSchema,
-        "PUT",
-        {
-          amount: nextAmount,
-          currency: nextCurrency,
-          version,
-        },
-      );
-      setOpen(false);
-      await onSaved(updated);
-    });
+      await request(`/categories/${item.id}/limit`, itemSchema, "PUT", {
+        amount: nextAmount,
+        currency: nextCurrency,
+        version,
+      });
+      await onSaved();
+      close();
+    }, setError);
   }
   return (
     <div className="category-limit">
@@ -71,23 +63,21 @@ export default function CategoryLimit({
             )}
           </span>
         )}
-        {!open && (
-          <button
-            ref={trigger}
-            type="button"
-            className="quiet"
-            disabled={busy}
-            aria-label={`${limit ? t.editLimit : t.setLimit}: ${categoryName(item, t)}`}
-            onClick={() => {
-              setAmount(limit?.amount ?? "");
-              setVersion(item.version);
-              setOpen(true);
-            }}
-          >
-            {!limit && <Plus aria-hidden="true" />}
-            {limit ? t.editLimit : t.setLimit}
-          </button>
-        )}
+        <button
+          aria-haspopup="dialog"
+          type="button"
+          className="quiet"
+          disabled={busy}
+          aria-label={`${limit ? t.editLimit : t.setLimit}: ${categoryName(item, t)}`}
+          onClick={() => {
+            setAmount(limit?.amount ?? "");
+            setVersion(item.version);
+            setOpen(true);
+          }}
+        >
+          {!limit && <Plus aria-hidden="true" />}
+          {limit ? t.editLimit : t.setLimit}
+        </button>
       </div>
       {limit && (
         <div
@@ -110,57 +100,62 @@ export default function CategoryLimit({
         </div>
       )}
       {open && (
-        <form
-          className="category-limit-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void save(amount.replace(",", "."), defaultCurrency);
+        <EditorDialog
+          title={limit ? t.editLimit : t.setLimit}
+          closeLabel={t.close}
+          busy={busy}
+          onClose={close}
+          onSubmit={() => {
+            if (!busy && amount.trim())
+              void save(amount.replace(",", "."), defaultCurrency);
           }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && !busy) {
-              event.preventDefault();
-              setOpen(false);
-            }
-          }}
-        >
-          <div className="category-limit-fields">
-            <label>
-              {t.amount} · {defaultCurrency}
-              <input
-                ref={input}
-                inputMode="decimal"
-                required
-                maxLength={24}
-                value={amount}
-                disabled={busy}
-                onChange={(event) => setAmount(event.target.value)}
-              />
-            </label>
-          </div>
-          <div className="dialog-actions">
-            <button className="button primary" disabled={busy}>
-              {t.save}
-            </button>
-            <button
-              type="button"
-              className="button secondary"
-              disabled={busy}
-              onClick={() => setOpen(false)}
-            >
-              {t.cancel}
-            </button>
-            {limit && (
+          actions={
+            <>
               <button
                 type="button"
-                className="quiet danger"
+                className="button secondary"
                 disabled={busy}
-                onClick={() => void save(null, null)}
+                onClick={close}
               >
-                {t.removeLimit}
+                {t.cancel}
               </button>
-            )}
-          </div>
-        </form>
+              <button
+                className="button primary"
+                disabled={busy || !amount.trim()}
+              >
+                {t.save}
+              </button>
+            </>
+          }
+        >
+          {error && (
+            <p role="alert" className="error">
+              {error}
+            </p>
+          )}
+          <label>
+            {t.amount} · {defaultCurrency}
+            <input
+              data-editor-focus
+              inputMode="decimal"
+              required
+              maxLength={24}
+              value={amount}
+              disabled={busy}
+              onChange={(event) => setAmount(event.target.value)}
+            />
+          </label>
+          {limit && (
+            <button
+              type="button"
+              className="quiet danger limit-remove"
+              disabled={busy}
+              onClick={() => void save(null, null)}
+            >
+              {t.removeLimit}
+            </button>
+          )}
+        </EditorDialog>
       )}
     </div>
   );

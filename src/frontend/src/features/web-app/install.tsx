@@ -1,53 +1,132 @@
-import { useId, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  ArrowUpRight,
+  Clipboard,
+  Copy,
+  Plus,
+  Smartphone,
+} from "lucide-react";
 import { z } from "zod";
+import EditorDialog from "@/components/editor-dialog";
 import { ApiError, request } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { dictionaries, type Language } from "@/lib/i18n";
 import { telegram } from "@/lib/telegram";
 import { webAppCopy } from "./copy";
+import SafariSteps from "./safari-steps";
 
-const loginCodeSchema: z.ZodType<components["schemas"]["WebAppLoginCodeDto"]> =
-  z.object({
-    code: z.string().regex(/^[\da-f]{32}$/i),
-    expiresAt: z.string(),
-  });
+type LoginCode = components["schemas"]["WebAppLoginCodeDto"];
 
-export default function InstallWebApp({ lang }: { lang: Language }) {
+const loginCodeSchema: z.ZodType<LoginCode> = z.object({
+  code: z.string().regex(/^[\da-f]{32}$/i),
+  expiresAt: z.iso.datetime({ offset: true }),
+});
+
+export default function InstallWebApp({
+  lang,
+  open,
+  onOpenChange,
+}: {
+  lang: Language;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const copy = webAppCopy[lang];
+
+  return (
+    <>
+      <button
+        className="icon-button web-app-install-trigger"
+        type="button"
+        aria-label={copy.install}
+        title={copy.install}
+        aria-haspopup="dialog"
+        onClick={() => onOpenChange(true)}
+      >
+        <Smartphone size={21} aria-hidden="true" />
+        <Plus className="web-app-install-plus" size={13} aria-hidden="true" />
+      </button>
+      {open && <InstallGuide lang={lang} onClose={() => onOpenChange(false)} />}
+    </>
+  );
+}
+
+function InstallGuide({
+  lang,
+  onClose,
+}: {
+  lang: Language;
+  onClose: () => void;
+}) {
   const copy = webAppCopy[lang];
   const t = dictionaries[lang];
-  const dialog = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
-  const [address, setAddress] = useState("");
-  const [code, setCode] = useState("");
+  const [step, setStep] = useState<"install" | "signIn">("install");
+  const [issued, setIssued] = useState<LoginCode>();
+  const [expired, setExpired] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const addressField = useRef<HTMLInputElement>(null);
+  const codeField = useRef<HTMLTextAreaElement>(null);
+  const stepContent = useRef<HTMLDivElement>(null);
+  const address = new URL("/", window.location.origin).href;
 
-  async function copyValue(value: string, success: string, fallback: string) {
+  useEffect(() => {
+    if (!issued) return;
+    const timer = window.setTimeout(
+      () => {
+        setIssued(undefined);
+        setExpired(true);
+        setNotice("");
+      },
+      Math.max(0, Date.parse(issued.expiresAt) - Date.now()),
+    );
+    return () => window.clearTimeout(timer);
+  }, [issued]);
+
+  function goTo(next: typeof step) {
+    setStep(next);
+    setNotice("");
+    requestAnimationFrame(() => stepContent.current?.focus());
+  }
+
+  async function copyValue(
+    value: string,
+    message: string,
+    fallback: string,
+    field: HTMLInputElement | HTMLTextAreaElement | null,
+  ) {
     try {
       await navigator.clipboard.writeText(value);
-      setNotice(success);
+      setNotice(message);
     } catch {
+      field?.focus();
+      field?.select();
       setNotice(fallback);
     }
   }
 
   async function issueCode() {
+    if (busy) return;
     const initData = telegram()?.initData;
-    if (!initData) return;
+    if (!initData) {
+      setError(copy.reopen);
+      return;
+    }
+
     setBusy(true);
     setError("");
     setNotice("");
-    setCode("");
+    setIssued(undefined);
+    setExpired(false);
     try {
-      const response = await request(
-        "/auth/web-app/code",
-        loginCodeSchema,
-        "POST",
-        { initData },
+      setIssued(
+        await request("/auth/web-app/code", loginCodeSchema, "POST", {
+          initData,
+        }),
       );
-      setCode(response.code);
     } catch (failure) {
       setError(
         failure instanceof ApiError && [401, 403].includes(failure.status)
@@ -62,131 +141,170 @@ export default function InstallWebApp({ lang }: { lang: Language }) {
   }
 
   return (
-    <>
-      <button
-        className="button secondary"
-        type="button"
-        onClick={() => {
-          setAddress(new URL("/", location.origin).href);
-          dialog.current?.showModal();
-        }}
-      >
-        {copy.install}
-      </button>
-      <dialog
-        ref={dialog}
-        className="editor-dialog web-app-install"
-        aria-labelledby={titleId}
-        onCancel={(event) => {
-          if (busy) event.preventDefault();
-        }}
-        onClose={() => {
-          setCode("");
-          setError("");
-          setNotice("");
-        }}
-      >
-        <div className="web-app-install-content">
-          <header className="dialog-top">
-            <h2 id={titleId}>{copy.install}</h2>
+    <EditorDialog
+      title={copy.install}
+      closeLabel={t.close}
+      busy={busy}
+      onClose={onClose}
+      actions={
+        step === "install" ? (
+          <button
+            className="button primary"
+            type="button"
+            onClick={() => goTo("signIn")}
+          >
+            {copy.added}
+            <ArrowRight size={18} aria-hidden="true" />
+          </button>
+        ) : (
+          <>
             <button
+              className="button secondary web-app-install-back"
               type="button"
-              className="icon-button"
-              aria-label={t.close}
               disabled={busy}
-              onClick={() => dialog.current?.close()}
+              onClick={() => goTo("install")}
             >
-              <X size={20} aria-hidden="true" />
+              <ArrowLeft size={18} aria-hidden="true" />
+              {t.previous}
             </button>
-          </header>
-          <div className="editor-fields">
-            <p>{copy.safari}</p>
-            <label>
-              {copy.address}
+            {issued ? (
+              <button
+                className="button primary"
+                type="button"
+                onClick={() =>
+                  void copyValue(
+                    issued.code,
+                    copy.codeCopied,
+                    copy.selectCode,
+                    codeField.current,
+                  )
+                }
+              >
+                <Clipboard size={18} aria-hidden="true" />
+                {copy.copyCode}
+              </button>
+            ) : (
+              <button
+                className="button primary"
+                type="button"
+                disabled={busy}
+                onClick={() => void issueCode()}
+              >
+                {busy ? t.loading : expired ? copy.newCode : copy.createCode}
+              </button>
+            )}
+          </>
+        )
+      }
+    >
+      <ol className="web-app-progress">
+        <li aria-current={step === "install" ? "step" : undefined}>
+          {copy.addIcon}
+        </li>
+        <li aria-current={step === "signIn" ? "step" : undefined}>
+          {copy.signInStep}
+        </li>
+      </ol>
+      <div
+        ref={stepContent}
+        className="web-app-guide"
+        tabIndex={-1}
+        aria-busy={busy}
+      >
+        {step === "install" ? (
+          <>
+            <p>{copy.openSafari}</p>
+            <div className="web-app-value-row">
               <input
+                ref={addressField}
+                aria-label={copy.address}
                 value={address}
                 readOnly
                 onFocus={(event) => event.currentTarget.select()}
               />
-            </label>
-            <div className="web-app-actions">
-              <a
-                className="button secondary"
-                href={address}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(event) => {
-                  const app = telegram();
-                  if (!app?.openLink) return;
-                  event.preventDefault();
-                  app.openLink(address);
-                }}
-              >
-                {copy.openBrowser}
-              </a>
               <button
-                className="button secondary"
+                className="icon-button"
                 type="button"
+                aria-label={copy.copyAddress}
+                title={copy.copyAddress}
                 onClick={() =>
                   void copyValue(
                     address,
                     copy.addressCopied,
                     copy.selectAddress,
+                    addressField.current,
                   )
                 }
               >
-                {copy.copyAddress}
+                <Copy size={19} aria-hidden="true" />
               </button>
             </div>
-            <p>{copy.addHome}</p>
-            <section className="web-app-pairing" aria-busy={busy}>
-              <h3>{copy.login}</h3>
-              <p>{copy.issueHint}</p>
+            <a
+              className="button secondary"
+              href={address}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(event) => {
+                const app = telegram();
+                if (!app?.openLink) return;
+                event.preventDefault();
+                app.openLink(address);
+              }}
+            >
+              {copy.openBrowser}
+              <ArrowUpRight size={18} aria-hidden="true" />
+            </a>
+            <SafariSteps lang={lang} />
+          </>
+        ) : (
+          <>
+            <ol className="web-app-login-steps">
+              <li>{copy.issueHint}</li>
+              <li>{copy.pasteHint}</li>
+            </ol>
+            {issued && (
+              <label>
+                {copy.code}
+                <textarea
+                  ref={codeField}
+                  rows={2}
+                  className="web-app-code"
+                  value={issued.code.replace(/(.{8})(?=.)/g, "$1 ")}
+                  readOnly
+                  autoComplete="off"
+                  onFocus={(event) => event.currentTarget.select()}
+                />
+              </label>
+            )}
+            {expired ? (
+              <p className="hint" role="status">
+                {copy.codeExpired}
+              </p>
+            ) : (
+              <p className="hint">{copy.codeLifetime}</p>
+            )}
+            {issued && (
               <button
+                className="quiet web-app-renew"
                 type="button"
-                className="button primary"
-                disabled={busy}
                 onClick={() => void issueCode()}
               >
-                {busy ? t.loading : code ? copy.newCode : copy.createCode}
+                {copy.newCode}
               </button>
-              {code && (
-                <>
-                  <label>
-                    {copy.code}
-                    <input
-                      value={code}
-                      className="web-app-code"
-                      readOnly
-                      autoComplete="off"
-                      onFocus={(event) => event.currentTarget.select()}
-                    />
-                  </label>
-                  <button
-                    className="button secondary"
-                    type="button"
-                    onClick={() =>
-                      void copyValue(code, copy.codeCopied, copy.selectCode)
-                    }
-                  >
-                    {copy.copyCode}
-                  </button>
-                </>
-              )}
-            </section>
+            )}
             {error && (
               <p role="alert" className="error">
                 {error}
               </p>
             )}
-            {notice && (
-              <p role="status" className="hint">
-                {notice}
-              </p>
-            )}
-          </div>
-        </div>
-      </dialog>
-    </>
+          </>
+        )}
+        {notice && (
+          <p role="status" className="hint">
+            {notice}
+          </p>
+        )}
+      </div>
+    </EditorDialog>
   );
 }

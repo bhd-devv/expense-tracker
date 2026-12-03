@@ -27,7 +27,7 @@ import {
 import { type Copy, type Language } from "@/lib/i18n";
 import Money from "@/components/money";
 import { CategoryIcon } from "@/features/categories/category-icon";
-import IconPicker from "@/features/categories/icon-picker";
+import CategoryEditor from "@/features/categories/category-editor";
 import CategoryReport from "@/features/reports/category-report";
 import DayList from "@/components/day-list";
 import {
@@ -53,7 +53,6 @@ export default function Incomes({
   lang,
   t,
   categoriesView,
-  refreshVersion,
   onCategories,
   onIncomes,
 }: {
@@ -61,7 +60,6 @@ export default function Incomes({
   lang: Language;
   t: Copy;
   categoriesView: boolean;
-  refreshVersion: number;
   onCategories: () => void;
   onIncomes: () => void;
 }) {
@@ -84,10 +82,7 @@ export default function Incomes({
   const [fault, setFault] = useState("");
   const [notice, setNotice] = useState("");
   const [editor, setEditor] = useState<Income | "new">();
-  const [categoryEditor, setCategoryEditor] = useState<Item>();
-  const [categoryName, setCategoryName] = useState("");
-  const [icon, setIcon] = useState("tags");
-  const [picker, setPicker] = useState(false);
+  const [categoryEditor, setCategoryEditor] = useState<Item | "new">();
   const storageKey = `lime-income-pending-${profile.id}`;
   const sequence = useRef(0);
   const activeMutation = useRef(false);
@@ -170,7 +165,7 @@ export default function Incomes({
       sequence.current += 1;
       window.removeEventListener("focus", focus);
     };
-  }, [categoriesView, load, refresh, refreshVersion, t]);
+  }, [categoriesView, load, refresh, t]);
   async function mutate(operation: Pending) {
     if (activeMutation.current) return;
     activeMutation.current = true;
@@ -191,9 +186,6 @@ export default function Incomes({
       sessionStorage.removeItem(storageKey);
       setPending(undefined);
       setEditor(undefined);
-      setCategoryEditor(undefined);
-      setCategoryName("");
-      setIcon("tags");
       setNotice(
         operation.resource === "incomes"
           ? operation.method === "DELETE"
@@ -211,6 +203,7 @@ export default function Incomes({
         setFault(failure(error, t));
       } else setFault(t.incomeUnknown);
     } finally {
+      if (committed) setCategoryEditor(undefined);
       activeMutation.current = false;
       setBusy(false);
     }
@@ -272,6 +265,21 @@ export default function Incomes({
         )
       ) : categoriesView ? (
         <div className="catalog-layout">
+          <div className="catalog-tools">
+            <button
+              type="button"
+              className="button primary"
+              aria-haspopup="dialog"
+              disabled={blocked}
+              onClick={() => {
+                setFault("");
+                setCategoryEditor("new");
+              }}
+            >
+              <Plus size={20} aria-hidden="true" />
+              {t.add}
+            </button>
+          </div>
           <section className="panel">
             {!items.length && <p className="empty">{t.emptyCategories}</p>}
             {items.map((item) => (
@@ -295,15 +303,10 @@ export default function Incomes({
                       className="icon-button"
                       aria-label={`${t.edit}: ${item.name}`}
                       disabled={blocked}
+                      aria-haspopup="dialog"
                       onClick={() => {
+                        setFault("");
                         setCategoryEditor(item);
-                        setCategoryName(item.name);
-                        setIcon(item.icon ?? "tags");
-                        requestAnimationFrame(() =>
-                          document
-                            .getElementById("income-category-name")
-                            ?.focus(),
-                        );
                       }}
                     >
                       <PencilLine size={20} aria-hidden="true" />
@@ -333,65 +336,6 @@ export default function Incomes({
               </div>
             ))}
           </section>
-          <form
-            className="panel catalog-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (blocked) return;
-              void mutate({
-                resource: "income-categories",
-                method: categoryEditor ? "PUT" : "POST",
-                id: categoryEditor?.id,
-                body: {
-                  requestId: categoryEditor?.id ?? crypto.randomUUID(),
-                  name: categoryName,
-                  icon,
-                  version: categoryEditor?.version ?? 0,
-                },
-              });
-            }}
-          >
-            <h2>{categoryEditor ? t.edit : t.create}</h2>
-            <button
-              type="button"
-              className="button secondary category-icon-trigger"
-              disabled={blocked}
-              onClick={() => setPicker(true)}
-            >
-              <CategoryIcon icon={icon} />
-              {t.chooseIcon}
-            </button>
-            <label>
-              {t.name}
-              <input
-                id="income-category-name"
-                required
-                maxLength={60}
-                value={categoryName}
-                disabled={blocked}
-                onChange={(event) => setCategoryName(event.target.value)}
-              />
-            </label>
-            <div className="dialog-actions">
-              {categoryEditor && (
-                <button
-                  type="button"
-                  className="button secondary"
-                  disabled={blocked}
-                  onClick={() => {
-                    setCategoryEditor(undefined);
-                    setCategoryName("");
-                    setIcon("tags");
-                  }}
-                >
-                  {t.cancel}
-                </button>
-              )}
-              <button className="button primary" disabled={blocked}>
-                {categoryEditor ? t.save : t.create}
-              </button>
-            </div>
-          </form>
         </div>
       ) : (
         <>
@@ -612,17 +556,39 @@ export default function Incomes({
           )}
         </>
       )}
-      {picker && (
-        <IconPicker
-          value={icon}
-          title={t.incomeCategories}
+      {categoriesView && categoryEditor && (
+        <CategoryEditor
+          initialName={
+            categoryEditor === "new" ? undefined : categoryEditor.name
+          }
+          initialIcon={
+            categoryEditor === "new"
+              ? undefined
+              : (categoryEditor.icon ?? undefined)
+          }
           lang={lang}
           t={t}
-          onClose={() => setPicker(false)}
-          onSelect={(value) => {
-            setIcon(value);
-            setPicker(false);
-          }}
+          busy={busy}
+          blocked={blocked}
+          error={pending ? t.incomeUnknown : fault}
+          onClose={() => setCategoryEditor(undefined)}
+          onRetry={pending ? () => void mutate(pending) : undefined}
+          onSave={(name, icon) =>
+            void mutate({
+              resource: "income-categories",
+              method: categoryEditor === "new" ? "POST" : "PUT",
+              id: categoryEditor === "new" ? undefined : categoryEditor.id,
+              body: {
+                requestId:
+                  categoryEditor === "new"
+                    ? crypto.randomUUID()
+                    : categoryEditor.id,
+                name,
+                icon,
+                version: categoryEditor === "new" ? 0 : categoryEditor.version,
+              },
+            })
+          }
         />
       )}
       {editor && (

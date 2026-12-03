@@ -17,7 +17,9 @@ public sealed partial class PostgresTests
         var telegramId = Random.Shared.NextInt64(10_000_000_000, 90_000_000_000);
         using var browser = await Browser(factory, telegramId);
         using var stranger = await Browser(factory, telegramId + 1);
-        var expenseReport = await browser.GetStringAsync("/api/reports");
+        var expenseReport = await browser.GetFromJsonAsync<ReportDto>("/api/reports") ?? throw new InvalidOperationException();
+        var starter = Assert.Single((await browser.GetFromJsonAsync<IncomePage>("/api/incomes"))!.Items);
+        (await browser.DeleteAsync($"/api/incomes/{starter.Id}?version={starter.Version}")).EnsureSuccessStatusCode();
         var empty = await browser.GetFromJsonAsync<ReportDto>("/api/income-reports") ?? throw new InvalidOperationException();
         Assert.Empty(empty.Totals);
         Assert.Empty(empty.Categories);
@@ -74,7 +76,9 @@ public sealed partial class PostgresTests
         Assert.Collection(updated.Categories,
             row => Assert.Equal(new ReportRow("USD", salary.Id, "2", 20), row),
             row => Assert.Equal(new ReportRow("USD", bonus.Id, "0.35", 2), row));
-        Assert.Equal(expenseReport, await browser.GetStringAsync("/api/reports"));
+        var expenseReportAfter = await browser.GetFromJsonAsync<ReportDto>("/api/reports") ?? throw new InvalidOperationException();
+        Assert.Equal(expenseReport.Totals.Select(total => total with { Currency = "USD" }), expenseReportAfter.Totals);
+        Assert.Equal(expenseReport.Categories.Select(row => row with { Currency = "USD" }), expenseReportAfter.Categories);
     }
 
     [PostgresFact]
@@ -91,7 +95,8 @@ public sealed partial class PostgresTests
         categoryResponse.EnsureSuccessStatusCode();
         var category = await categoryResponse.Content.ReadFromJsonAsync<CatalogItemDto>() ?? throw new InvalidOperationException();
         Assert.Equal(category.Id, (await (await browser.PostAsJsonAsync("/api/income-categories", createCategory)).Content.ReadFromJsonAsync<CatalogItemDto>())?.Id);
-        Assert.Empty((await stranger.GetFromJsonAsync<CatalogDto>("/api/income-categories"))?.Categories ?? throw new InvalidOperationException());
+        var foreignCategories = await stranger.GetFromJsonAsync<CatalogDto>("/api/income-categories") ?? throw new InvalidOperationException();
+        Assert.DoesNotContain(foreignCategories.Categories, item => item.Id == category.Id);
         Assert.Equal(HttpStatusCode.Conflict, (await browser.PostAsJsonAsync("/api/income-categories", createCategory with { Name = "Changed" })).StatusCode);
         var input = new CreateIncomeRequest(Guid.NewGuid(), "0.10", category.Id, "Salary", new(2026, 11, 5));
         var duplicates = await Task.WhenAll(browser.PostAsJsonAsync("/api/incomes", input), browser.PostAsJsonAsync("/api/incomes", input));
@@ -104,11 +109,12 @@ public sealed partial class PostgresTests
         foreach (var amount in new[] { "0", "-1", "0.001" })
             Assert.Equal(HttpStatusCode.UnprocessableEntity, (await browser.PostAsJsonAsync("/api/incomes", input with { RequestId = Guid.NewGuid(), Amount = amount })).StatusCode);
         (await browser.PostAsJsonAsync("/api/incomes", input with { RequestId = Guid.NewGuid(), Amount = "0.20" })).EnsureSuccessStatusCode();
-        var page = await browser.GetFromJsonAsync<IncomePage>("/api/incomes") ?? throw new InvalidOperationException();
+        var categoryPath = $"/api/incomes?categoryId={category.Id}";
+        var page = await browser.GetFromJsonAsync<IncomePage>(categoryPath) ?? throw new InvalidOperationException();
         Assert.Equal("0.3", page.Total);
         Assert.Equal(2, page.Items.Count);
-        Assert.Empty((await stranger.GetFromJsonAsync<IncomePage>("/api/incomes"))?.Items ?? throw new InvalidOperationException());
-        Assert.Empty((await browser.GetFromJsonAsync<IncomePage>("/api/incomes?from=2026-11-06"))?.Items ?? throw new InvalidOperationException());
+        Assert.Empty((await stranger.GetFromJsonAsync<IncomePage>(categoryPath))!.Items);
+        Assert.Empty((await browser.GetFromJsonAsync<IncomePage>($"{categoryPath}&from=2026-11-06"))!.Items);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await browser.DeleteAsync($"/api/income-categories/{category.Id}?version={category.Version}")).StatusCode);
         var path = $"/api/incomes/{income.Id}";
         var edit = new IncomeInput("0.15", category.Id, "Updated", income.Date, income.Version);
@@ -121,7 +127,7 @@ public sealed partial class PostgresTests
         (await browser.DeleteAsync(path + $"?version={updated.Version}")).EnsureSuccessStatusCode();
         (await browser.DeleteAsync(path + $"?version={updated.Version}")).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Conflict, (await browser.PostAsJsonAsync("/api/incomes", input)).StatusCode);
-        var remaining = Assert.Single((await browser.GetFromJsonAsync<IncomePage>("/api/incomes"))?.Items ?? throw new InvalidOperationException());
+        var remaining = Assert.Single((await browser.GetFromJsonAsync<IncomePage>(categoryPath))!.Items);
         (await browser.DeleteAsync($"/api/incomes/{remaining.Id}?version={remaining.Version}")).EnsureSuccessStatusCode();
         (await browser.DeleteAsync($"/api/income-categories/{category.Id}?version={category.Version}")).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Conflict, (await browser.PostAsJsonAsync("/api/income-categories", createCategory)).StatusCode);

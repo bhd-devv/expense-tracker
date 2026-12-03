@@ -56,6 +56,7 @@ public static class Rules
     }
 
     public static string Money(decimal value) => value.ToString("0.####", CultureInfo.InvariantCulture);
-    public static DateOnly Today(User user, TimeProvider clock) =>
-        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), TimeZoneInfo.FindSystemTimeZoneById(user.TimeZone)).DateTime);
+    public static DateOnly Today(User user, TimeProvider clock) => Today(user, clock.GetUtcNow());
+    public static DateOnly Today(User user, DateTimeOffset now) =>
+        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, TimeZoneInfo.FindSystemTimeZoneById(user.TimeZone)).DateTime);
 }

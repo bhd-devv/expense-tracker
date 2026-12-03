@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Check, Copy as CopyIcon, UserPlus } from "lucide-react";
+import EditorDialog from "@/components/editor-dialog";
 import { z } from "zod";
 import { ApiError, nothing, request } from "@/lib/api";
 import type { Copy, Language } from "@/lib/i18n";
@@ -8,11 +10,15 @@ import { sharingCopy } from "./copy";
 const path = "/expense-sharing";
 
 export default function SharingSettings({
+  open,
   lang,
+  onClose,
   t,
   onConnectionChanged,
 }: {
+  open: boolean;
   lang: Language;
+  onClose: () => void;
   t: Copy;
   onConnectionChanged: () => void;
 }) {
@@ -51,6 +57,7 @@ export default function SharingSettings({
   }, [t.connection, t.rateLimit]);
 
   useEffect(() => {
+    if (!open) return;
     const update = () => {
       if (!mutating.current && document.visibilityState === "visible")
         void refresh();
@@ -64,7 +71,7 @@ export default function SharingSettings({
       window.clearInterval(timer);
       currentRead.current += 1;
     };
-  }, [refresh]);
+  }, [open, refresh]);
 
   async function mutate(action: () => Promise<void>) {
     if (mutating.current) return;
@@ -107,15 +114,23 @@ export default function SharingSettings({
   const connection = status?.connectionId;
   const shownInvite = invitation?.id === activeInvite ? invitation : undefined;
   const disabled = busy || refreshNeeded;
+  const canAccept = !disabled && /^[\da-f]{32}$/i.test(code.trim());
 
+  if (!open) return null;
   return (
-    <section
-      className="panel sharing-settings"
-      aria-labelledby="sharing-heading"
-      aria-busy={busy}
+    <EditorDialog
+      title={copy.title}
+      closeLabel={t.close}
+      busy={busy}
+      onClose={() => {
+        setStatus(undefined);
+        setRefreshNeeded(false);
+        setError("");
+        setNotice("");
+        setCode("");
+        onClose();
+      }}
     >
-      <h2 id="sharing-heading">{copy.title}</h2>
-      <p className="hint">{copy.description}</p>
       {error && (
         <p role="alert" className="error">
           {error}
@@ -128,17 +143,20 @@ export default function SharingSettings({
       )}
       {refreshNeeded ? (
         <button className="button secondary" onClick={() => void refresh()}>
-          {t.refresh}
+          {t.retry}
         </button>
       ) : !status ? (
         <p role="status" className="hint">
           {t.loading}
         </p>
       ) : connection ? (
-        <>
-          <p className="hint" role="status">
-            {copy.connected}
-          </p>
+        <div className="sharing-section" aria-busy={busy}>
+          <div className="sharing-status" role="status">
+            <span className="settings-link-icon">
+              <Check size={20} aria-hidden="true" />
+            </span>
+            <strong>{copy.connected}</strong>
+          </div>
           <button
             className="button secondary"
             disabled={disabled}
@@ -153,7 +171,7 @@ export default function SharingSettings({
             {copy.syncCategories}
           </button>
           <button
-            className="button secondary"
+            className="quiet danger sharing-danger"
             disabled={disabled}
             onClick={() => {
               if (!window.confirm(copy.confirmDisconnect)) return;
@@ -170,43 +188,52 @@ export default function SharingSettings({
           >
             {copy.disconnect}
           </button>
-        </>
+        </div>
       ) : (
-        <div className="sharing-settings-actions">
-          <div className="sharing-invite">
-            {shownInvite && (
-              <>
-                <p className="hint">{copy.sendCode}</p>
-                <label>
-                  {copy.inviteCode}
-                  <input
-                    className="sharing-code"
-                    value={shownInvite.code}
-                    readOnly
-                    onFocus={(event) => event.currentTarget.select()}
-                  />
-                </label>
-                <button
-                  className="button secondary"
-                  disabled={disabled}
-                  onClick={async () => {
-                    try {
-                      await navigator.clipboard.writeText(shownInvite.code);
-                      setNotice(copy.copied);
-                    } catch {
-                      setNotice(copy.copyFailed);
-                    }
-                  }}
-                >
-                  {copy.copy}
-                </button>
-              </>
-            )}
+        <div className="sharing-sections" aria-busy={busy}>
+          <div className="sharing-section">
             {activeInvite ? (
               <>
-                {!shownInvite && <p className="hint">{copy.pending}</p>}
+                {shownInvite ? (
+                  <>
+                    <label htmlFor="sharing-invite-code">
+                      {copy.inviteCode}
+                    </label>
+                    <div className="sharing-code-row">
+                      <textarea
+                        id="sharing-invite-code"
+                        className="sharing-code"
+                        rows={2}
+                        value={shownInvite.code}
+                        readOnly
+                        onFocus={(event) => event.currentTarget.select()}
+                      />
+                      <button
+                        className="icon-button"
+                        aria-label={copy.copy}
+                        title={copy.copy}
+                        disabled={disabled}
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(
+                              shownInvite.code,
+                            );
+                            setNotice(copy.copied);
+                          } catch {
+                            setNotice(copy.copyFailed);
+                          }
+                        }}
+                      >
+                        <CopyIcon size={18} aria-hidden="true" />
+                      </button>
+                    </div>
+                    <p className="hint">{copy.sendCode}</p>
+                  </>
+                ) : (
+                  <p className="hint">{copy.pending}</p>
+                )}
                 <button
-                  className="button secondary"
+                  className="quiet danger sharing-danger"
                   disabled={disabled}
                   onClick={() =>
                     void mutate(async () => {
@@ -224,7 +251,7 @@ export default function SharingSettings({
               </>
             ) : (
               <button
-                className="button secondary"
+                className="button primary"
                 disabled={disabled}
                 onClick={() =>
                   void mutate(async () => {
@@ -242,14 +269,16 @@ export default function SharingSettings({
                   })
                 }
               >
+                <UserPlus size={18} aria-hidden="true" />
                 {copy.create}
               </button>
             )}
           </div>
           <form
-            className="sharing-invite"
+            className="sharing-section"
             onSubmit={(event) => {
               event.preventDefault();
+              if (!canAccept) return;
               void mutate(async () => {
                 const next = await request(
                   `${path}/accept`,
@@ -272,13 +301,14 @@ export default function SharingSettings({
                 onChange={(event) => setCode(event.target.value)}
                 disabled={disabled}
                 autoComplete="off"
+                autoCapitalize="none"
                 spellCheck={false}
                 required
               />
             </label>
             <button
               className="button secondary"
-              disabled={disabled || !/^[\da-f]{32}$/i.test(code.trim())}
+              disabled={!canAccept}
               type="submit"
             >
               {copy.accept}
@@ -286,6 +316,6 @@ export default function SharingSettings({
           </form>
         </div>
       )}
-    </section>
+    </EditorDialog>
   );
 }

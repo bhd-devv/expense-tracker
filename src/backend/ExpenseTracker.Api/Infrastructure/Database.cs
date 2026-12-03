@@ -12,7 +12,7 @@ public sealed class User
     public string Theme { get; set; } = "auto";
     public string TimeZone { get; set; } = "Europe/Kyiv";
     public string Currency { get; set; } = "UAH";
-    public bool AiConsent { get; set; }
+    public bool AiConsent { get; set; } = true;
     public string InputMode { get; set; } = "ai";
     public int Version { get; set; } = 1;
 }

@@ -1,0 +1,91 @@
+import {
+  useEffect,
+  useId,
+  useRef,
+  type FormEvent,
+  type ReactNode,
+} from "react";
+import { X } from "lucide-react";
+
+export default function EditorDialog({
+  title,
+  closeLabel,
+  busy,
+  onClose,
+  onSubmit,
+  actions,
+  children,
+}: {
+  title: string;
+  closeLabel: string;
+  busy: boolean;
+  onClose: () => void;
+  onSubmit?: () => void;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+
+  useEffect(() => {
+    const dialog = ref.current;
+    const trigger = document.activeElement;
+    dialog?.showModal();
+    const field = dialog?.querySelector<HTMLInputElement>(
+      "[data-editor-focus]",
+    );
+    field?.focus();
+    field?.select();
+    return () => {
+      dialog?.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected) {
+        trigger.focus();
+        if (document.activeElement === document.body) {
+          requestAnimationFrame(() => {
+            if (document.activeElement === document.body && trigger.isConnected)
+              trigger.focus();
+          });
+        }
+      }
+    };
+  }, []);
+
+  const Content = onSubmit ? "form" : "div";
+  return (
+    <dialog
+      ref={ref}
+      className="editor-dialog"
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault();
+        if (!busy) onClose();
+      }}
+    >
+      <Content
+        className="editor-dialog-content"
+        onSubmit={
+          onSubmit &&
+          ((event: FormEvent) => {
+            event.preventDefault();
+            onSubmit();
+          })
+        }
+      >
+        <header className="dialog-top">
+          <h2 id={titleId}>{title}</h2>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={closeLabel}
+            disabled={busy}
+            onClick={onClose}
+          >
+            <X size={21} aria-hidden="true" />
+          </button>
+        </header>
+        <div className="editor-fields">{children}</div>
+        {actions && <div className="dialog-actions">{actions}</div>}
+      </Content>
+    </dialog>
+  );
+}

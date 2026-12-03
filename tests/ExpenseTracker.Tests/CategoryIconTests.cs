@@ -1,5 +1,4 @@
 using ExpenseTracker.Api.Features.Catalogs;
-using ExpenseTracker.Api.Features.Users;
 using Xunit;
 
 namespace ExpenseTracker.Tests;
@@ -28,7 +27,8 @@ public sealed class CategoryIconTests
             Assert.False(string.IsNullOrWhiteSpace(icon.Symbol));
             Assert.True(CategoryIcons.Contains(icon.Id));
         });
-        Assert.All(UserService.Categories, category => Assert.True(CategoryIcons.Contains(CategoryIcons.Default(category.Code))));
+        foreach (var code in new[] { "food", "transport", "shopping", "home", "health", "leisure", "other" })
+            Assert.True(CategoryIcons.Contains(CategoryIcons.Default(code)));
         Assert.True(CategoryIcons.Contains(CategoryIcons.Default(null)));
         Assert.False(CategoryIcons.Contains("<svg onload=alert(1)>"));
         Assert.False(CategoryIcons.Contains("https://example.com/icon.svg"));

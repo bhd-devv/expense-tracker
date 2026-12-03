@@ -131,6 +131,7 @@ function Composer({
       ) : (
         <textarea
           id="quick-add"
+          aria-describedby="ai-entry-notice"
           ref={field}
           rows={1}
           maxLength={2000}
@@ -170,6 +171,7 @@ function Composer({
           className="round-button mic"
           aria-label={recording ? t.stop : t.voice}
           title={recording ? t.stop : t.voice}
+          aria-describedby="ai-entry-notice"
           aria-pressed={recording}
           disabled={busy && !recording}
           onClick={onRecord}
@@ -306,6 +308,11 @@ export default function Overview({
             onSubmit={onSubmit}
             onRecord={onRecord}
           />
+          {mode === "ai" && (
+            <p id="ai-entry-notice" className="hint">
+              {t.aiEntryNotice}
+            </p>
+          )}
           {busy && !recording && mode === "ai" && (
             <p className="ov-status" role="status">
               {t.processing}

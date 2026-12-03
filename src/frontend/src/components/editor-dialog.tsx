@@ -6,6 +6,7 @@ import {
   type ReactNode,
 } from "react";
 import { X } from "lucide-react";
+import { useSheetExit } from "@/lib/use-sheet-exit";
 
 export default function EditorDialog({
   title,
@@ -26,6 +27,7 @@ export default function EditorDialog({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const close = useSheetExit(ref, onClose);
 
   useEffect(() => {
     const dialog = ref.current;
@@ -58,7 +60,7 @@ export default function EditorDialog({
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
-        if (!busy) onClose();
+        if (!busy) close();
       }}
     >
       <Content
@@ -78,7 +80,7 @@ export default function EditorDialog({
             className="icon-button"
             aria-label={closeLabel}
             disabled={busy}
-            onClick={onClose}
+            onClick={close}
           >
             <X size={21} aria-hidden="true" />
           </button>

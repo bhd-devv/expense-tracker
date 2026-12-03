@@ -973,7 +973,7 @@ fieldset {
 }
 .workspace-view {
   min-width: 0;
-  animation: fade-in var(--motion-enter) var(--ease-out) both;
+  animation: view-in 360ms var(--ease-out) both;
 }
 .workspace-view > * + :not(dialog) {
   margin-top: 16px;
@@ -1568,8 +1568,8 @@ button.row:disabled {
   display: flex;
   justify-content: flex-end;
 }
-.catalog-heading {
-  margin: 8px 0 8px 4px;
+.category-kind {
+  max-width: 420px;
 }
 .catalog-item {
   padding: 8px 8px 12px 16px;
@@ -1917,20 +1917,6 @@ button.catalog-name.category-open {
   flex-shrink: 0;
   padding: 12px 20px 16px;
   background: var(--panel);
-}
-.editor-dialog[open],
-.icon-picker[open] {
-  animation: sheet-in var(--motion-enter) var(--ease-out) both;
-}
-.editor-dialog[open]::backdrop,
-.icon-picker[open]::backdrop {
-  animation: fade-in var(--motion-base) var(--ease-out) both;
-}
-@keyframes sheet-in {
-  from {
-    opacity: 0;
-    transform: translateY(24px);
-  }
 }
 
 /* ── Incomes & savings ──────────────────────────────────── */
@@ -2510,11 +2496,241 @@ button.catalog-name.category-open {
     background: var(--surface-hover);
   }
 }
+/* ── Motion & feedback ──────────────────────────────────── */
+:root {
+  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  interpolate-size: allow-keywords;
+}
+@keyframes view-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+}
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+    filter: blur(6px);
+  }
+}
+@keyframes pop {
+  from {
+    transform: scale(0.9);
+  }
+}
+@keyframes meter-grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Every tap answers: a short press-in, then a soft release. */
+button,
+.chip,
+summary,
+.segmented span,
+.savings-kind label {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 220ms var(--spring),
+    background-color var(--motion-base) var(--ease-out),
+    color var(--motion-base) var(--ease-out),
+    border-color var(--motion-base) var(--ease-out),
+    box-shadow var(--motion-base) var(--ease-out),
+    opacity var(--motion-base) var(--ease-out);
+}
+:where(button, .chip, summary):active:not(:disabled),
+.segmented label:active span {
+  transform: scale(0.96);
+  transition-duration: 90ms;
+}
+:where(button.row, .savings-account):active:not(:disabled) {
+  transform: scale(0.985);
+  background: var(--surface-active);
+}
+.sidebar nav button:active {
+  transform: none;
+}
+.primary:not(:disabled) {
+  box-shadow: 0 6px 16px -10px color-mix(in srgb, var(--accent) 80%, black);
+}
+@media (hover: hover) and (pointer: fine) {
+  .primary:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--accent) 85%, black);
+  }
+}
+
+/* Selection controls */
+.segmented input:checked + span {
+  animation: pop 320ms var(--spring);
+}
+input[type="checkbox"][role="switch"] {
+  transition:
+    background-color var(--motion-base) var(--ease-out),
+    border-color var(--motion-base) var(--ease-out);
+}
+input[type="checkbox"][role="switch"]::before {
+  transition:
+    transform 380ms var(--spring),
+    width 200ms var(--ease-out),
+    background-color var(--motion-base) var(--ease-out);
+}
+input[type="checkbox"][role="switch"]:active::before {
+  width: 25px;
+}
+input[type="checkbox"][role="switch"]:checked:active::before {
+  transform: translateX(15px);
+}
+.composer {
+  transition:
+    border-color var(--motion-base) var(--ease-out),
+    box-shadow var(--motion-base) var(--ease-out);
+}
+
+/* Content enters once, in a short cascade. */
+.hero-total {
+  animation: settle 520ms var(--ease-out) both;
+}
+:is(
+  .day-list > .day,
+  .report-rows > li,
+  .stats > div,
+  .savings-list > *,
+  .settings-group,
+  .feedback
+) {
+  animation: rise 440ms var(--ease-out) both;
+}
+:is(
+  .day-list > .day,
+  .report-rows > li,
+  .stats > div,
+  .savings-list > *,
+  .settings-group
+):nth-child(2) {
+  animation-delay: 45ms;
+}
+:is(
+  .day-list > .day,
+  .report-rows > li,
+  .stats > div,
+  .savings-list > *,
+  .settings-group
+):nth-child(3) {
+  animation-delay: 90ms;
+}
+:is(
+  .day-list > .day,
+  .report-rows > li,
+  .stats > div,
+  .savings-list > *,
+  .settings-group
+):nth-child(4) {
+  animation-delay: 135ms;
+}
+:is(
+  .day-list > .day,
+  .report-rows > li,
+  .stats > div,
+  .savings-list > *,
+  .settings-group
+):nth-child(n + 5) {
+  animation-delay: 180ms;
+}
+.meter > span {
+  transform-origin: left;
+  animation: meter-grow 700ms var(--ease-out) 120ms both;
+}
+.filter-panel::details-content {
+  block-size: 0;
+  overflow: clip;
+  transition:
+    block-size 320ms var(--ease-out),
+    content-visibility 320ms allow-discrete;
+}
+.filter-panel[open]::details-content {
+  block-size: auto;
+}
+
+/* Sheets slide up on phones and lift in on wider screens; both leave. */
+.editor-dialog[open],
+.icon-picker[open] {
+  animation: sheet-up 440ms var(--ease-sheet) both;
+}
+.editor-dialog[open]::backdrop,
+.icon-picker[open]::backdrop {
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  animation: fade-in 300ms var(--ease-out) both;
+}
+.editor-dialog[data-closing] {
+  animation: sheet-down 240ms var(--ease-exit) both;
+}
+.editor-dialog[data-closing]::backdrop {
+  animation: fade-out 240ms var(--ease-exit) both;
+}
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@keyframes sheet-down {
+  to {
+    transform: translateY(100%);
+  }
+}
+@media (min-width: 600px) {
+  .editor-dialog[open],
+  .icon-picker[open] {
+    animation: sheet-pop 360ms var(--spring) both;
+  }
+  .editor-dialog[data-closing] {
+    animation: sheet-drop 200ms var(--ease-exit) both;
+  }
+  @keyframes sheet-pop {
+    from {
+      opacity: 0;
+      transform: translateY(12px) scale(0.96);
+    }
+  }
+  @keyframes sheet-drop {
+    to {
+      opacity: 0;
+      transform: translateY(8px) scale(0.97);
+    }
+  }
+}
+
+/* Theme changes cross-fade (View Transitions where supported). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 420ms;
+  animation-timing-function: var(--ease-out);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after,
-  *::backdrop {
+  *::backdrop,
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
     animation: none !important;
     transition: none !important;
   }

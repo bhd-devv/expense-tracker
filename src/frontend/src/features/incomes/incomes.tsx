@@ -25,6 +25,7 @@ import {
   type Profile,
 } from "@/lib/api";
 import { type Copy, type Language } from "@/lib/i18n";
+import { useSheetExit } from "@/lib/use-sheet-exit";
 import Money from "@/components/money";
 import { CategoryIcon } from "@/features/categories/category-icon";
 import CategoryEditor from "@/features/categories/category-editor";
@@ -53,15 +54,23 @@ export default function Incomes({
   lang,
   t,
   categoriesView,
-  onCategories,
-  onIncomes,
+  initialCategoryId = "",
+  createCategory = false,
+  onCreateCategoryDone,
+  onOpenCategory,
+  onManageCategories,
 }: {
   profile: Profile;
   lang: Language;
   t: Copy;
+  /** Shows the income category list (Categories → Income) instead of records. */
   categoriesView: boolean;
-  onCategories: () => void;
-  onIncomes: () => void;
+  initialCategoryId?: string;
+  /** Set by the Categories header "+" button in income mode. */
+  createCategory?: boolean;
+  onCreateCategoryDone?: () => void;
+  onOpenCategory?: (categoryId: string) => void;
+  onManageCategories?: () => void;
 }) {
   const [catalog, setCatalog] = useState<Catalog>();
   const [page, setPage] = useState<z.infer<typeof incomePageSchema>>();
@@ -73,7 +82,7 @@ export default function Incomes({
   const [filters, setFilters] = useState({
     from: "",
     to: "",
-    categoryId: "",
+    categoryId: initialCategoryId,
     page: 0,
   });
   const [loading, setLoading] = useState(true);
@@ -82,7 +91,14 @@ export default function Incomes({
   const [fault, setFault] = useState("");
   const [notice, setNotice] = useState("");
   const [editor, setEditor] = useState<Income | "new">();
-  const [categoryEditor, setCategoryEditor] = useState<Item | "new">();
+  const [openCategoryEditor, setCategoryEditor] = useState<Item | "new">();
+  // The Categories header "+" opens a new-category editor through `createCategory`.
+  const categoryEditor =
+    openCategoryEditor ?? (createCategory ? "new" : undefined);
+  const closeCategoryEditor = () => {
+    setCategoryEditor(undefined);
+    onCreateCategoryDone?.();
+  };
   const storageKey = `lime-income-pending-${profile.id}`;
   const sequence = useRef(0);
   const activeMutation = useRef(false);
@@ -203,7 +219,7 @@ export default function Incomes({
         setFault(failure(error, t));
       } else setFault(t.incomeUnknown);
     } finally {
-      if (committed) setCategoryEditor(undefined);
+      if (committed) closeCategoryEditor();
       activeMutation.current = false;
       setBusy(false);
     }
@@ -219,15 +235,9 @@ export default function Incomes({
     setFilters(next);
   }
   function openCategoryIncomes(categoryId: string) {
-    sequence.current += 1;
-    setPage(undefined);
-    setLoading(true);
-    setFault("");
-    setNotice("");
-    setReportsView(false);
-    setFilters({ from: "", to: "", categoryId, page: 0 });
-    onIncomes();
+    onOpenCategory?.(categoryId);
   }
+
   return (
     <div className="income-workspace">
       {(fault || notice) && (
@@ -265,21 +275,6 @@ export default function Incomes({
         )
       ) : categoriesView ? (
         <div className="catalog-layout">
-          <div className="catalog-tools">
-            <button
-              type="button"
-              className="button primary"
-              aria-haspopup="dialog"
-              disabled={blocked}
-              onClick={() => {
-                setFault("");
-                setCategoryEditor("new");
-              }}
-            >
-              <Plus size={20} aria-hidden="true" />
-              {t.add}
-            </button>
-          </div>
           <section className="panel">
             {!items.length && <p className="empty">{t.emptyCategories}</p>}
             {items.map((item) => (
@@ -387,21 +382,20 @@ export default function Incomes({
                 )}
                 {reportsView ? t.incomes : t.reports}
               </button>
-              {!reportsView && (
-                <button type="button" className="chip" onClick={onCategories}>
-                  <Tags aria-hidden="true" />
-                  {t.incomeCategories}
-                </button>
-              )}
             </div>
           </div>
           {!reportsView && !items.length && (
             <div className="notice-panel">
               <p>{t.incomeCategoryHint}</p>
-              <button className="button secondary" onClick={onCategories}>
-                {t.incomeCategories}
-                <ChevronRight aria-hidden="true" />
-              </button>
+              {onManageCategories && (
+                <button
+                  className="button secondary"
+                  onClick={onManageCategories}
+                >
+                  <Plus aria-hidden="true" />
+                  {t.createCategory}
+                </button>
+              )}
             </div>
           )}
           <details className="filter-panel">
@@ -571,7 +565,7 @@ export default function Incomes({
           busy={busy}
           blocked={blocked}
           error={pending ? t.incomeUnknown : fault}
-          onClose={() => setCategoryEditor(undefined)}
+          onClose={closeCategoryEditor}
           onRetry={pending ? () => void mutate(pending) : undefined}
           onSave={(name, icon) =>
             void mutate({
@@ -661,6 +655,7 @@ function IncomeEditor({
   const [description, setDescription] = useState(income?.description ?? "");
   const [categoryId, setCategoryId] = useState(income?.categoryId ?? "");
   const [date, setDate] = useState(income?.date ?? profile.today);
+  const close = useSheetExit(ref, onClose);
   useEffect(() => {
     const trigger = document.activeElement;
     ref.current?.showModal();
@@ -677,7 +672,7 @@ function IncomeEditor({
       aria-labelledby="income-editor-title"
       onCancel={(event) => {
         event.preventDefault();
-        if (!busy) onClose();
+        if (!busy) close();
       }}
     >
       <form
@@ -716,7 +711,7 @@ function IncomeEditor({
               className="icon-button"
               disabled={busy}
               aria-label={t.close}
-              onClick={onClose}
+              onClick={close}
             >
               <X aria-hidden="true" />
             </button>
@@ -783,7 +778,7 @@ function IncomeEditor({
             type="button"
             className="button secondary"
             disabled={busy}
-            onClick={onClose}
+            onClick={close}
           >
             {t.cancel}
           </button>

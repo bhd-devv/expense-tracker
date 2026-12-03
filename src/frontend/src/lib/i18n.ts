@@ -9,8 +9,6 @@ const en = {
   incomeReportHint:
     "No income for these filters. Change the period or category, or add income.",
   incomes: "Income",
-  incomeCategories: "Income categories",
-  expenseCategories: "Expense categories",
   viewExpenses: "View expenses",
   viewIncomes: "View income",
   emptyCategoryExpenses: "No expenses in this category",
@@ -189,8 +187,6 @@ const uk: typeof en = {
   incomeReportHint:
     "За цими фільтрами немає доходів. Змініть період чи категорію або додайте дохід.",
   incomes: "Доходи",
-  incomeCategories: "Категорії доходів",
-  expenseCategories: "Категорії витрат",
   viewExpenses: "Переглянути витрати",
   viewIncomes: "Переглянути доходи",
   emptyCategoryExpenses: "У цій категорії немає витрат",

@@ -102,7 +102,7 @@ export default function Preferences({
                   checked={value.theme === id}
                   onChange={() => {
                     setValue({ ...value, theme: id });
-                    applyTheme(id);
+                    applyTheme(id, true);
                   }}
                 />
                 <span>

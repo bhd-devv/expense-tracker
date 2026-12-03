@@ -50,6 +50,7 @@ import {
 } from "@/lib/i18n";
 import { telegram } from "@/lib/telegram";
 import { applyTheme } from "@/lib/theme";
+import { useSheetExit } from "@/lib/use-sheet-exit";
 import {
   CategoryIcon,
   categoryIconId,
@@ -85,7 +86,6 @@ type Tab =
   | "expenses"
   | "reports"
   | "incomes"
-  | "incomeCategories"
   | "categories"
   | "settings"
   | "savings";
@@ -103,7 +103,7 @@ const nav = [
 ] as const;
 // Position of the glass lens in the mobile bar, where "expenses" is hidden.
 function mobileSlot(tab: Tab) {
-  if (tab === "incomes" || tab === "incomeCategories") return 1;
+  if (tab === "incomes") return 1;
   if (tab === "categories") return 2;
   if (tab === "settings") return 3;
   return 0;
@@ -129,6 +129,15 @@ export default function Workspace() {
   const [installOpen, setInstallOpen] = useState(false);
   const [botName, setBotName] = useState("");
   const [tab, setTab] = useState<Tab>("overview");
+  const [categoryKind, setCategoryKind] = useState<"expense" | "income">(
+    "expense",
+  );
+  const [incomeCategoryId, setIncomeCategoryId] = useState("");
+  const [creatingIncomeCategory, setCreatingIncomeCategory] = useState(false);
+  const createIncomeCategoryDone = useCallback(
+    () => setCreatingIncomeCategory(false),
+    [],
+  );
   const [expenseScope, setExpenseScope] = useState<ExpenseScope>("both");
   const [sharingRevision, setSharingRevision] = useState(0);
   const [creatingCategory, setCreatingCategory] = useState(false);
@@ -305,11 +314,10 @@ export default function Workspace() {
     if (!back) return;
     const goBack = () =>
       setTab(
-        tab === "incomeCategories"
-          ? "incomes"
-          : tab === "expenses" && filters.categoryId
-            ? "categories"
-            : "overview",
+        (tab === "expenses" && filters.categoryId) ||
+          (tab === "incomes" && incomeCategoryId)
+          ? "categories"
+          : "overview",
       );
     if (
       tab !== "overview" &&
@@ -519,8 +527,8 @@ export default function Workspace() {
       ? { tab: "overview", label: t.overview }
       : tab === "expenses" && filters.categoryId
         ? { tab: "categories", label: t.categories }
-        : tab === "incomeCategories"
-          ? { tab: "incomes", label: t.incomes }
+        : tab === "incomes" && incomeCategoryId
+          ? { tab: "categories", label: t.categories }
           : undefined;
   const scopeSwitch = (
     <div className="expense-scope" role="group" aria-label={sharing.scope}>
@@ -553,9 +561,7 @@ export default function Workspace() {
           {nav.map(({ key, Icon }) => {
             const active =
               tab === key ||
-              (key === "overview" &&
-                (tab === "reports" || tab === "savings")) ||
-              (key === "incomes" && tab === "incomeCategories");
+              (key === "overview" && (tab === "reports" || tab === "savings"));
             const label = key === "settings" ? t.settingsNav : t[key];
             return (
               <button
@@ -569,6 +575,7 @@ export default function Workspace() {
                 }
                 onClick={() => {
                   setFault("");
+                  if (key === "incomes") setIncomeCategoryId("");
                   setTab(key);
                 }}
               >
@@ -608,7 +615,9 @@ export default function Workspace() {
                   aria-haspopup={tab === "categories" ? "dialog" : undefined}
                   onClick={() => {
                     if (tab === "categories") {
-                      setCreatingCategory(true);
+                      if (categoryKind === "income")
+                        setCreatingIncomeCategory(true);
+                      else setCreatingCategory(true);
                       return;
                     }
                     setTab("overview");
@@ -670,10 +679,7 @@ export default function Workspace() {
             </div>
           </div>
         ) : (
-          <div
-            className="workspace-view"
-            key={tab === "incomeCategories" ? "incomes" : tab}
-          >
+          <div className="workspace-view" key={tab}>
             {tab === "overview" && (
               <Overview
                 report={data.report}
@@ -712,14 +718,19 @@ export default function Workspace() {
                 }
               />
             )}
-            {(tab === "incomes" || tab === "incomeCategories") && (
+            {tab === "incomes" && (
               <Incomes
+                key={incomeCategoryId}
                 profile={profile}
                 lang={lang}
                 t={t}
-                categoriesView={tab === "incomeCategories"}
-                onCategories={() => setTab("incomeCategories")}
-                onIncomes={() => setTab("incomes")}
+                categoriesView={false}
+                initialCategoryId={incomeCategoryId}
+                onManageCategories={() => {
+                  setCategoryKind("income");
+                  setCreatingIncomeCategory(true);
+                  setTab("categories");
+                }}
               />
             )}
             {tab === "savings" && (
@@ -896,58 +907,86 @@ export default function Workspace() {
             )}
             {tab === "categories" && (
               <>
-                {recordsCurrent && data.needsCategorySync && (
-                  <section className="panel">
-                    <p className="hint">{sharing.syncNeeded}</p>
-                    <button
-                      className="button secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        void action(async () => {
-                          await request(
-                            "/expense-sharing/sync-categories",
-                            nothing,
-                            "POST",
-                          );
-                          await load();
-                          setNotice(sharing.synced);
-                        })
-                      }
-                    >
-                      {sharing.syncCategories}
-                    </button>
-                  </section>
-                )}
-                <div className="chips">
-                  <button
-                    className="chip"
-                    onClick={() => setTab("incomeCategories")}
-                  >
-                    <TrendingUp aria-hidden="true" />
-                    {t.incomeCategories}
-                    <ChevronRight aria-hidden="true" />
-                  </button>
+                <div
+                  className="segmented category-kind"
+                  role="radiogroup"
+                  aria-label={t.categories}
+                >
+                  {(["expense", "income"] as const).map((kind) => (
+                    <label key={kind}>
+                      <input
+                        type="radio"
+                        name="category-kind"
+                        value={kind}
+                        checked={categoryKind === kind}
+                        onChange={() => {
+                          setFault("");
+                          setCreatingCategory(false);
+                          setCategoryKind(kind);
+                        }}
+                      />
+                      <span>{kind === "expense" ? t.expenses : t.incomes}</span>
+                    </label>
+                  ))}
                 </div>
-                <h2 className="catalog-heading">{t.expenseCategories}</h2>
-                <CatalogEditor
-                  creating={creatingCategory}
-                  onCreateClose={() => setCreatingCategory(false)}
-                  items={ownCategories ?? []}
-                  defaultCurrency={profile.currency}
-                  lang={lang}
-                  t={t}
-                  busy={busy}
-                  onOpen={openCategoryExpenses}
-                  perform={action}
-                  reload={async () => {
-                    try {
-                      await load();
-                      setProfile(await request("/profile", profileSchema));
-                    } catch (error) {
-                      setFault(errorText(error, t));
-                    }
-                  }}
-                />
+                {categoryKind === "income" ? (
+                  <Incomes
+                    profile={profile}
+                    lang={lang}
+                    t={t}
+                    categoriesView
+                    createCategory={creatingIncomeCategory}
+                    onCreateCategoryDone={createIncomeCategoryDone}
+                    onOpenCategory={(id) => {
+                      setIncomeCategoryId(id);
+                      setTab("incomes");
+                    }}
+                  />
+                ) : (
+                  <>
+                    {recordsCurrent && data.needsCategorySync && (
+                      <section className="panel">
+                        <p className="hint">{sharing.syncNeeded}</p>
+                        <button
+                          className="button secondary"
+                          disabled={busy}
+                          onClick={() =>
+                            void action(async () => {
+                              await request(
+                                "/expense-sharing/sync-categories",
+                                nothing,
+                                "POST",
+                              );
+                              await load();
+                              setNotice(sharing.synced);
+                            })
+                          }
+                        >
+                          {sharing.syncCategories}
+                        </button>
+                      </section>
+                    )}
+                    <CatalogEditor
+                      creating={creatingCategory}
+                      onCreateClose={() => setCreatingCategory(false)}
+                      items={ownCategories ?? []}
+                      defaultCurrency={profile.currency}
+                      lang={lang}
+                      t={t}
+                      busy={busy}
+                      onOpen={openCategoryExpenses}
+                      perform={action}
+                      reload={async () => {
+                        try {
+                          await load();
+                          setProfile(await request("/profile", profileSchema));
+                        } catch (error) {
+                          setFault(errorText(error, t));
+                        }
+                      }}
+                    />
+                  </>
+                )}
               </>
             )}
             {tab === "settings" && (
@@ -1070,6 +1109,7 @@ function ExpenseEditor({
     categoryId: editor.value.categoryId ?? "",
     version: editor.value.version,
   });
+  const cancel = useSheetExit(ref, onCancel);
   useEffect(() => {
     ref.current?.showModal();
   }, []);
@@ -1080,7 +1120,7 @@ function ExpenseEditor({
       aria-labelledby="expense-editor-title"
       onCancel={(e) => {
         e.preventDefault();
-        if (!busy) void onCancel();
+        if (!busy) cancel();
       }}
     >
       <form
@@ -1111,7 +1151,7 @@ function ExpenseEditor({
               className="icon-button"
               aria-label={t.close}
               disabled={busy}
-              onClick={() => void onCancel()}
+              onClick={() => cancel()}
             >
               <X size={21} />
             </button>
@@ -1200,7 +1240,7 @@ function ExpenseEditor({
             type="button"
             disabled={busy}
             className="button secondary"
-            onClick={() => void onCancel()}
+            onClick={() => cancel()}
           >
             {t.cancel}
           </button>

@@ -3,6 +3,8 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 054 — [Перемикач «Витрати / Доходи» в категоріях](../.agents/changelog/054-category-kind-switch.md)
+- 053 — [Плавні анімації та відгук на дії](../.agents/changelog/053-motion-and-feedback.md)
 - 052 — [Тема «Аврора»](../.agents/changelog/052-aurora-theme.md)
 - 051 — [Лавандова тема](../.agents/changelog/051-lavender-theme.md)
 - 050 — [Іконка Lime на початковому екрані iPhone](../.agents/changelog/050-lime-home-screen-icon.md)

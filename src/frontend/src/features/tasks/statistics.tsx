@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import { ChevronLeft, Flame, Minus, RefreshCw } from "lucide-react";
+import { useEffect, useState, type CSSProperties } from "react";
+import { Flame, Minus, RefreshCw, Trophy } from "lucide-react";
 import { z } from "zod";
 import { ApiError, request } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { taskCopy } from "./copy";
+import { TaskPicker } from "./task-picker";
 
 const count = z.number().int().nonnegative();
 const counts = { scheduled: count, completed: count };
@@ -107,6 +107,8 @@ export default function TaskStatistics({
   }).toString();
   const requestKey = `${query}:${attempt}`;
   const current = result?.query === requestKey ? result : undefined;
+  // While a new period or task loads, keep the previous report on screen, dimmed.
+  const shown = current ?? (result && "report" in result ? result : undefined);
 
   useEffect(() => {
     let active = true;
@@ -136,30 +138,18 @@ export default function TaskStatistics({
   }, [lang, query, requestKey, t, taskId]);
 
   return (
-    <main className="tasks-statistics" id="task-statistics" tabIndex={-1}>
+    <main className="tasks-statistics" id="task-content" tabIndex={-1}>
       <div className="task-report-heading">
-        <Link className="quiet" href="/tasks">
-          <ChevronLeft size={18} aria-hidden="true" />
-          {t.back}
-        </Link>
         <h1>{t.title}</h1>
       </div>
       <div className="task-report-filters">
-        <div className="task-report-task-filter">
-          <label htmlFor="task-statistics-selection">{t.task}</label>
-          <select
-            id="task-statistics-selection"
-            value={taskId}
-            onChange={(event) => setTaskId(event.target.value)}
-          >
-            <option value="">{t.allTasks}</option>
-            {tasks.map((task) => (
-              <option key={task.id} value={task.id}>
-                {task.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <TaskPicker
+          label={t.task}
+          allLabel={t.allTasks}
+          value={taskId}
+          options={tasks}
+          onChange={setTaskId}
+        />
         <fieldset>
           <legend>{t.period}</legend>
           <div className="task-report-periods">
@@ -176,13 +166,13 @@ export default function TaskStatistics({
           </div>
         </fieldset>
       </div>
-      {!current ? (
+      {!shown ? (
         <div className="task-report-message" role="status">
           {t.loading}
         </div>
-      ) : "error" in current ? (
+      ) : "error" in shown ? (
         <div className="task-report-message">
-          <p role="alert">{current.error}</p>
+          <p role="alert">{shown.error}</p>
           <button
             className="button secondary"
             onClick={() => setAttempt((value) => value + 1)}
@@ -191,13 +181,24 @@ export default function TaskStatistics({
             {t.retry}
           </button>
         </div>
-      ) : current.report.scheduled === 0 ? (
-        <div className="task-report-message">
+      ) : shown.report.scheduled === 0 ? (
+        <div
+          className="task-report-message"
+          key={shown.query}
+          data-stale={shown !== current || undefined}
+        >
           <h2>{t.empty}</h2>
           <p>{tasks.length ? t.emptyPeriod : t.noTasks}</p>
         </div>
       ) : (
-        <StatisticsReport report={current.report} lang={lang} />
+        <div
+          className="task-report"
+          key={shown.query}
+          data-stale={shown !== current || undefined}
+          aria-busy={shown !== current}
+        >
+          <StatisticsReport report={shown.report} lang={lang} />
+        </div>
       )}
     </main>
   );
@@ -275,12 +276,15 @@ function StatisticsReport({
           </div>
           <div>
             <dt>{t.current}</dt>
-            <dd>{number.format(report.currentStreak)}</dd>
+            <dd>
+              <Flame size={18} aria-hidden="true" />{" "}
+              {number.format(report.currentStreak)}
+            </dd>
           </div>
           <div>
             <dt>{t.best}</dt>
             <dd>
-              <Flame size={18} aria-hidden="true" />{" "}
+              <Trophy size={18} aria-hidden="true" />{" "}
               {number.format(report.bestStreak)}
             </dd>
           </div>
@@ -304,7 +308,12 @@ function StatisticsReport({
                 key={point.from}
                 className="task-report-heat-cell"
                 style={
-                  index === 0 ? { gridColumnStart: firstColumn + 1 } : undefined
+                  {
+                    "--i": Math.min(index, 40),
+                    ...(index === 0
+                      ? { gridColumnStart: firstColumn + 1 }
+                      : {}),
+                  } as CSSProperties
                 }
                 data-level={
                   point.scheduled
@@ -361,7 +370,7 @@ function StatisticsReport({
           <h2>{t.weekdays}</h2>
           <ul className="task-report-weekdays">
             {weekdays.map((point) => (
-              <li key={point.day}>
+              <li key={point.day} style={{ "--i": point.day } as CSSProperties}>
                 <span>{point.label}</span>
                 {point.scheduled ? (
                   <>

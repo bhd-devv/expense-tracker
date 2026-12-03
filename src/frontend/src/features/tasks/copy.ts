@@ -1,5 +1,6 @@
 const en = {
   title: "Tasks",
+  sections: "Sections",
   agenda: "Journal",
   calendar: "Week",
   addShort: "Add",
@@ -42,7 +43,7 @@ const en = {
   mark: "Mark as completed",
   unmark: "Mark as not completed",
   emptyTitle: "No tasks yet",
-  emptyBody: "Add a task and choose how often to repeat it.",
+  emptyBody: "Tap + to add a task and choose how often to repeat it.",
   restTitle: "No tasks scheduled",
   restBody: "Choose another day to see what’s scheduled.",
   progress: "completed",
@@ -71,6 +72,7 @@ const en = {
 export type Copy = { [Key in keyof typeof en]: string };
 const uk: Copy = {
   title: "Завдання",
+  sections: "Розділи",
   agenda: "Журнал",
   calendar: "Тиждень",
   addShort: "Додати",
@@ -113,7 +115,8 @@ const uk: Copy = {
   mark: "Позначити виконаним",
   unmark: "Прибрати відмітку виконання",
   emptyTitle: "Завдань ще немає",
-  emptyBody: "Додайте завдання й виберіть, як часто його повторювати.",
+  emptyBody:
+    "Натисніть +, щоб додати завдання й вибрати, як часто його повторювати.",
   restTitle: "Немає завдань за розкладом",
   restBody: "Виберіть інший день, щоб переглянути його справи.",
   progress: "виконано",

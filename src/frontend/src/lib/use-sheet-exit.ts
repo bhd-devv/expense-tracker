@@ -33,6 +33,6 @@ export function useSheetExit(
       );
     };
     dialog.addEventListener("animationend", finish, { once: true });
-    setTimeout(finish, 260);
+    setTimeout(finish, 360);
   }, [ref, onDone]);
 }

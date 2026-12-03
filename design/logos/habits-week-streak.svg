@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Lime tasks">
+  <!-- H for the habit tracker: seven dots, one per day of the week, that
+       brighten in order like a streak (left stem, crossbar, right stem). -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f4f9ea"/>
+      <stop offset="1" stop-color="#e2edcf"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="232" fill="url(#bg)"/>
+  <g fill="none" stroke="#18260a" stroke-opacity="0.07" stroke-width="168" stroke-linecap="round">
+    <path d="M330 300V724M694 300V724M330 512H694"/>
+  </g>
+  <circle cx="330" cy="300" r="84" fill="#4a7718" fill-opacity="0.35"/>
+  <circle cx="330" cy="512" r="84" fill="#4a7718" fill-opacity="0.45"/>
+  <circle cx="330" cy="724" r="84" fill="#4a7718" fill-opacity="0.55"/>
+  <circle cx="512" cy="512" r="84" fill="#4a7718" fill-opacity="0.68"/>
+  <circle cx="694" cy="724" r="84" fill="#4a7718" fill-opacity="0.8"/>
+  <circle cx="694" cy="512" r="84" fill="#4a7718" fill-opacity="0.9"/>
+  <circle cx="694" cy="300" r="84" fill="#4a7718" fill-opacity="1"/>
+  <circle cx="694" cy="300" r="84" fill="#b4e05a"/>
+  <path d="M652 300l30 30 54-58" fill="none" stroke="#18260a" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

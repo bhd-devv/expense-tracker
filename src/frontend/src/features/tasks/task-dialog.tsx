@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useEffect, useId, type ReactNode, type RefObject } from "react";
 import { CalendarDays, ListPlus, PencilLine, Trash2, X } from "lucide-react";
 
 const dialogIcon = {
@@ -13,6 +13,7 @@ export function TaskDialog({
   closeLabel,
   kind,
   busy,
+  dialogRef: dialog,
   onClose,
   children,
 }: {
@@ -20,10 +21,11 @@ export function TaskDialog({
   closeLabel: string;
   kind: keyof typeof dialogIcon;
   busy: boolean;
+  /** The parent plays the exit animation through this ref before unmounting. */
+  dialogRef: RefObject<HTMLDialogElement | null>;
   onClose: () => void;
   children: ReactNode;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const Icon = dialogIcon[kind];
   useEffect(() => {
@@ -36,7 +38,7 @@ export function TaskDialog({
       element?.close();
       document.body.style.overflow = previousOverflow;
     };
-  }, []);
+  }, [dialog]);
   return (
     <dialog
       ref={dialog}
@@ -60,10 +62,12 @@ export function TaskDialog({
       }}
     >
       <div className="tasks-dialog-heading">
-        <span className="tasks-dialog-icon">
+        <span className="tasks-dialog-icon" key={kind}>
           <Icon size={21} aria-hidden="true" />
         </span>
-        <h2 id={titleId}>{title}</h2>
+        <h2 id={titleId} key={title}>
+          {title}
+        </h2>
         <button
           type="button"
           className="icon-button"

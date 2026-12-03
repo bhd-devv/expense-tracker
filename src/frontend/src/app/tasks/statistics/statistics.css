@@ -17,22 +17,16 @@
 }
 
 .task-report-heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
+  display: grid;
+  justify-items: start;
+  gap: 2px;
 }
 
 .task-report-heading h1 {
-  font-size: clamp(1.55rem, 5.5vw, 2.5rem);
+  padding-inline: 4px;
+  font-size: clamp(1.75rem, 6vw, 2.5rem);
   font-weight: 600;
-  letter-spacing: -0.055em;
-}
-
-.task-report-heading .quiet {
-  padding-inline: 8px;
-  font-size: 0.8125rem;
-  font-weight: 600;
+  letter-spacing: -0.03em;
 }
 
 .task-report-filters {
@@ -42,23 +36,11 @@
   padding: 4px 0;
 }
 
-.task-report-task-filter {
-  display: grid;
-  gap: 4px;
-  min-width: 0;
-}
-
-.task-report-task-filter label,
+.task-picker-label,
 .task-report-filters legend {
   color: var(--task-muted);
-  font-size: 0.8125rem;
-  font-weight: 600;
-}
-
-.task-report-filters select {
-  color: var(--task-ink);
-  background-color: var(--task-paper);
-  border-color: var(--task-control);
+  font-size: 0.875rem;
+  font-weight: 500;
 }
 
 .task-report-filters fieldset {
@@ -91,14 +73,15 @@
   background: transparent;
   border: 1px solid transparent;
   border-radius: 11px;
-  font-size: 0.8125rem;
-  font-weight: 600;
+  font-size: 0.875rem;
+  font-weight: 500;
   line-height: 1.15;
   overflow-wrap: anywhere;
 }
 
 .task-report-periods button[aria-pressed="true"] {
   border-color: transparent;
+  font-weight: 600;
   color: var(--task-on-accent);
   background: var(--task-accent);
 }
@@ -133,8 +116,8 @@
 .task-report-summary dt,
 .task-report-summary p {
   color: var(--task-muted);
-  font-size: 0.8125rem;
-  font-weight: 500;
+  font-size: 0.875rem;
+  font-weight: 400;
   overflow-wrap: anywhere;
 }
 
@@ -148,7 +131,7 @@
   font-variant-numeric: tabular-nums;
   font-weight: 600;
   line-height: 1.2;
-  letter-spacing: -0.055em;
+  letter-spacing: -0.03em;
   overflow-wrap: anywhere;
 }
 
@@ -159,7 +142,8 @@
 
 .task-report-summary dd small {
   color: var(--task-muted);
-  font-size: 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 500;
   letter-spacing: 0;
 }
 
@@ -170,7 +154,8 @@
 .task-report-summary .task-report-streak-info {
   max-width: 76ch;
   margin-top: 14px;
-  font-size: 0.75rem;
+  font-size: 0.8125rem;
+  line-height: 1.45;
 }
 
 .task-report-charts {
@@ -212,7 +197,7 @@
 .task-report-card h2 {
   font-size: 1.125rem;
   line-height: 1.2;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.01em;
 }
 
 .task-report-heatmap {
@@ -233,11 +218,11 @@
 .task-report-heat-cell {
   display: grid;
   place-items: center;
-  min-height: 32px;
-  border-radius: 5px;
+  min-height: 34px;
+  border-radius: 8px;
   border: 1px solid transparent;
   font-size: 0.8125rem;
-  font-weight: 600;
+  font-weight: 500;
   color: var(--task-ink);
 }
 
@@ -356,8 +341,8 @@
   grid-template-columns: minmax(60px, 7.1rem) minmax(20px, 1fr) auto;
   align-items: center;
   gap: 7px;
-  min-height: 23px;
-  font-size: 0.8125rem;
+  min-height: 26px;
+  font-size: 0.875rem;
   overflow-wrap: anywhere;
 }
 
@@ -377,7 +362,7 @@
 
 .task-report-weekbar {
   height: 8px;
-  border-radius: 3px;
+  border-radius: 4px;
   position: relative;
 }
 
@@ -435,5 +420,240 @@
 
   .task-report-periods button[aria-pressed="true"] {
     border-color: Highlight;
+  }
+}
+
+/* ── Motion ─────────────────────────────────────────────── */
+.task-report[data-stale],
+.task-report-message[data-stale] {
+  opacity: 0.55;
+  filter: saturate(0.6);
+  transition:
+    opacity 260ms var(--ease-out),
+    filter 260ms var(--ease-out);
+}
+.task-report-summary,
+.task-report-card,
+.task-report-message {
+  animation: rise 640ms var(--ease-fluid) both;
+}
+.task-report-card:nth-child(2) {
+  animation-delay: 80ms;
+}
+.task-report-charts {
+  animation: none;
+}
+.task-report-charts > .task-report-card:first-child {
+  animation-delay: 60ms;
+}
+.task-report-summary dl > div {
+  animation: rise 600ms var(--ease-fluid) both;
+}
+.task-report-summary dl > div:nth-child(2) {
+  animation-delay: 50ms;
+}
+.task-report-summary dl > div:nth-child(3) {
+  animation-delay: 100ms;
+}
+.task-report-summary dl > div:nth-child(4) {
+  animation-delay: 150ms;
+}
+.task-report-rate dd {
+  animation: settle 720ms var(--ease-fluid) 120ms both;
+}
+.task-report-summary dd svg {
+  animation: icon-in 720ms var(--spring) 200ms both;
+}
+.task-report-heat-cell {
+  animation: heat-in 520ms var(--ease-fluid) both;
+  animation-delay: calc(120ms + var(--i, 0) * 14ms);
+}
+@keyframes heat-in {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+.task-report-weekbar :is(i, b) {
+  transform-origin: left;
+  animation: meter-grow 900ms var(--ease-fluid) both;
+  animation-delay: calc(160ms + var(--i, 0) * 50ms);
+}
+.task-report-weekbar b {
+  animation-delay: calc(260ms + var(--i, 0) * 50ms);
+}
+.task-report-periods button {
+  transition:
+    background-color 280ms var(--ease-out),
+    color 280ms var(--ease-out),
+    transform var(--release) var(--spring);
+}
+.task-report-periods button[aria-pressed="true"] {
+  animation: pop 460ms var(--spring);
+}
+.task-report-table::details-content {
+  block-size: 0;
+  overflow: clip;
+  transition:
+    block-size 420ms var(--ease-fluid),
+    content-visibility 420ms allow-discrete;
+}
+.task-report-table[open]::details-content {
+  block-size: auto;
+}
+
+/* ── Task picker: a custom select with a floating list ───── */
+/* Animated cards below form their own stacking contexts; keep the list above. */
+.task-report-filters {
+  position: relative;
+  z-index: 5;
+}
+.task-picker {
+  position: relative;
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.task-picker-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 14px 6px 6px;
+  border: 1px solid var(--task-border);
+  border-radius: 16px;
+  background: var(--task-paper);
+  color: var(--task-ink);
+  text-align: start;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+  transition:
+    border-color 260ms var(--ease-out),
+    box-shadow 320ms var(--ease-out),
+    transform var(--release) var(--spring);
+}
+.task-picker-button:focus-visible {
+  outline: none;
+  border-color: var(--task-focus);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--task-focus) 20%, transparent);
+}
+.task-picker[data-open] .task-picker-button {
+  border-color: var(--task-active-line);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--task-focus) 14%, transparent);
+}
+.task-picker-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: var(--task-active);
+  color: var(--task-focus);
+  flex: none;
+}
+.task-picker-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1rem;
+  font-weight: 500;
+}
+.task-picker-chevron {
+  color: var(--task-muted);
+  transition: transform 420ms var(--spring);
+}
+.task-picker[data-open] .task-picker-chevron {
+  transform: rotate(180deg);
+}
+.task-picker-list {
+  position: absolute;
+  z-index: 15;
+  top: calc(100% + 6px);
+  inset-inline: 0;
+  max-height: min(320px, 50dvh);
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  border: 1px solid var(--task-border);
+  border-radius: 18px;
+  background: var(--task-paper);
+  box-shadow:
+    0 18px 40px -18px rgb(0 0 0 / 0.3),
+    0 4px 12px -6px rgb(0 0 0 / 0.12);
+  transform-origin: top center;
+  animation: picker-in 320ms var(--ease-fluid) both;
+}
+/* The animated parent is a backdrop root, so blur cannot reach the page here. */
+:root[data-theme="aurora"] .task-picker-list {
+  background: #fbfbfe;
+}
+.task-picker-list[hidden] {
+  display: none;
+}
+@keyframes picker-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+}
+.task-picker-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  color: var(--task-ink);
+  cursor: pointer;
+  transition: background-color 160ms var(--ease-out);
+}
+.task-picker-list li[data-active] {
+  background: var(--task-hover);
+}
+.task-picker-list li[aria-selected="true"] {
+  font-weight: 600;
+}
+.task-picker-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--task-control);
+  opacity: 0.5;
+  flex: none;
+}
+.task-picker-list li:first-child .task-picker-dot {
+  background: var(--task-chart);
+  opacity: 1;
+}
+.task-picker-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.task-picker-check {
+  color: var(--task-focus);
+  opacity: 0;
+  transform: scale(0.6);
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 360ms var(--spring);
+}
+.task-picker-list li[aria-selected="true"] .task-picker-check {
+  opacity: 1;
+  transform: none;
+}
+.task-picker-list li:first-child {
+  margin-bottom: 4px;
+}
+.task-picker-list li:first-child::after {
+  content: none;
+}
+@media (forced-colors: active) {
+  .task-picker-list li[data-active] {
+    outline: 2px solid Highlight;
   }
 }

@@ -3,6 +3,10 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 063 — [Власний вибір завдання і паритет тем у трекері завдань](../.agents/changelog/063-task-picker-and-themes.md)
+- 062 — [Нижня навігація в трекері завдань і варіанти логотипів](../.agents/changelog/062-tasks-bottom-nav.md)
+- 061 — [Анімації трекера завдань і плавніший рух в обох застосунках](../.agents/changelog/061-tasks-motion.md)
+- 060 — [Шрифти, читабельність та іконки у трекері завдань](../.agents/changelog/060-tasks-polish.md)
 - 059 — [Особисті й спільні категорії партнерства](../.agents/changelog/059-partnership-categories.md)
 - 058 — [Витрати й доходи поточного місяця](../.agents/changelog/058-current-month-finances.md)
 - 057 — [Фільтр за датами в доходах](../.agents/changelog/057-income-date-filters.md)

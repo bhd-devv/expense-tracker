@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Lime expense tracker">
+  <!-- H whose stems are two budget columns filled to different levels; the crossbar ties them into one letter. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f2d14"/><stop offset="1" stop-color="#121a0c"/></linearGradient>
+    <linearGradient id="lime" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#8fc23a"/><stop offset="1" stop-color="#d4f57e"/></linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="232" fill="url(#bg)"/>
+  <g fill="#b4e05a" fill-opacity="0.16">
+    <rect x="268" y="248" width="140" height="528" rx="70"/>
+    <rect x="616" y="248" width="140" height="528" rx="70"/>
+  </g>
+  <rect x="268" y="452" width="140" height="324" rx="70" fill="#b4e05a" fill-opacity="0.6"/>
+  <rect x="616" y="296" width="140" height="480" rx="70" fill="url(#lime)"/>
+  <rect x="338" y="470" width="348" height="84" rx="42" fill="#eef9d6"/>
+</svg>

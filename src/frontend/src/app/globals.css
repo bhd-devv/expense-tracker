@@ -973,7 +973,7 @@ fieldset {
 }
 .workspace-view {
   min-width: 0;
-  animation: view-in 360ms var(--ease-out) both;
+  animation: view-in 520ms var(--ease-fluid) both;
 }
 .workspace-view > * + :not(dialog) {
   margin-top: 16px;
@@ -2491,21 +2491,70 @@ button.catalog-name.category-open {
 }
 /* ── Motion & feedback ──────────────────────────────────── */
 :root {
-  --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  /* A soft spring: ~5% overshoot, no wobble. Older engines get a close bezier. */
+  --spring: cubic-bezier(0.3, 1.32, 0.6, 1);
+  --ease-fluid: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
-  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ease-exit: cubic-bezier(0.45, 0, 0.75, 0.4);
+  --press-in: 120ms;
+  --release: 520ms;
   interpolate-size: allow-keywords;
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --spring: linear(
+      0,
+      0.041,
+      0.143,
+      0.275,
+      0.419,
+      0.558,
+      0.683,
+      0.79,
+      0.877,
+      0.943,
+      0.991,
+      1.023,
+      1.043,
+      1.052,
+      1.054,
+      1.051,
+      1.046,
+      1.038,
+      1.031,
+      1.023,
+      1.016,
+      1.011,
+      1.006,
+      1.003,
+      1,
+      0.999,
+      0.998,
+      0.997,
+      0.997,
+      0.997,
+      0.998,
+      0.998,
+      0.998,
+      0.999,
+      1
+    );
+  }
 }
 @keyframes view-in {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(8px);
+    filter: blur(2px);
   }
 }
 @keyframes rise {
   from {
     opacity: 0;
-    transform: translateY(12px) scale(0.985);
+    transform: translateY(14px) scale(0.98);
+  }
+  40% {
+    opacity: 1;
   }
 }
 @keyframes settle {
@@ -2517,7 +2566,7 @@ button.catalog-name.category-open {
 }
 @keyframes pop {
   from {
-    transform: scale(0.9);
+    transform: scale(0.92);
   }
 }
 @keyframes meter-grow {
@@ -2539,17 +2588,18 @@ summary,
 .savings-kind label {
   -webkit-tap-highlight-color: transparent;
   transition:
-    transform 220ms var(--spring),
-    background-color var(--motion-base) var(--ease-out),
-    color var(--motion-base) var(--ease-out),
-    border-color var(--motion-base) var(--ease-out),
-    box-shadow var(--motion-base) var(--ease-out),
-    opacity var(--motion-base) var(--ease-out);
+    transform var(--release) var(--spring),
+    background-color 260ms var(--ease-out),
+    color 260ms var(--ease-out),
+    border-color 260ms var(--ease-out),
+    box-shadow 320ms var(--ease-out),
+    opacity 260ms var(--ease-out);
 }
 :where(button, .chip, summary):active:not(:disabled),
 .segmented label:active span {
-  transform: scale(0.96);
-  transition-duration: 90ms;
+  transform: scale(0.965);
+  transition-duration: var(--press-in);
+  transition-timing-function: var(--ease-out);
 }
 :where(button.row, .savings-account):active:not(:disabled) {
   transform: scale(0.985);
@@ -2570,7 +2620,7 @@ summary,
 
 /* Selection controls */
 .segmented input:checked + span {
-  animation: pop 320ms var(--spring);
+  animation: pop 460ms var(--spring);
 }
 input[type="checkbox"][role="switch"] {
   transition:
@@ -2579,8 +2629,8 @@ input[type="checkbox"][role="switch"] {
 }
 input[type="checkbox"][role="switch"]::before {
   transition:
-    transform 380ms var(--spring),
-    width 200ms var(--ease-out),
+    transform 480ms var(--spring),
+    width 260ms var(--ease-out),
     background-color var(--motion-base) var(--ease-out);
 }
 input[type="checkbox"][role="switch"]:active::before {
@@ -2597,7 +2647,7 @@ input[type="checkbox"][role="switch"]:checked:active::before {
 
 /* Content enters once, in a short cascade. */
 .hero-total {
-  animation: settle 520ms var(--ease-out) both;
+  animation: settle 680ms var(--ease-fluid) both;
 }
 :is(
   .day-list > .day,
@@ -2607,7 +2657,7 @@ input[type="checkbox"][role="switch"]:checked:active::before {
   .settings-group,
   .feedback
 ) {
-  animation: rise 440ms var(--ease-out) both;
+  animation: rise 640ms var(--ease-fluid) both;
 }
 :is(
   .day-list > .day,
@@ -2616,7 +2666,7 @@ input[type="checkbox"][role="switch"]:checked:active::before {
   .savings-list > *,
   .settings-group
 ):nth-child(2) {
-  animation-delay: 45ms;
+  animation-delay: 50ms;
 }
 :is(
   .day-list > .day,
@@ -2625,7 +2675,7 @@ input[type="checkbox"][role="switch"]:checked:active::before {
   .savings-list > *,
   .settings-group
 ):nth-child(3) {
-  animation-delay: 90ms;
+  animation-delay: 100ms;
 }
 :is(
   .day-list > .day,
@@ -2634,7 +2684,7 @@ input[type="checkbox"][role="switch"]:checked:active::before {
   .savings-list > *,
   .settings-group
 ):nth-child(4) {
-  animation-delay: 135ms;
+  animation-delay: 150ms;
 }
 :is(
   .day-list > .day,
@@ -2643,18 +2693,18 @@ input[type="checkbox"][role="switch"]:checked:active::before {
   .savings-list > *,
   .settings-group
 ):nth-child(n + 5) {
-  animation-delay: 180ms;
+  animation-delay: 200ms;
 }
 .meter > span {
   transform-origin: left;
-  animation: meter-grow 700ms var(--ease-out) 120ms both;
+  animation: meter-grow 900ms var(--ease-fluid) 140ms both;
 }
 .filter-panel::details-content {
   block-size: 0;
   overflow: clip;
   transition:
-    block-size 320ms var(--ease-out),
-    content-visibility 320ms allow-discrete;
+    block-size 420ms var(--ease-fluid),
+    content-visibility 420ms allow-discrete;
 }
 .filter-panel[open]::details-content {
   block-size: auto;
@@ -2663,19 +2713,19 @@ input[type="checkbox"][role="switch"]:checked:active::before {
 /* Sheets slide up on phones and lift in on wider screens; both leave. */
 .editor-dialog[open],
 .icon-picker[open] {
-  animation: sheet-up 440ms var(--ease-sheet) both;
+  animation: sheet-up 560ms var(--ease-sheet) both;
 }
 .editor-dialog[open]::backdrop,
 .icon-picker[open]::backdrop {
   -webkit-backdrop-filter: blur(3px);
   backdrop-filter: blur(3px);
-  animation: fade-in 300ms var(--ease-out) both;
+  animation: fade-in 400ms var(--ease-out) both;
 }
 .editor-dialog[data-closing] {
-  animation: sheet-down 240ms var(--ease-exit) both;
+  animation: sheet-down 300ms var(--ease-exit) both;
 }
 .editor-dialog[data-closing]::backdrop {
-  animation: fade-out 240ms var(--ease-exit) both;
+  animation: fade-out 300ms var(--ease-exit) both;
 }
 @keyframes sheet-up {
   from {
@@ -2690,10 +2740,10 @@ input[type="checkbox"][role="switch"]:checked:active::before {
 @media (min-width: 600px) {
   .editor-dialog[open],
   .icon-picker[open] {
-    animation: sheet-pop 360ms var(--spring) both;
+    animation: sheet-pop 520ms var(--spring) both;
   }
   .editor-dialog[data-closing] {
-    animation: sheet-drop 200ms var(--ease-exit) both;
+    animation: sheet-drop 240ms var(--ease-exit) both;
   }
   @keyframes sheet-pop {
     from {
@@ -2712,8 +2762,8 @@ input[type="checkbox"][role="switch"]:checked:active::before {
 /* Theme changes cross-fade (View Transitions where supported). */
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 420ms;
-  animation-timing-function: var(--ease-out);
+  animation-duration: 520ms;
+  animation-timing-function: var(--ease-fluid);
 }
 
 @media (prefers-reduced-motion: reduce) {

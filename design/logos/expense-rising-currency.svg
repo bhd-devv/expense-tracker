@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Lime expense tracker">
+  <!-- H as a currency sign on the columns of a chart: two lime stems, a double crossbar rising like a trend line. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#26381a"/><stop offset="1" stop-color="#131c0d"/></linearGradient>
+    <linearGradient id="lime" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#8fc23a"/><stop offset="1" stop-color="#d4f57e"/></linearGradient>
+  </defs>
+  <rect width="1024" height="1024" rx="232" fill="url(#bg)"/>
+  <rect x="268" y="248" width="140" height="528" rx="70" fill="#b4e05a" fill-opacity="0.55"/>
+  <rect x="616" y="248" width="140" height="528" rx="70" fill="url(#lime)"/>
+  <path d="M300 532 724 420M300 644 724 532" stroke="#eef9d6" stroke-width="60" stroke-linecap="round"/>
+</svg>

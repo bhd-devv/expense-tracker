@@ -827,7 +827,7 @@ fieldset {
   z-index: 20;
   display: flex;
   justify-content: center;
-  padding: 0 16px calc(14px + env(safe-area-inset-bottom, 0px));
+  padding: 0 16px calc(8px + env(safe-area-inset-bottom, 0px));
   pointer-events: none;
 }
 .sidebar nav button[data-desktop-only="true"] {

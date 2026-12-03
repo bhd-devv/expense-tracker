@@ -3,6 +3,7 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 055 — [Нижче розташування мобільної навігації](../.agents/changelog/055-lower-mobile-nav.md)
 - 054 — [Перемикач «Витрати / Доходи» в категоріях](../.agents/changelog/054-category-kind-switch.md)
 - 053 — [Плавні анімації та відгук на дії](../.agents/changelog/053-motion-and-feedback.md)
 - 052 — [Тема «Аврора»](../.agents/changelog/052-aurora-theme.md)

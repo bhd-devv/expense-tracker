@@ -7,8 +7,10 @@ export function applyTheme(theme: string) {
     : "light";
   const host = app?.initData ? app.colorScheme : device;
   document.documentElement.dataset.theme =
-    theme === "dark" || (theme === "auto" && host === "dark")
-      ? "dark"
-      : "light";
+    theme === "lavender" || theme === "aurora"
+      ? theme
+      : theme === "dark" || (theme === "auto" && host === "dark")
+        ? "dark"
+        : "light";
   localStorage.setItem("lime-theme", theme);
 }

@@ -28,7 +28,7 @@ export default function Layout({
         <Script
           id="initial-theme"
           strategy="beforeInteractive"
-        >{`try{var t=localStorage.getItem('lime-theme');document.documentElement.dataset.theme=t==='dark'||(t!=='light'&&(window.Telegram?.WebApp?.colorScheme==='dark'||(!window.Telegram?.WebApp?.initData&&matchMedia('(prefers-color-scheme: dark)').matches)))?'dark':'light'}catch{}`}</Script>
+        >{`try{var t=localStorage.getItem('lime-theme');document.documentElement.dataset.theme=t==='lavender'||t==='aurora'?t:t==='dark'||(t!=='light'&&(window.Telegram?.WebApp?.colorScheme==='dark'||(!window.Telegram?.WebApp?.initData&&matchMedia('(prefers-color-scheme: dark)').matches)))?'dark':'light'}catch{}`}</Script>
         {children}
       </body>
     </html>

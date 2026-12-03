@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { Check, LogOut, Monitor, Moon, Sun } from "lucide-react";
+import {
+  Check,
+  LogOut,
+  Monitor,
+  Moon,
+  Palette,
+  Sparkles,
+  Sun,
+} from "lucide-react";
 import type { Profile } from "@/lib/api";
 import type { Copy } from "@/lib/i18n";
 import { applyTheme } from "@/lib/theme";
@@ -7,6 +15,8 @@ import { applyTheme } from "@/lib/theme";
 const currencies = ["UAH", "USD", "EUR", "GBP", "PLN", "JPY"];
 const themes = [
   { id: "light", Icon: Sun },
+  { id: "lavender", Icon: Palette },
+  { id: "aurora", Icon: Sparkles },
   { id: "dark", Icon: Moon },
   { id: "auto", Icon: Monitor },
 ] as const;

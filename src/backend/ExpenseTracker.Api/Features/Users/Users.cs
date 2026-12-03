@@ -73,7 +73,7 @@ public sealed class UserService(Database db, TimeProvider clock, ILogger<UserSer
     public async Task<ProfileDto> Update(User user, PreferencesRequest input, CancellationToken ct)
     {
         if (input.Version != user.Version) throw new ApiError("conflict", 409);
-        if (input.Language is not ("uk" or "en") || input.Theme is not ("auto" or "light" or "dark")
+        if (input.Language is not ("uk" or "en") || input.Theme is not ("auto" or "light" or "lavender" or "aurora" or "dark")
             || !Rules.Currencies.Contains(input.Currency)
             || input.InputMode is not (null or "manual" or "ai")) throw new ApiError("invalid_preferences");
         if (!TimeZoneInfo.TryFindSystemTimeZoneById(input.TimeZone, out _)) throw new ApiError("invalid_timezone");

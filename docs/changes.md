@@ -3,6 +3,8 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 052 — [Тема «Аврора»](../.agents/changelog/052-aurora-theme.md)
+- 051 — [Лавандова тема](../.agents/changelog/051-lavender-theme.md)
 - 050 — [Іконка Lime на початковому екрані iPhone](../.agents/changelog/050-lime-home-screen-icon.md)
 - 049 — [Встановлення Lime на iPhone](../.agents/changelog/049-iphone-install-guide.md)
 - 048 — [Стартові записи нового профілю](../.agents/changelog/048-new-profile-starter-records.md)

@@ -52,6 +52,64 @@
   color: var(--task-ink);
 }
 
+:root[data-theme="lavender"] .tasks-shell {
+  --task-canvas: #f3f2f9;
+  --task-paper: #fff;
+  --task-ink: #1c1a2b;
+  --task-muted: #5f5b75;
+  --task-border: #e2dfef;
+  --task-control: #8f8aa8;
+  --task-well: #ebe9f5;
+  --task-hover: #f0eef8;
+  --task-accent: #6553f0;
+  --task-accent-hover: #5a47e6;
+  --task-on-accent: #fff;
+  --task-accent-text: #5242d6;
+  --task-chart: #6553f0;
+  --task-active: #ebe8fd;
+  --task-active-line: #6553f0;
+  --task-focus: #6553f0;
+  --task-danger: #c5283d;
+  --task-danger-well: #fde8ec;
+  --task-cadence-blue: #5242d6;
+  --task-cadence-blue-bg: #ebe8fd;
+  --task-cadence-teal: #0f7a6e;
+  --task-cadence-teal-bg: #dcf4f1;
+  --task-cadence-amber: #9a5b00;
+  --task-cadence-amber-bg: #fff0d6;
+  --task-cadence-violet: #c0412a;
+  --task-cadence-violet-bg: #ffe6df;
+}
+
+:root[data-theme="aurora"] .tasks-shell {
+  --task-canvas: transparent;
+  --task-paper: rgb(255 255 255 / 0.62);
+  --task-ink: #131a2e;
+  --task-muted: #555e7a;
+  --task-border: rgb(22 32 58 / 0.09);
+  --task-control: #8a91a9;
+  --task-well: rgb(22 32 58 / 0.05);
+  --task-hover: rgb(255 255 255 / 0.55);
+  --task-accent: #16203a;
+  --task-accent-hover: #26314f;
+  --task-on-accent: #fff;
+  --task-accent-text: #5a43e6;
+  --task-chart: #6d55f5;
+  --task-active: rgb(124 98 255 / 0.13);
+  --task-active-line: #6d55f5;
+  --task-focus: #6d55f5;
+  --task-danger: #c3283f;
+  --task-danger-well: #fde7ea;
+  --task-cadence-blue: #0a7fa0;
+  --task-cadence-blue-bg: #dcf4fb;
+  --task-cadence-teal: #5a43e6;
+  --task-cadence-teal-bg: #ece8ff;
+  --task-cadence-amber: #8f5c00;
+  --task-cadence-amber-bg: #fff0d6;
+  --task-cadence-violet: #b0336f;
+  --task-cadence-violet-bg: #ffe5f1;
+}
+
 :root[data-theme="dark"] .tasks-shell {
   --task-canvas: #141713;
   --task-paper: #1c201a;

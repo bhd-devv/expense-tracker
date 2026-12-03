@@ -85,6 +85,132 @@
   font-feature-settings: "cv11", "ss01";
   scrollbar-color: var(--control-border) var(--bg);
 }
+:root[data-theme="lavender"] {
+  --bg: #f3f2f9;
+  --panel: #fff;
+  --surface: #ebe9f5;
+  --text: #1c1a2b;
+  --secondary-text: #3d3a52;
+  --muted: #5f5b75;
+  --border: #e2dfef;
+  --control-border: #8f8aa8;
+  --accent: #6553f0;
+  --accent-hover: #5a47e6;
+  --accent-active: #4f3cd9;
+  --accent-soft: #ebe8fd;
+  --ink: #fff;
+  --income: #187a50;
+  --danger: #c5283d;
+  --danger-soft: #fde8ec;
+  --focus: #6553f0;
+  --surface-hover: #f0eef8;
+  --surface-active: #e6e3f4;
+  --disabled-bg: #ebe9f5;
+  --disabled-text: #6b6782;
+  --chart: #6553f0;
+  --chart-neutral: #8f8aa8;
+  --cat-1: #6553f0;
+  --cat-2: #ff7a59;
+  --cat-3: #22b8a7;
+  --cat-4: #ffb547;
+  --cat-rest: #d6d3e6;
+  --shadow-dialog: 0 24px 48px -12px #1c1a2b33;
+  --glass-fill: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.7),
+    rgb(248 246 255 / 0.46)
+  );
+  --glass-edge: rgb(255 255 255 / 0.92);
+  --glass-rim: rgb(28 26 43 / 0.08);
+  --glass-shadow:
+    0 14px 34px -12px rgb(52 38 140 / 0.3), 0 2px 8px -2px rgb(28 26 43 / 0.1);
+  --glass-lens: rgb(101 83 240 / 0.12);
+  --glass-lens-edge: rgb(255 255 255 / 0.85);
+  --backdrop: #1c1a2b73;
+  --nav-tint: #c4bcfc;
+  --nav-active: #4b38d6;
+}
+:root[data-theme="aurora"] {
+  --bg: #eef1f8;
+  --panel: rgb(255 255 255 / 0.6);
+  --surface: rgb(22 32 58 / 0.05);
+  --text: #131a2e;
+  --secondary-text: #333c56;
+  --muted: #555e7a;
+  --border: rgb(22 32 58 / 0.09);
+  --control-border: #8a91a9;
+  --accent: #16203a;
+  --accent-hover: #26314f;
+  --accent-active: #0d1428;
+  --accent-soft: rgb(124 98 255 / 0.13);
+  --ink: #fff;
+  --income: #0b7d62;
+  --danger: #c3283f;
+  --danger-soft: #fde7ea;
+  --focus: #6d55f5;
+  --surface-hover: rgb(255 255 255 / 0.55);
+  --surface-active: rgb(22 32 58 / 0.07);
+  --disabled-bg: rgb(22 32 58 / 0.05);
+  --disabled-text: #676f8a;
+  --chart: #6d55f5;
+  --chart-neutral: #9aa1b8;
+  --cat-1: #22bfe3;
+  --cat-2: #8b6cff;
+  --cat-3: #ff7eb6;
+  --cat-4: #ffb547;
+  --cat-rest: #cdd2e3;
+  --shadow-dialog: 0 24px 60px -16px rgb(40 50 110 / 0.35);
+  --glass-fill: linear-gradient(
+    180deg,
+    rgb(255 255 255 / 0.58),
+    rgb(255 255 255 / 0.34)
+  );
+  --glass-edge: rgb(255 255 255 / 0.95);
+  --glass-rim: rgb(22 32 58 / 0.08);
+  --glass-shadow:
+    0 14px 34px -12px rgb(60 70 150 / 0.3), 0 2px 8px -2px rgb(22 32 58 / 0.08);
+  --glass-lens: rgb(255 255 255 / 0.7);
+  --glass-lens-edge: rgb(255 255 255 / 1);
+  --nav-tint: #b9a8ff;
+  --nav-active: #16203a;
+  --backdrop: rgb(19 26 46 / 0.32);
+}
+/* Aurora: a still pastel haze behind frosted-glass surfaces. */
+:root[data-theme="aurora"] body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 42% at 12% 4%, #bdf1e4 0%, transparent 70%),
+    radial-gradient(55% 40% at 92% 18%, #c8d6ff 0%, transparent 72%),
+    radial-gradient(50% 38% at 4% 62%, #dccfff 0%, transparent 70%),
+    radial-gradient(65% 48% at 82% 96%, #f8cdea 0%, transparent 72%);
+}
+:root[data-theme="aurora"]
+  :is(
+    .panel,
+    .stats > div,
+    .day,
+    .filter-panel > summary,
+    .composer,
+    .report-rows,
+    .savings-list,
+    .chip,
+    .secondary
+  ) {
+  border-color: rgb(255 255 255 / 0.7);
+  box-shadow: 0 8px 24px -16px rgb(40 50 110 / 0.35);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+}
+:root[data-theme="aurora"] :is(.editor-dialog, .icon-picker),
+:root[data-theme="aurora"] .editor-dialog .dialog-actions {
+  background: rgb(255 255 255 / 0.9);
+  -webkit-backdrop-filter: blur(24px) saturate(1.4);
+  backdrop-filter: blur(24px) saturate(1.4);
+}
 :root[data-theme="dark"] {
   --bg: #141713;
   --panel: #1c201a;
@@ -808,23 +934,23 @@ fieldset {
   transform: scale(0.86);
 }
 .sidebar nav button.selected {
-  color: var(--text);
+  color: var(--nav-active, var(--text));
 }
 .sidebar nav button.selected .nav-icon {
   transform: scale(1.06);
 }
 .sidebar nav button.selected .nav-icon .tint {
-  fill: var(--accent);
+  fill: var(--nav-tint, var(--accent));
 }
 @media (max-width: 899px) {
   .sidebar nav button[data-mobile-current] {
-    color: var(--text);
+    color: var(--nav-active, var(--text));
   }
   .sidebar nav button[data-mobile-current] .nav-icon {
     transform: scale(1.06);
   }
   .sidebar nav button[data-mobile-current] .nav-icon .tint {
-    fill: var(--accent);
+    fill: var(--nav-tint, var(--accent));
   }
 }
 @media (hover: hover) and (max-width: 899px) {
@@ -1970,15 +2096,11 @@ button.catalog-name.category-open {
   font-size: 0.875rem;
   font-weight: 500;
 }
-.theme-field {
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-}
 .theme-options label {
-  flex: 0 0 44px;
+  flex: 1 1 0;
 }
 .theme-options span {
-  width: 44px;
+  width: 100%;
   min-height: 44px;
 }
 .theme-options input:checked + span {

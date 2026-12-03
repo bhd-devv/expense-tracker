@@ -1285,39 +1285,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/expense-sharing/sync-categories": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    post: {
-      parameters: {
-        query?: never;
-        header?: never;
-        path?: never;
-        cookie?: never;
-      };
-      requestBody?: never;
-      responses: {
-        /** @description No Content */
-        204: {
-          headers: {
-            [name: string]: unknown;
-          };
-          content?: never;
-        };
-      };
-    };
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/api/expense-sharing/invite/{id}": {
     parameters: {
       query?: never;
@@ -1719,6 +1686,7 @@ export interface paths {
           to?: string;
           categoryId?: string;
           page?: number;
+          scope?: string;
         };
         header?: never;
         path?: never;
@@ -1781,6 +1749,7 @@ export interface paths {
           from?: string;
           to?: string;
           categoryId?: string;
+          scope?: string;
         };
         header?: never;
         path?: never;
@@ -2011,6 +1980,8 @@ export interface components {
       limit?: null | components["schemas"]["CategoryLimitDto"];
       /** @default false */
       isPartner: boolean;
+      /** @default mine */
+      scope: string;
     };
     CatalogRequest: {
       name: string;
@@ -2018,6 +1989,8 @@ export interface components {
       /** Format: int32 */
       version: number;
       icon?: null | string;
+      /** Format: uuid */
+      connectionId?: null | string;
     };
     CategoryIconDto: {
       id: string;
@@ -2154,8 +2127,6 @@ export interface components {
       catalog: components["schemas"]["CatalogDto"];
       page: components["schemas"]["ExpensePage"];
       report: components["schemas"]["ReportDto"];
-      /** @default false */
-      needsCategorySync: boolean;
     };
     InboxRequest: {
       /** Format: int64 */
@@ -2169,6 +2140,8 @@ export interface components {
       icon: string;
       /** Format: int32 */
       version: number;
+      /** Format: uuid */
+      connectionId?: null | string;
     };
     IncomeDto: {
       /** Format: uuid */
@@ -2182,6 +2155,8 @@ export interface components {
       date: string;
       /** Format: int32 */
       version: number;
+      /** @default false */
+      isPartner: boolean;
     };
     IncomeInput: {
       amount: string;
@@ -2200,6 +2175,7 @@ export interface components {
       hasMore: boolean;
       total: string;
       currency: string;
+      totals?: null | components["schemas"]["ReportTotal"][];
     };
     JsonElement: unknown;
     LeaseDto: {

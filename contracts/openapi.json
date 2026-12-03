@@ -6,7 +6,7 @@
   },
   "servers": [
     {
-      "url": "http://127.0.0.1:55513/"
+      "url": "http://127.0.0.1:5187/"
     }
   ],
   "paths": {
@@ -1094,18 +1094,6 @@
         }
       }
     },
-    "/api/expense-sharing/sync-categories": {
-      "post": {
-        "tags": [
-          "ExpenseTracker.Api"
-        ],
-        "responses": {
-          "204": {
-            "description": "No Content"
-          }
-        }
-      }
-    },
     "/api/expense-sharing/invite/{id}": {
       "delete": {
         "tags": [
@@ -1494,6 +1482,13 @@
               "type": "integer",
               "format": "int32"
             }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -1565,6 +1560,13 @@
             "schema": {
               "type": "string",
               "format": "uuid"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "type": "string"
             }
           }
         ],
@@ -1816,6 +1818,10 @@
           "isPartner": {
             "type": "boolean",
             "default": false
+          },
+          "scope": {
+            "type": "string",
+            "default": "mine"
           }
         }
       },
@@ -1842,6 +1848,13 @@
               "null",
               "string"
             ]
+          },
+          "connectionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -2320,10 +2333,6 @@
           },
           "report": {
             "$ref": "#/components/schemas/ReportDto"
-          },
-          "needsCategorySync": {
-            "type": "boolean",
-            "default": false
           }
         }
       },
@@ -2365,6 +2374,13 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          },
+          "connectionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -2404,6 +2420,10 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          },
+          "isPartner": {
+            "type": "boolean",
+            "default": false
           }
         }
       },
@@ -2465,6 +2485,15 @@
           },
           "currency": {
             "type": "string"
+          },
+          "totals": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ReportTotal"
+            }
           }
         }
       },

@@ -158,19 +158,6 @@ export default function SharingSettings({
             <strong>{copy.connected}</strong>
           </div>
           <button
-            className="button secondary"
-            disabled={disabled}
-            onClick={() =>
-              void mutate(async () => {
-                await request(`${path}/sync-categories`, nothing, "POST");
-                onConnectionChanged();
-                setNotice(copy.synced);
-              })
-            }
-          >
-            {copy.syncCategories}
-          </button>
-          <button
             className="quiet danger sharing-danger"
             disabled={disabled}
             onClick={() => {
@@ -306,6 +293,7 @@ export default function SharingSettings({
                 required
               />
             </label>
+            <p className="hint">{copy.accessDetails}</p>
             <button
               className="button secondary"
               disabled={!canAccept}

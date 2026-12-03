@@ -21,16 +21,15 @@ public sealed class ExpenseSharingMember
 {
     public Guid UserId { get; set; }
     public Guid ConnectionId { get; set; }
-    public bool CategoriesSynchronized { get; set; }
 }
 
 public sealed record SharingStatus(Guid? ConnectionId, Guid? InviteId, DateTimeOffset? ExpiresAt);
 public sealed record SharingInvitation(Guid Id, string Code, DateTimeOffset ExpiresAt);
 public sealed record AcceptSharingInvitation(string Code);
-public sealed record ExpenseView(Guid? ConnectionId, CatalogDto Catalog, ExpensePage Page, ReportDto Report, bool NeedsCategorySync = false);
+public sealed record ExpenseView(Guid? ConnectionId, CatalogDto Catalog, ExpensePage Page, ReportDto Report);
 
 public sealed class ExpenseSharingService(Database db, TimeProvider clock, ExpenseService expenses, CatalogService catalogs,
-    SharedCategories sharedCategories)
+    Partnerships partnerships)
 {
     private IQueryable<ExpenseSharingMember> Membership(Guid userId) =>
         db.ExpenseSharingMembers.Where(x => x.UserId == userId);
@@ -86,9 +85,8 @@ public sealed class ExpenseSharingService(Database db, TimeProvider clock, Expen
 
         var connectionId = Guid.NewGuid();
         db.ExpenseSharingMembers.AddRange(
-            new ExpenseSharingMember { UserId = issuer.Id, ConnectionId = connectionId, CategoriesSynchronized = true },
-            new ExpenseSharingMember { UserId = user.Id, ConnectionId = connectionId, CategoriesSynchronized = true });
-        await sharedCategories.Synchronize(user.Id, issuer.Id, ct);
+            new ExpenseSharingMember { UserId = issuer.Id, ConnectionId = connectionId },
+            new ExpenseSharingMember { UserId = user.Id, ConnectionId = connectionId });
         await db.ExpenseSharingInvites.Where(x => x.UserId == issuer.Id || x.UserId == user.Id).ExecuteDeleteAsync(ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -104,7 +102,7 @@ public sealed class ExpenseSharingService(Database db, TimeProvider clock, Expen
 
     public async Task Disconnect(User user, Guid id, CancellationToken ct)
     {
-        var (locked, connection) = await sharedCategories.LockConnection(user, ct);
+        var (locked, connection) = await partnerships.LockConnection(user, ct);
         await using var transaction = locked;
         if (connection?.Id != id) return;
         await db.ExpenseSharingMembers.Where(x => x.ConnectionId == id).ExecuteDeleteAsync(ct);
@@ -119,18 +117,13 @@ public sealed class ExpenseSharingService(Database db, TimeProvider clock, Expen
 
         // Use one snapshot for permission, profiles, categories, expenses, and totals.
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
-        var connection = await sharedCategories.FindConnection(user, ct);
-        ExpenseSharingFilter? sharing = null;
-        if (connection is not null && scope != "mine")
-        {
-            var categoryIds = await sharedCategories.MapToOwn(user.Id, connection.Partner.Id, ct);
-            sharing = new(connection.Partner, scope != "partner", categoryIds);
-        }
-        var catalog = await catalogs.List(user, ct);
+        var connection = await partnerships.FindConnection(user, ct);
+        var sharing = connection is not null && scope != "mine" ? new FinanceSharingFilter(connection, scope != "partner") : null;
+        var catalog = await catalogs.List(user, ct, connection);
         var items = await expenses.List(user, from, to, categoryId, page, ct, sharing, today);
         var report = await expenses.Report(user, reportFrom ?? from, to, categoryId, ct, sharing, today);
         await transaction.CommitAsync(ct);
-        return new(connection?.Id, catalog, items, report, connection is { CategoriesSynchronized: false });
+        return new(connection?.Id, catalog, items, report);
     }
 }
 
@@ -149,11 +142,6 @@ public static class ExpenseSharingEndpoints
             await sharing.Invite(await users.Current(context, ct), ct));
         settings.MapPost("/accept", async (AcceptSharingInvitation input, HttpContext context, UserService users, ExpenseSharingService sharing, CancellationToken ct) =>
             await sharing.Accept(await users.Current(context, ct), input, ct));
-        settings.MapPost("/sync-categories", async (HttpContext context, UserService users, SharedCategories categories, CancellationToken ct) =>
-        {
-            await categories.SynchronizeExisting(await users.Current(context, ct), ct);
-            return TypedResults.NoContent();
-        });
         settings.MapDelete("/invite/{id:guid}", async (Guid id, HttpContext context, UserService users, ExpenseSharingService sharing, CancellationToken ct) =>
         {
             await sharing.Cancel(await users.Current(context, ct), id, ct);

@@ -3,6 +3,8 @@ export const sharingCopy = {
     title: "Спільний доступ",
     scope: "Чиї витрати показувати",
     both: "Обидва",
+    categoryScope: "Належність категорій",
+    shared: "Спільні",
     mine: "Мої",
     partner: "Партнера",
     create: "Створити запрошення",
@@ -16,11 +18,9 @@ export const sharingCopy = {
     copyFailed: "Виділіть і скопіюйте код вручну.",
     accept: "Підключитися за кодом",
     receivedCode: "Код від партнера",
+    accessDetails:
+      "Ви обоє зможете переглядати категорії, витрати й доходи одне одного.",
     connected: "Спільний доступ увімкнено.",
-    syncCategories: "Синхронізувати категорії",
-    syncNeeded:
-      "Синхронізуйте категорії, щоб бачити витрати партнера у відповідних категоріях.",
-    synced: "Категорії синхронізовано.",
     disconnect: "Відключити доступ",
     confirmDisconnect: "Відключити спільний доступ для вас обох?",
     invalid: "Код недійсний, уже використаний або його строк дії минув.",
@@ -32,6 +32,8 @@ export const sharingCopy = {
     title: "Sharing",
     scope: "Whose expenses to show",
     both: "Both",
+    categoryScope: "Category ownership",
+    shared: "Shared",
     mine: "Mine",
     partner: "Partner’s",
     create: "Create invitation",
@@ -46,11 +48,9 @@ export const sharingCopy = {
     copyFailed: "Select and copy the code manually.",
     accept: "Connect with code",
     receivedCode: "Code from your partner",
+    accessDetails:
+      "You’ll both be able to view each other’s categories, expenses, and income.",
     connected: "Sharing is active.",
-    syncCategories: "Sync categories",
-    syncNeeded:
-      "Sync categories to see your partner’s expenses in the matching categories.",
-    synced: "Categories synced.",
     disconnect: "Disconnect sharing",
     confirmDisconnect: "Disconnect sharing for both accounts?",
     invalid: "This code is invalid, has already been used, or has expired.",
@@ -60,3 +60,6 @@ export const sharingCopy = {
 };
 
 export type ExpenseScope = "both" | "mine" | "partner";
+
+export const categoryScopes = ["mine", "partner", "shared"] as const;
+export type CategoryScope = (typeof categoryScopes)[number];

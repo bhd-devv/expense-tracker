@@ -36,6 +36,7 @@ export const itemSchema: z.ZodType<components["schemas"]["CatalogItemDto"]> =
     archived: z.boolean(),
     version: z.number().int(),
     isPartner: z.boolean().default(false),
+    scope: z.enum(["mine", "partner", "shared", "history"]).default("mine"),
   });
 export const iconLibrarySchema: z.ZodType<
   components["schemas"]["CategoryIconLibraryDto"]

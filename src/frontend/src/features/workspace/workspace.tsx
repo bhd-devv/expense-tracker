@@ -9,7 +9,6 @@ import {
 } from "react";
 import {
   UsersRound,
-  TrendingUp,
   PencilLine,
   ArrowUpRight,
   Check,
@@ -64,7 +63,9 @@ import Incomes from "@/features/incomes/incomes";
 import CategoryReport from "@/features/reports/category-report";
 import { expenseViewSchema } from "@/features/expense-sharing/api";
 import {
+  categoryScopes,
   sharingCopy,
+  type CategoryScope,
   type ExpenseScope,
 } from "@/features/expense-sharing/copy";
 import SharingSettings from "@/features/expense-sharing/sharing-settings";
@@ -133,7 +134,8 @@ export default function Workspace() {
   const [categoryKind, setCategoryKind] = useState<"expense" | "income">(
     "expense",
   );
-  const [incomeCategoryId, setIncomeCategoryId] = useState("");
+  const [selectedIncomeCategory, setSelectedIncomeCategory] = useState<Item>();
+  const [categoryScope, setCategoryScope] = useState<CategoryScope>("mine");
   const [creatingIncomeCategory, setCreatingIncomeCategory] = useState(false);
   const createIncomeCategoryDone = useCallback(
     () => setCreatingIncomeCategory(false),
@@ -193,6 +195,10 @@ export default function Workspace() {
   const connectionChanged = useCallback(() => {
     loadVersion.current += 1;
     setExpenseScope("both");
+    setCategoryScope("mine");
+    setSelectedIncomeCategory(undefined);
+    setCreatingCategory(false);
+    setCreatingIncomeCategory(false);
     setFilters((value) => ({ ...value, categoryId: "", page: 0 }));
     setSharingRevision((value) => value + 1);
   }, []);
@@ -206,7 +212,9 @@ export default function Workspace() {
       if (version !== loadVersion.current) return;
       const previous = lastConnection.current;
       lastConnection.current = next.connectionId;
-      if (previous && previous !== next.connectionId) connectionChanged();
+      if (previous && previous !== next.connectionId) {
+        connectionChanged();
+      }
       setData({ ...next, key: dataKey });
     } catch (error) {
       if (version !== loadVersion.current) return;
@@ -221,10 +229,9 @@ export default function Workspace() {
           ? {
               key: "",
               connectionId: null,
-              needsCategorySync: false,
               catalog: {
                 categories: value.catalog.categories.filter(
-                  (item) => !item.isPartner,
+                  (item) => item.scope === "mine" || item.scope === "history",
                 ),
               },
               page: { ...value.page, items: [] },
@@ -323,7 +330,7 @@ export default function Workspace() {
     const goBack = () =>
       setTab(
         (tab === "expenses" && filters.categoryId) ||
-          (tab === "incomes" && incomeCategoryId)
+          (tab === "incomes" && selectedIncomeCategory)
           ? "categories"
           : "overview",
       );
@@ -345,6 +352,7 @@ export default function Workspace() {
     tab,
     editor,
     filters.categoryId,
+    selectedIncomeCategory,
     sharingOpen,
     creatingCategory,
     installOpen,
@@ -364,12 +372,18 @@ export default function Workspace() {
       setBusy(false);
     }
   }
-  function openCategoryExpenses(categoryId: string) {
+  function openCategoryExpenses(category: Item) {
     loadVersion.current += 1;
-    setExpenseScope("both");
+    setExpenseScope(
+      category.scope === "shared"
+        ? "both"
+        : category.scope === "partner"
+          ? "partner"
+          : "mine",
+    );
     setFault("");
     setNotice("");
-    setFilters({ from: "", to: "", categoryId, page: 0 });
+    setFilters({ from: "", to: "", categoryId: category.id, page: 0 });
     setTab("expenses");
   }
   function showDraft(draft: Draft) {
@@ -388,7 +402,7 @@ export default function Workspace() {
     setRecoverId(draft.id);
     setEditor({ kind: "draft", value: draft });
   }
-  async function createDraft() {
+  async function createDraft(categoryId?: string) {
     const mode: "manual" | "ai" = inputMode === "manual" ? "manual" : "ai";
     const input = pending ?? {
       requestId: crypto.randomUUID(),
@@ -397,7 +411,10 @@ export default function Workspace() {
     };
     setPending(input);
     await action(async () => {
-      showDraft(await request("/drafts", draftSchema, "POST", input));
+      const draft = await request("/drafts", draftSchema, "POST", input);
+      showDraft(
+        categoryId && mode === "manual" ? { ...draft, categoryId } : draft,
+      );
       setPending(undefined);
       setText("");
     });
@@ -513,12 +530,23 @@ export default function Workspace() {
         )}
       </main>
     );
-  const ownCategories = data?.catalog.categories.filter(
-    (item) => !item.isPartner,
+  const categories = data?.catalog.categories ?? [];
+  const writableCategories = categories.filter(
+    (item) =>
+      item.scope === "mine" ||
+      item.scope === "shared" ||
+      (item.scope === "history" &&
+        editor?.kind === "expense" &&
+        item.id === editor.value.categoryId),
   );
   const recordsCurrent = data?.key === dataKey;
   const dateBounds = monthInputBounds(profile.today);
   const connected = !!data?.connectionId;
+  const visibleCategoryScope = connected ? categoryScope : "mine";
+  const sharedConnection =
+    visibleCategoryScope === "shared"
+      ? (data?.connectionId ?? undefined)
+      : undefined;
   const filteredCategory =
     tab === "expenses" && filters.categoryId
       ? data?.catalog.categories.find((item) => item.id === filters.categoryId)
@@ -536,7 +564,7 @@ export default function Workspace() {
       ? { tab: "overview", label: t.overview }
       : tab === "expenses" && filters.categoryId
         ? { tab: "categories", label: t.categories }
-        : tab === "incomes" && incomeCategoryId
+        : tab === "incomes" && selectedIncomeCategory
           ? { tab: "categories", label: t.categories }
           : undefined;
   const scopeSwitch = (
@@ -584,7 +612,7 @@ export default function Workspace() {
                 }
                 onClick={() => {
                   setFault("");
-                  if (key === "incomes") setIncomeCategoryId("");
+                  if (key === "incomes") setSelectedIncomeCategory(undefined);
                   setTab(key);
                 }}
               >
@@ -617,7 +645,11 @@ export default function Workspace() {
                   onOpenChange={setInstallOpen}
                 />
               )}
-              {(tab === "expenses" || tab === "categories") && (
+              {((tab === "expenses" &&
+                filteredCategory?.scope !== "partner" &&
+                filteredCategory?.scope !== "history") ||
+                (tab === "categories" &&
+                  visibleCategoryScope !== "partner")) && (
                 <button
                   className="button primary"
                   disabled={busy || (tab === "categories" && !recordsCurrent)}
@@ -629,11 +661,16 @@ export default function Workspace() {
                       else setCreatingCategory(true);
                       return;
                     }
-                    setTab("overview");
                     if (inputMode === "manual") {
-                      void createDraft();
+                      if (!filteredCategory || filteredCategory.archived) {
+                        setTab("overview");
+                        void createDraft();
+                      } else {
+                        void createDraft(filteredCategory.id);
+                      }
                       return;
                     }
+                    setTab("overview");
                     requestAnimationFrame(() =>
                       document.getElementById("quick-add")?.focus(),
                     );
@@ -729,14 +766,16 @@ export default function Workspace() {
             )}
             {tab === "incomes" && (
               <Incomes
-                key={`${month}|${incomeCategoryId}`}
+                key={`${month}|${sharingRevision}|${selectedIncomeCategory?.id ?? ""}`}
                 profile={profile}
                 lang={lang}
                 t={t}
                 categoriesView={false}
-                categoryId={incomeCategoryId}
+                selectedCategory={selectedIncomeCategory}
+                connected={connected}
                 onManageCategories={() => {
                   setCategoryKind("income");
+                  setCategoryScope("mine");
                   setCreatingIncomeCategory(true);
                   setTab("categories");
                 }}
@@ -816,9 +855,14 @@ export default function Workspace() {
                     >
                       <option value="">{t.all}</option>
                       {recordsCurrent &&
-                        ownCategories?.map((item) => (
+                        categories.map((item) => (
                           <option key={item.id} value={item.id}>
                             {categoryName(item, t)}
+                            {item.scope === "partner"
+                              ? ` · ${sharing.partner}`
+                              : item.scope === "shared"
+                                ? ` · ${t.sharedCategory}`
+                                : ""}
                           </option>
                         ))}
                     </select>
@@ -933,6 +977,7 @@ export default function Workspace() {
                         onChange={() => {
                           setFault("");
                           setCreatingCategory(false);
+                          setCreatingIncomeCategory(false);
                           setCategoryKind(kind);
                         }}
                       />
@@ -940,63 +985,71 @@ export default function Workspace() {
                     </label>
                   ))}
                 </div>
+                {connected && (
+                  <div
+                    className="segmented category-kind"
+                    role="radiogroup"
+                    aria-label={sharing.categoryScope}
+                  >
+                    {categoryScopes.map((scope) => (
+                      <label key={scope}>
+                        <input
+                          type="radio"
+                          name="category-scope"
+                          value={scope}
+                          checked={visibleCategoryScope === scope}
+                          onChange={() => {
+                            setCreatingCategory(false);
+                            setCreatingIncomeCategory(false);
+                            setCategoryScope(scope);
+                          }}
+                        />
+                        <span>{sharing[scope]}</span>
+                      </label>
+                    ))}
+                  </div>
+                )}
                 {categoryKind === "income" ? (
                   <Incomes
+                    key={`${sharingRevision}|${data.connectionId ?? ""}`}
                     profile={profile}
                     lang={lang}
                     t={t}
                     categoriesView
+                    connected={connected}
+                    categoryScope={visibleCategoryScope}
+                    sharedConnection={sharedConnection}
                     createCategory={creatingIncomeCategory}
                     onCreateCategoryDone={createIncomeCategoryDone}
-                    onOpenCategory={(id) => {
-                      setIncomeCategoryId(id);
+                    onOpenCategory={(category) => {
+                      setSelectedIncomeCategory(category);
                       setTab("incomes");
                     }}
                   />
                 ) : (
-                  <>
-                    {recordsCurrent && data.needsCategorySync && (
-                      <section className="panel">
-                        <p className="hint">{sharing.syncNeeded}</p>
-                        <button
-                          className="button secondary"
-                          disabled={busy}
-                          onClick={() =>
-                            void action(async () => {
-                              await request(
-                                "/expense-sharing/sync-categories",
-                                nothing,
-                                "POST",
-                              );
-                              await load();
-                              setNotice(sharing.synced);
-                            })
-                          }
-                        >
-                          {sharing.syncCategories}
-                        </button>
-                      </section>
+                  <CatalogEditor
+                    key={`${visibleCategoryScope}|${data.connectionId ?? ""}`}
+                    creating={creatingCategory}
+                    sharedConnection={sharedConnection}
+                    onCreateClose={() => setCreatingCategory(false)}
+                    items={categories.filter(
+                      (item) => item.scope === visibleCategoryScope,
                     )}
-                    <CatalogEditor
-                      creating={creatingCategory}
-                      onCreateClose={() => setCreatingCategory(false)}
-                      items={ownCategories ?? []}
-                      defaultCurrency={profile.currency}
-                      lang={lang}
-                      t={t}
-                      busy={busy}
-                      onOpen={openCategoryExpenses}
-                      perform={action}
-                      reload={async () => {
-                        try {
-                          await load();
-                          setProfile(await request("/profile", profileSchema));
-                        } catch (error) {
-                          setFault(errorText(error, t));
-                        }
-                      }}
-                    />
-                  </>
+                    defaultCurrency={profile.currency}
+                    lang={lang}
+                    t={t}
+                    busy={busy}
+                    onOpen={openCategoryExpenses}
+                    perform={action}
+                    reload={async () => {
+                      try {
+                        await load();
+                        setProfile(await request("/profile", profileSchema));
+                      } catch (error) {
+                        setFault(errorText(error, t));
+                      }
+                    }}
+                  />
                 )}
               </>
             )}
@@ -1050,10 +1103,10 @@ export default function Workspace() {
           </div>
         )}
       </main>
-      {editor && ownCategories && (
+      {editor && data && (
         <ExpenseEditor
           editor={editor}
-          catalog={{ categories: ownCategories }}
+          catalog={{ categories: writableCategories }}
           t={t}
           busy={busy}
           error={fault}
@@ -1225,6 +1278,7 @@ function ExpenseEditor({
                 .map((item) => (
                   <option key={item.id} value={item.id}>
                     {categoryName(item, t)}
+                    {item.scope === "shared" ? ` · ${t.sharedCategory}` : ""}
                   </option>
                 ))}
             </select>
@@ -1269,6 +1323,7 @@ function ExpenseEditor({
 }
 function CatalogEditor({
   creating,
+  sharedConnection,
   onCreateClose,
   items,
   defaultCurrency,
@@ -1280,13 +1335,14 @@ function CatalogEditor({
   reload,
 }: {
   creating: boolean;
+  sharedConnection?: string;
   onCreateClose: () => void;
   items: Item[];
   defaultCurrency: string;
   lang: Language;
   t: Copy;
   busy: boolean;
-  onOpen: (categoryId: string) => void;
+  onOpen: (category: Item) => void;
   perform: (
     fn: () => Promise<void>,
     onError?: (message: string) => void,
@@ -1310,24 +1366,30 @@ function CatalogEditor({
           <div className="catalog-item" key={item.id}>
             <div className="catalog-row">
               <div className="catalog-name">
-                <button
-                  type="button"
-                  className="category-icon category-icon-edit"
-                  aria-label={`${t.chooseIcon}: ${categoryName(item, t)}`}
-                  title={t.chooseIcon}
-                  aria-haspopup="dialog"
-                  disabled={busy}
-                  onClick={() => setPicker(item)}
-                >
-                  <CategoryIcon icon={item.icon} code={item.code} />
-                </button>
+                {item.scope === "partner" ? (
+                  <span className="category-icon">
+                    <CategoryIcon icon={item.icon} code={item.code} />
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="category-icon category-icon-edit"
+                    aria-label={`${t.chooseIcon}: ${categoryName(item, t)}`}
+                    title={t.chooseIcon}
+                    aria-haspopup="dialog"
+                    disabled={busy}
+                    onClick={() => setPicker(item)}
+                  >
+                    <CategoryIcon icon={item.icon} code={item.code} />
+                  </button>
+                )}
                 <div>
                   <button
                     type="button"
                     className="category-open"
                     aria-label={`${t.viewExpenses}: ${categoryName(item, t)}`}
                     disabled={busy}
-                    onClick={() => onOpen(item.id)}
+                    onClick={() => onOpen(item)}
                   >
                     <strong>{categoryName(item, t)}</strong>
                     <ChevronRight size={20} aria-hidden="true" />
@@ -1335,54 +1397,62 @@ function CatalogEditor({
                   {item.archived && <small>{t.archived}</small>}
                 </div>
               </div>
-              <div className="record-actions">
-                <button
-                  type="button"
-                  className="icon-button"
-                  aria-label={`${t.edit}: ${categoryName(item, t)}`}
-                  title={t.edit}
-                  aria-haspopup="dialog"
-                  disabled={busy}
-                  onClick={() => setEditing(item)}
-                >
-                  <PencilLine size={20} strokeWidth={1.8} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="icon-button danger"
-                  aria-label={`${t.remove}: ${categoryName(item, t)}`}
-                  title={t.remove}
-                  disabled={busy}
-                  onClick={() => {
-                    if (
-                      !window.confirm(
-                        `${t.confirmDeleteCategory}\n${categoryName(item, t)}`,
+              {item.scope !== "partner" && (
+                <div className="record-actions">
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={`${t.edit}: ${categoryName(item, t)}`}
+                    title={t.edit}
+                    aria-haspopup="dialog"
+                    disabled={busy}
+                    onClick={() => setEditing(item)}
+                  >
+                    <PencilLine
+                      size={20}
+                      strokeWidth={1.8}
+                      aria-hidden="true"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button danger"
+                    aria-label={`${t.remove}: ${categoryName(item, t)}`}
+                    title={t.remove}
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        !window.confirm(
+                          `${t.confirmDeleteCategory}\n${categoryName(item, t)}`,
+                        )
                       )
-                    )
-                      return;
-                    void perform(async () => {
-                      await request(
-                        `/categories/${item.id}?version=${item.version}`,
-                        nothing,
-                        "DELETE",
-                      );
-                      await reload();
-                    });
-                  }}
-                >
-                  <Trash2 size={20} strokeWidth={1.8} aria-hidden="true" />
-                </button>
-              </div>
+                        return;
+                      void perform(async () => {
+                        await request(
+                          `/categories/${item.id}?version=${item.version}`,
+                          nothing,
+                          "DELETE",
+                        );
+                        await reload();
+                      });
+                    }}
+                  >
+                    <Trash2 size={20} strokeWidth={1.8} aria-hidden="true" />
+                  </button>
+                </div>
+              )}
             </div>
-            <CategoryLimit
-              item={item}
-              defaultCurrency={defaultCurrency}
-              lang={lang}
-              t={t}
-              busy={busy}
-              perform={perform}
-              onSaved={reload}
-            />
+            {item.scope === "mine" && (
+              <CategoryLimit
+                item={item}
+                defaultCurrency={defaultCurrency}
+                lang={lang}
+                t={t}
+                busy={busy}
+                perform={perform}
+                onSaved={reload}
+              />
+            )}
           </div>
         ))}
       </section>
@@ -1414,6 +1484,7 @@ function CatalogEditor({
                   icon,
                   archived: false,
                   version: 0,
+                  connectionId: sharedConnection,
                 });
               }
               await reload();

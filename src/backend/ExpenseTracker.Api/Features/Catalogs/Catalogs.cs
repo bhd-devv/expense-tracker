@@ -7,32 +7,46 @@ namespace ExpenseTracker.Api.Features.Catalogs;
 public sealed record CategoryLimitDto(string Amount, string Currency, string Spent, decimal UsedPercent, bool Exceeded, DateOnly From, DateOnly To);
 public sealed record CategoryLimitRequest(string? Amount, string? Currency, int Version);
 public sealed record CatalogItemDto(Guid Id, string Name, string? Code, bool Archived, int Version, string? Icon = null,
-    CategoryLimitDto? Limit = null, bool IsPartner = false);
-public sealed record CatalogRequest(string Name, bool Archived, int Version, string? Icon = null);
+    CategoryLimitDto? Limit = null, bool IsPartner = false, string Scope = "mine");
+public sealed record CatalogRequest(string Name, bool Archived, int Version, string? Icon = null, Guid? ConnectionId = null);
 public sealed record CatalogDto(IReadOnlyList<CatalogItemDto> Categories);
 
-public sealed class CatalogService(Database db, TimeProvider clock, SharedCategories sharedCategories, ILogger<CatalogService>? logger = null)
+public sealed class CatalogService(Database db, TimeProvider clock, Partnerships partnerships, ILogger<CatalogService>? logger = null)
 {
-    public async Task<CatalogDto> List(User user, CancellationToken ct)
+    public Task<CatalogDto> List(User user, CancellationToken ct) => List(user, ct, null);
+
+    public async Task<CatalogDto> List(User user, CancellationToken ct, Partnerships.Connection? connection)
     {
-        var categories = await db.Categories.AsNoTracking().Where(x => x.UserId == user.Id).OrderBy(x => x.Name).ToArrayAsync(ct);
+        var activeConnection = partnerships.ActiveConnection(user.Id);
+        var partnerId = connection?.Partner.Id;
+        var ownRecords = db.Expenses.Where(x => x.UserId == user.Id).Select(x => x.CategoryId);
+        var categories = await db.Categories.AsNoTracking().Where(x => x.ConnectionId == null
+            ? x.UserId == user.Id || x.UserId == partnerId
+            : activeConnection.Contains(x.ConnectionId.Value) || ownRecords.Contains(x.Id))
+            .Select(x => new { Category = x, Active = x.ConnectionId != null && activeConnection.Contains(x.ConnectionId.Value) })
+            .OrderBy(x => x.Category.Name).ThenBy(x => x.Category.Id).ToArrayAsync(ct);
         var (from, to) = Month(user);
-        if (!categories.Any(x => x.MonthlyLimit is not null))
-            return new(categories.Select(x => View(x, user.Currency, from, to)).ToArray());
-        var totals = await db.Expenses.AsNoTracking().Where(x => x.UserId == user.Id && x.Date >= from && x.Date <= to)
-            .GroupBy(x => x.CategoryId)
-            .Select(g => new { CategoryId = g.Key, Spent = g.Sum(x => x.Amount) })
-            .ToDictionaryAsync(x => x.CategoryId, x => x.Spent, ct);
-        return new(categories.Select(x => View(x, user.Currency, from, to, totals.GetValueOrDefault(x.Id))).ToArray());
+        var totals = categories.Any(x => x.Category.UserId == user.Id && x.Category.MonthlyLimit is not null)
+            ? await db.Expenses.AsNoTracking().Where(x => x.UserId == user.Id && x.Date >= from && x.Date <= to)
+                .GroupBy(x => x.CategoryId)
+                .Select(g => new { CategoryId = g.Key, Spent = g.Sum(x => x.Amount) })
+                .ToDictionaryAsync(x => x.CategoryId, x => x.Spent, ct)
+            : [];
+        return new(categories.Select(x => View(user, x.Category, from, to,
+            x.Active ? x.Category.ConnectionId : null, totals.GetValueOrDefault(x.Category.Id))).ToArray());
     }
 
     private (DateOnly From, DateOnly To) Month(User user) => Rules.MonthBounds(Rules.Today(user, clock));
 
-    private static CatalogItemDto View(Category category, string currency, DateOnly from, DateOnly to, decimal spent = 0) => new(
-        category.Id, category.Name, category.Code, category.Archived, category.Version, category.Icon ?? CategoryIcons.Default(category.Code),
-        category.MonthlyLimit is { } amount
-            ? new(Rules.Money(amount), currency, Rules.Money(spent), decimal.Round(spent / amount * 100, 1, MidpointRounding.AwayFromZero), spent > amount, from, to)
-            : null);
+    private static CatalogItemDto View(User user, Category category, DateOnly from, DateOnly to, Guid? activeConnectionId, decimal spent)
+    {
+        var scope = Partnerships.CategoryScope(user.Id, category.UserId, category.ConnectionId, activeConnectionId);
+        return new(category.Id, category.Name, category.Code, category.Archived || scope == "history", category.Version,
+            category.Icon ?? CategoryIcons.Default(category.Code),
+            scope == "mine" && category.MonthlyLimit is { } amount
+                ? new(Rules.Money(amount), user.Currency, Rules.Money(spent), decimal.Round(spent / amount * 100, 1, MidpointRounding.AwayFromZero), spent > amount, from, to)
+                : null, scope == "partner", scope);
+    }
 
     private async Task<CatalogItemDto> View(User user, Category category, CancellationToken ct)
     {
@@ -40,18 +54,23 @@ public sealed class CatalogService(Database db, TimeProvider clock, SharedCatego
         var spent = category.MonthlyLimit is null ? 0 : await db.Expenses.AsNoTracking()
             .Where(x => x.UserId == user.Id && x.CategoryId == category.Id
                 && x.Date >= from && x.Date <= to).SumAsync(x => x.Amount, ct);
-        return View(category, user.Currency, from, to, spent);
+        return View(user, category, from, to, category.ConnectionId, spent);
     }
+
+    private IQueryable<Category> ManageableCategories(User user, Guid? connectionId) => db.Categories
+        .Where(x => x.ConnectionId == null ? x.UserId == user.Id : x.ConnectionId == connectionId);
 
     public async Task<CatalogItemDto> Category(User user, Guid? id, CatalogRequest input, CancellationToken ct)
     {
-        var (locked, connection) = id is null
-            ? await sharedCategories.LockConnection(user, ct)
-            : (await db.LockUser(user, ct), null);
+        var (locked, connection) = await partnerships.LockConnection(user, ct);
         await using var transaction = locked;
-        if (id is null && await db.Categories.CountAsync(x => x.UserId == user.Id, ct) >= 50) throw new ApiError("catalog_limit");
-        var category = id is null ? new Category { UserId = user.Id } : await db.Categories.SingleOrDefaultAsync(x => x.Id == id && x.UserId == user.Id, ct)
-            ?? throw new ApiError("not_found", 404);
+        if (id is null && input.ConnectionId is not null && input.ConnectionId != connection?.Id)
+            throw new ApiError("conflict", 409);
+        if (id is null && await ManageableCategories(user, connection?.Id).CountAsync(x => x.ConnectionId == input.ConnectionId, ct) >= 50)
+            throw new ApiError("catalog_limit");
+        var category = id is null ? new Category { UserId = user.Id, ConnectionId = input.ConnectionId }
+            : await ManageableCategories(user, connection?.Id).SingleOrDefaultAsync(x => x.Id == id, ct)
+                ?? throw new ApiError("not_found", 404);
         if (id is not null && category.Version != input.Version) throw new ApiError("conflict", 409);
         if (input.Icon is not null && !CategoryIcons.Contains(input.Icon)) throw new ApiError("invalid_icon");
         category.Icon = input.Icon ?? category.Icon ?? CategoryIcons.Default(category.Code);
@@ -59,12 +78,7 @@ public sealed class CatalogService(Database db, TimeProvider clock, SharedCatego
         if (category.Name != name) category.Code = null;
         category.Name = name;
         category.Archived = input.Archived;
-        if (id is null)
-        {
-            db.Add(category);
-            if (connection is { CategoriesSynchronized: true })
-                await sharedCategories.PairNew(category, connection.Partner.Id, ct);
-        }
+        if (id is null) db.Add(category);
         else category.Version++;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -76,7 +90,7 @@ public sealed class CatalogService(Database db, TimeProvider clock, SharedCatego
     public async Task<CatalogItemDto> Limit(User user, Guid id, CategoryLimitRequest input, CancellationToken ct)
     {
         await using var transaction = await db.LockUser(user, ct);
-        var category = await db.Categories.SingleOrDefaultAsync(x => x.Id == id && x.UserId == user.Id, ct)
+        var category = await db.Categories.SingleOrDefaultAsync(x => x.Id == id && x.UserId == user.Id && x.ConnectionId == null, ct)
             ?? throw new ApiError("not_found", 404);
         if (category.Version != input.Version) throw new ApiError("conflict", 409);
         if (input.Amount is null)
@@ -99,12 +113,13 @@ public sealed class CatalogService(Database db, TimeProvider clock, SharedCatego
 
     public async Task Delete(User user, Guid id, int version, CancellationToken ct)
     {
-        await using var transaction = await db.LockUser(user, ct);
-        var category = await db.Categories.SingleOrDefaultAsync(x => x.Id == id && x.UserId == user.Id, ct)
+        var (locked, connection) = await partnerships.LockConnection(user, ct);
+        await using var transaction = locked;
+        var category = await ManageableCategories(user, connection?.Id).SingleOrDefaultAsync(x => x.Id == id, ct)
             ?? throw new ApiError("not_found", 404);
         if (category.Version != version) throw new ApiError("conflict", 409);
-        if (await db.Expenses.AnyAsync(x => x.UserId == user.Id && x.CategoryId == id, ct)
-            || await db.Drafts.AnyAsync(x => x.UserId == user.Id && x.CategoryId == id
+        if (await db.Expenses.AnyAsync(x => x.CategoryId == id, ct)
+            || await db.Drafts.AnyAsync(x => x.CategoryId == id
                 && x.Status != "saved" && x.Status != "cancelled" && x.ExpiresAt > clock.GetUtcNow(), ct))
             throw new ApiError("category_in_use");
         db.Remove(category);

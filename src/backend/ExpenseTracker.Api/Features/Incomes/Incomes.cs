@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using ExpenseTracker.Api.Features.Catalogs;
+using ExpenseTracker.Api.Features.ExpenseSharing;
 using ExpenseTracker.Api.Features.Reports;
 using ExpenseTracker.Api.Features.Users;
 using ExpenseTracker.Api.Infrastructure;
@@ -11,48 +12,71 @@ namespace ExpenseTracker.Api.Features.Incomes;
 
 public sealed record IncomeInput(string Amount, Guid CategoryId, string Description, DateOnly Date, int Version);
 public sealed record CreateIncomeRequest(Guid RequestId, string Amount, Guid CategoryId, string Description, DateOnly? Date);
-public sealed record IncomeDto(Guid Id, string Amount, string Currency, Guid CategoryId, string Description, DateOnly Date, int Version);
-public sealed record IncomePage(IReadOnlyList<IncomeDto> Items, int Page, bool HasMore, string Total, string Currency);
-public sealed record IncomeCategoryRequest(Guid RequestId, string Name, string Icon, int Version);
+public sealed record IncomeDto(Guid Id, string Amount, string Currency, Guid CategoryId, string Description, DateOnly Date, int Version, bool IsPartner = false);
+public sealed record IncomePage(IReadOnlyList<IncomeDto> Items, int Page, bool HasMore, string Total, string Currency, IReadOnlyList<ReportTotal>? Totals = null);
+public sealed record IncomeCategoryRequest(Guid RequestId, string Name, string Icon, int Version, Guid? ConnectionId = null);
 
-public sealed class IncomeService(Database db, TimeProvider clock)
+public sealed class IncomeService(Database db, TimeProvider clock, Partnerships partnerships)
 {
     private static string Hash(params object[] values) => Convert.ToHexStringLower(
         SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(values))));
-    private static IncomeDto View(Income x, User user) => new(x.Id, Rules.Money(x.Amount), user.Currency, x.CategoryId, x.Description, x.Date, x.Version);
-    private static CatalogItemDto View(IncomeCategory x) => new(x.Id, x.Name, null, false, x.Version, x.Icon);
+    private static IncomeDto View(Income x, User user, bool isPartner = false) =>
+        new(x.Id, Rules.Money(x.Amount), user.Currency, x.CategoryId, x.Description, x.Date, x.Version, isPartner);
 
-    public async Task<CatalogDto> Categories(User user, CancellationToken ct) => new(
-        (await db.IncomeCategories.AsNoTracking().Where(x => x.UserId == user.Id && !x.Deleted)
-            .OrderBy(x => x.Name).ThenBy(x => x.Id).ToArrayAsync(ct)).Select(View).ToArray());
+    private static CatalogItemDto View(User user, IncomeCategory category, Guid? activeConnectionId)
+    {
+        var scope = Partnerships.CategoryScope(user.Id, category.UserId, category.ConnectionId, activeConnectionId);
+        return new(category.Id, category.Name, null, scope == "history", category.Version, category.Icon,
+            IsPartner: scope == "partner", Scope: scope);
+    }
+
+    public async Task<CatalogDto> Categories(User user, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+        var connection = await partnerships.FindConnection(user, ct);
+        var partnerId = connection?.Partner.Id;
+        var connectionId = connection?.Id;
+        var ownRecords = db.Incomes.Where(x => x.UserId == user.Id && !x.Deleted).Select(x => x.CategoryId);
+        var categories = await db.IncomeCategories.AsNoTracking().Where(x => !x.Deleted && (x.ConnectionId == null
+            ? x.UserId == user.Id || x.UserId == partnerId
+            : x.ConnectionId == connectionId || ownRecords.Contains(x.Id)))
+            .OrderBy(x => x.Name).ThenBy(x => x.Id).ToArrayAsync(ct);
+        await transaction.CommitAsync(ct);
+        return new(categories.Select(x => View(user, x, connectionId)).ToArray());
+    }
+
+    private IQueryable<IncomeCategory> ManageableCategories(User user, Guid? connectionId) => db.IncomeCategories
+        .Where(x => x.ConnectionId == null ? x.UserId == user.Id : x.ConnectionId == connectionId);
 
     public async Task<CatalogItemDto> SaveCategory(User user, Guid? id, IncomeCategoryRequest input, CancellationToken ct)
     {
         var name = Rules.Text(input.Name, 60);
         if (!CategoryIcons.Contains(input.Icon)) throw new ApiError("invalid_icon");
-        var hash = Hash(name, input.Icon);
-        await using var transaction = await db.LockUser(user, ct);
+        var hash = input.ConnectionId is { } requestedConnection ? Hash(name, input.Icon, requestedConnection) : Hash(name, input.Icon);
+        var (locked, connection) = await partnerships.LockConnection(user, ct);
+        await using var transaction = locked;
         IncomeCategory category;
         if (id is null)
         {
+            if (input.ConnectionId is not null && input.ConnectionId != connection?.Id) throw new ApiError("conflict", 409);
             if (input.RequestId == Guid.Empty) throw new ApiError("invalid_request_id");
             var previous = await db.IncomeCategories.SingleOrDefaultAsync(x => x.Id == input.RequestId, ct);
             if (previous is not null)
             {
                 if (previous.UserId != user.Id || previous.Deleted || previous.CreateHash != hash) throw new ApiError("conflict", 409);
-                return View(previous);
+                return View(user, previous, connection?.Id);
             }
-            if (await db.IncomeCategories.CountAsync(x => x.UserId == user.Id && !x.Deleted, ct) >= 50) throw new ApiError("catalog_limit");
-            category = new() { Id = input.RequestId, UserId = user.Id, CreateHash = hash };
+            if (await ManageableCategories(user, connection?.Id).CountAsync(x => x.ConnectionId == input.ConnectionId && !x.Deleted, ct) >= 50) throw new ApiError("catalog_limit");
+            category = new() { Id = input.RequestId, UserId = user.Id, ConnectionId = input.ConnectionId, CreateHash = hash };
             db.Add(category);
         }
         else
         {
-            category = await db.IncomeCategories.SingleOrDefaultAsync(x => x.UserId == user.Id && x.Id == id && !x.Deleted, ct)
+            category = await ManageableCategories(user, connection?.Id).SingleOrDefaultAsync(x => x.Id == id && !x.Deleted, ct)
                 ?? throw new ApiError("not_found", 404);
             if (category.Version != input.Version)
             {
-                if (category.Version == input.Version + 1 && category.Name == name && category.Icon == input.Icon) return View(category);
+                if (category.Version == input.Version + 1 && category.Name == name && category.Icon == input.Icon) return View(user, category, connection?.Id);
                 throw new ApiError("conflict", 409);
             }
             category.Version++;
@@ -61,50 +85,83 @@ public sealed class IncomeService(Database db, TimeProvider clock)
         category.Icon = input.Icon;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return View(category);
+        return View(user, category, connection?.Id);
     }
 
     public async Task DeleteCategory(User user, Guid id, int version, CancellationToken ct)
     {
-        await using var transaction = await db.LockUser(user, ct);
-        var category = await db.IncomeCategories.SingleOrDefaultAsync(x => x.UserId == user.Id && x.Id == id, ct)
+        var (locked, connection) = await partnerships.LockConnection(user, ct);
+        await using var transaction = locked;
+        var category = await ManageableCategories(user, connection?.Id).SingleOrDefaultAsync(x => x.Id == id, ct)
             ?? throw new ApiError("not_found", 404);
         if (category.Deleted && category.Version == version + 1) return;
         if (category.Deleted || category.Version != version) throw new ApiError("conflict", 409);
-        if (await db.Incomes.AnyAsync(x => x.UserId == user.Id && x.CategoryId == id && !x.Deleted, ct)) throw new ApiError("income_category_in_use");
+        if (await db.Incomes.AnyAsync(x => x.CategoryId == id && !x.Deleted, ct)) throw new ApiError("income_category_in_use");
         category.Deleted = true;
         category.Version++;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
 
-    public async Task<IncomePage> List(User user, DateOnly? from, DateOnly? to, Guid? categoryId, int page, CancellationToken ct)
+    public async Task<IncomePage> List(User user, DateOnly? from, DateOnly? to, Guid? categoryId, int page, CancellationToken ct,
+        string? scope = null)
     {
         if (page is < 0 or > 100000 || from > to) throw new ApiError("invalid_filter");
-        await using var transaction = await db.LockUser(user, ct);
-        var query = Filter(user, from, to, categoryId);
-        var total = await query.SumAsync(x => x.Amount, ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+        var sharing = await Sharing(user, scope, ct);
+        var query = Filter(user, from, to, categoryId, sharing);
+        var rows = await query.GroupBy(x => x.UserId).Select(g => new { UserId = g.Key, Amount = g.Sum(x => x.Amount), Count = g.Count() }).ToArrayAsync(ct);
+        var totals = rows.GroupBy(x => Currency(user, sharing, x.UserId)).OrderBy(x => x.Key != user.Currency).ThenBy(x => x.Key)
+            .Select(g => new ReportTotal(g.Key, Rules.Money(g.Sum(x => x.Amount)), g.Sum(x => x.Count))).ToArray();
         var items = await query.OrderByDescending(x => x.Date).ThenByDescending(x => x.CreatedAt).ThenBy(x => x.Id)
             .Skip(page * 20).Take(21).ToArrayAsync(ct);
         await transaction.CommitAsync(ct);
-        return new(items.Take(20).Select(x => View(x, user)).ToArray(), page, items.Length > 20, Rules.Money(total), user.Currency);
+        return new(items.Take(20).Select(x => sharing is not null && x.UserId == sharing.Partner.Id
+            ? View(x, sharing.Partner, true) : View(x, user)).ToArray(), page, items.Length > 20,
+            totals.FirstOrDefault()?.Amount ?? Rules.Money(0), totals.FirstOrDefault()?.Currency ?? user.Currency, totals);
     }
 
-    private IQueryable<Income> Filter(User user, DateOnly? from, DateOnly? to, Guid? categoryId)
+    private async Task<FinanceSharingFilter?> Sharing(User user, string? scope, CancellationToken ct)
+    {
+        if (scope is not (null or "mine" or "partner" or "both")) throw new ApiError("invalid_filter");
+        if (scope is null or "mine") return null;
+        var connection = await partnerships.FindConnection(user, ct);
+        if (scope == "partner" && connection is null) throw new ApiError("not_found", 404);
+        return connection is null ? null : new(connection, scope == "both");
+    }
+
+    private IQueryable<Income> Filter(User user, DateOnly? from, DateOnly? to, Guid? categoryId, FinanceSharingFilter? sharing)
     {
         var (monthFrom, monthTo) = Rules.MonthBounds(Rules.Today(user, clock));
-        return db.Incomes.AsNoTracking().Where(x => x.UserId == user.Id && !x.Deleted && x.Date >= monthFrom && x.Date <= monthTo
+        var incomes = db.Incomes.AsNoTracking().Where(x => !x.Deleted && x.Date >= monthFrom && x.Date <= monthTo
             && (from == null || x.Date >= from) && (to == null || x.Date <= to) && (categoryId == null || x.CategoryId == categoryId));
+        if (sharing is null) return incomes.Where(x => x.UserId == user.Id);
+
+        var partnerId = sharing.Partner.Id;
+        var includeOwn = sharing.IncludeOwn;
+        var activeConnectionId = sharing.Connection.Id;
+        var visibleCategories = db.IncomeCategories.Where(x => x.ConnectionId == null || x.ConnectionId == activeConnectionId).Select(x => x.Id);
+        return incomes.Where(x => (includeOwn && x.UserId == user.Id)
+            || (x.UserId == partnerId && visibleCategories.Contains(x.CategoryId)));
     }
 
-    public async Task<ReportDto> Report(User user, DateOnly? from, DateOnly? to, Guid? categoryId, CancellationToken ct)
+    private static string Currency(User user, FinanceSharingFilter? sharing, Guid ownerId) =>
+        sharing is not null && ownerId == sharing.Partner.Id ? sharing.Partner.Currency : user.Currency;
+
+    public async Task<ReportDto> Report(User user, DateOnly? from, DateOnly? to, Guid? categoryId, CancellationToken ct, string? scope = null)
     {
         if (from > to) throw new ApiError("invalid_filter");
-        var rows = await Filter(user, from, to, categoryId).GroupBy(x => x.CategoryId)
-            .Select(g => new { CategoryId = g.Key, Amount = g.Sum(x => x.Amount), Count = g.Count() }).ToListAsync(ct);
-        return new(rows.Count == 0 ? [] : [new ReportTotal(user.Currency, Rules.Money(rows.Sum(x => x.Amount)), rows.Sum(x => x.Count))],
-            rows.OrderByDescending(x => x.Amount).ThenBy(x => x.CategoryId)
-                .Select(x => new ReportRow(user.Currency, x.CategoryId, Rules.Money(x.Amount), x.Count)).ToArray());
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
+        var sharing = await Sharing(user, scope, ct);
+        var rows = await Filter(user, from, to, categoryId, sharing).GroupBy(x => new { x.UserId, x.CategoryId })
+            .Select(g => new { g.Key.UserId, g.Key.CategoryId, Amount = g.Sum(x => x.Amount), Count = g.Count() }).ToArrayAsync(ct);
+        await transaction.CommitAsync(ct);
+        var grouped = rows.GroupBy(x => Currency(user, sharing, x.UserId)).OrderBy(x => x.Key != user.Currency).ThenBy(x => x.Key).ToArray();
+        return new(grouped.Select(g => new ReportTotal(g.Key, Rules.Money(g.Sum(x => x.Amount)), g.Sum(x => x.Count))).ToArray(),
+            grouped.SelectMany(g => g.GroupBy(x => x.CategoryId)
+                .Select(category => new { category.Key, Amount = category.Sum(x => x.Amount), Count = category.Sum(x => x.Count) })
+                .OrderByDescending(x => x.Amount).ThenBy(x => x.Key)
+                .Select(x => new ReportRow(g.Key, x.Key, Rules.Money(x.Amount), x.Count))).ToArray());
     }
 
     public async Task<IncomeDto> Create(User user, CreateIncomeRequest input, CancellationToken ct)
@@ -154,7 +211,7 @@ public sealed class IncomeService(Database db, TimeProvider clock)
                 && income.Description == description && income.Date == input.Date) return View(income, user);
             throw new ApiError("conflict", 409);
         }
-        await RequireCategory(user, input.CategoryId, ct);
+        if (income.CategoryId != input.CategoryId) await RequireCategory(user, input.CategoryId, ct);
         income.Amount = amount;
         income.Description = description;
         income.CategoryId = input.CategoryId;
@@ -179,7 +236,9 @@ public sealed class IncomeService(Database db, TimeProvider clock)
 
     private async Task RequireCategory(User user, Guid id, CancellationToken ct)
     {
-        if (!await db.IncomeCategories.AnyAsync(x => x.UserId == user.Id && x.Id == id && !x.Deleted, ct)) throw new ApiError("invalid_category");
+        var activeConnection = partnerships.ActiveConnection(user.Id);
+        if (!await db.IncomeCategories.AnyAsync(x => x.Id == id && !x.Deleted && (x.ConnectionId == null
+            ? x.UserId == user.Id : activeConnection.Contains(x.ConnectionId.Value)), ct)) throw new ApiError("invalid_category");
     }
 }
 
@@ -198,10 +257,10 @@ public static class IncomeEndpoints
             await incomes.DeleteCategory(await users.Current(context, ct), id, version, ct);
             return Results.NoContent();
         });
-        group.MapGet("/incomes", async (DateOnly? from, DateOnly? to, Guid? categoryId, int? page, HttpContext context, UserService users, IncomeService incomes, CancellationToken ct) =>
-            await incomes.List(await users.Current(context, ct), from, to, categoryId, page ?? 0, ct));
-        group.MapGet("/income-reports", async (DateOnly? from, DateOnly? to, Guid? categoryId, HttpContext context, UserService users, IncomeService incomes, CancellationToken ct) =>
-            await incomes.Report(await users.Current(context, ct), from, to, categoryId, ct));
+        group.MapGet("/incomes", async (DateOnly? from, DateOnly? to, Guid? categoryId, int? page, string? scope, HttpContext context, UserService users, IncomeService incomes, CancellationToken ct) =>
+            await incomes.List(await users.Current(context, ct), from, to, categoryId, page ?? 0, ct, scope));
+        group.MapGet("/income-reports", async (DateOnly? from, DateOnly? to, Guid? categoryId, string? scope, HttpContext context, UserService users, IncomeService incomes, CancellationToken ct) =>
+            await incomes.Report(await users.Current(context, ct), from, to, categoryId, ct, scope));
         group.MapPost("/incomes", async (CreateIncomeRequest input, HttpContext context, UserService users, IncomeService incomes, CancellationToken ct) =>
             await incomes.Create(await users.Current(context, ct), input, ct));
         group.MapPut("/incomes/{id:guid}", async (Guid id, IncomeInput input, HttpContext context, UserService users, IncomeService incomes, CancellationToken ct) =>

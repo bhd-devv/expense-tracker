@@ -24,7 +24,7 @@ public sealed class Category
     public string Name { get; set; } = "";
     public string? Code { get; set; }
     public string? Icon { get; set; }
-    public Guid? SharingKey { get; set; }
+    public Guid? ConnectionId { get; set; }
     public decimal? MonthlyLimit { get; set; }
     public string? LimitCurrency { get; set; }
     public bool Archived { get; set; }
@@ -49,6 +49,7 @@ public sealed class IncomeCategory
 {
     public Guid Id { get; set; }
     public Guid UserId { get; set; }
+    public Guid? ConnectionId { get; set; }
     public string Name { get; set; } = "";
     public string Icon { get; set; } = "tags";
     public string CreateHash { get; set; } = "";
@@ -243,7 +244,7 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
         });
         model.Entity<IncomeCategory>(entity =>
         {
-            entity.HasAlternateKey(x => new { x.UserId, x.Id });
+            entity.HasIndex(x => x.ConnectionId);
             entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId);
             entity.Property(x => x.Name).HasMaxLength(60);
             entity.Property(x => x.Icon).HasMaxLength(60);
@@ -257,8 +258,8 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
             entity.Property(x => x.CreateHash).HasMaxLength(64);
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasIndex(x => new { x.UserId, x.Deleted, x.Date, x.Id });
-            entity.HasOne<IncomeCategory>().WithMany().HasForeignKey(x => new { x.UserId, x.CategoryId })
-                .HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<IncomeCategory>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(t => t.HasCheckConstraint("positive_income_amount", "\"Amount\" > 0"));
         });
         model.Entity<RecurringTask>(entity =>
@@ -280,8 +281,7 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
         model.Entity<User>().HasIndex(x => x.TelegramId).IsUnique();
         model.Entity<User>().Property(x => x.Version).IsConcurrencyToken();
         model.Entity<User>().Property(x => x.InputMode).HasDefaultValue("ai");
-        model.Entity<Category>().HasAlternateKey(x => new { x.UserId, x.Id });
-        model.Entity<Category>().HasIndex(x => new { x.UserId, x.SharingKey }).IsUnique();
+        model.Entity<Category>().HasIndex(x => x.ConnectionId);
         model.Entity<Category>().HasOne<User>().WithMany().HasForeignKey(x => x.UserId);
         model.Entity<Category>().Property(x => x.Version).IsConcurrencyToken();
         model.Entity<Category>().Property(x => x.MonthlyLimit).HasPrecision(20, 4);
@@ -292,8 +292,8 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
             entity.Property(x => x.Amount).HasPrecision(20, 4);
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasIndex(x => new { x.UserId, x.Date, x.Id });
-            entity.HasOne<Category>().WithMany().HasForeignKey(x => new { x.UserId, x.CategoryId })
-                .HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<Category>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(t => t.HasCheckConstraint("positive_amount", "\"Amount\" > 0"));
         });
         model.Entity<Draft>().HasIndex(x => new { x.UserId, x.RequestId }).IsUnique();

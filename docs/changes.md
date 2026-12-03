@@ -3,6 +3,7 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 059 — [Особисті й спільні категорії партнерства](../.agents/changelog/059-partnership-categories.md)
 - 058 — [Витрати й доходи поточного місяця](../.agents/changelog/058-current-month-finances.md)
 - 057 — [Фільтр за датами в доходах](../.agents/changelog/057-income-date-filters.md)
 - 056 — [Підписи полів у параметрах](../.agents/changelog/056-hide-settings-group-labels.md)

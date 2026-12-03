@@ -72,9 +72,6 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
-                    b.Property<bool>("CategoriesSynchronized")
-                        .HasColumnType("boolean");
-
                     b.Property<Guid>("ConnectionId")
                         .HasColumnType("uuid");
 
@@ -110,6 +107,9 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                     b.Property<string>("Code")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("ConnectionId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Icon")
                         .HasColumnType("text");
 
@@ -124,9 +124,6 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
-                    b.Property<Guid?>("SharingKey")
-                        .HasColumnType("uuid");
-
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
@@ -136,8 +133,9 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId", "SharingKey")
-                        .IsUnique();
+                    b.HasIndex("ConnectionId");
+
+                    b.HasIndex("UserId");
 
                     b.ToTable("Categories", t =>
                         {
@@ -345,7 +343,7 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId", "CategoryId");
+                    b.HasIndex("CategoryId");
 
                     b.HasIndex("UserId", "Date", "Id");
 
@@ -396,7 +394,7 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId", "CategoryId");
+                    b.HasIndex("CategoryId");
 
                     b.HasIndex("UserId", "Deleted", "Date", "Id");
 
@@ -410,6 +408,9 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ConnectionId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("CreateHash")
@@ -438,6 +439,10 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ConnectionId");
+
+                    b.HasIndex("UserId");
 
                     b.ToTable("IncomeCategories");
                 });
@@ -718,8 +723,13 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                 {
                     b.HasOne("ExpenseTracker.Api.Infrastructure.Category", null)
                         .WithMany()
-                        .HasForeignKey("UserId", "CategoryId")
-                        .HasPrincipalKey("UserId", "Id")
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ExpenseTracker.Api.Infrastructure.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
@@ -728,8 +738,13 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                 {
                     b.HasOne("ExpenseTracker.Api.Infrastructure.IncomeCategory", null)
                         .WithMany()
-                        .HasForeignKey("UserId", "CategoryId")
-                        .HasPrincipalKey("UserId", "Id")
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ExpenseTracker.Api.Infrastructure.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

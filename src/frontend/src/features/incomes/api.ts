@@ -10,6 +10,7 @@ export const incomeSchema: z.ZodType<components["schemas"]["IncomeDto"]> =
     description: z.string(),
     date: z.string(),
     version: z.number().int(),
+    isPartner: z.boolean().default(false),
   });
 export const incomePageSchema: z.ZodType<components["schemas"]["IncomePage"]> =
   z.object({
@@ -18,6 +19,16 @@ export const incomePageSchema: z.ZodType<components["schemas"]["IncomePage"]> =
     hasMore: z.boolean(),
     total: z.string(),
     currency: z.string(),
+    totals: z
+      .array(
+        z.object({
+          currency: z.string(),
+          amount: z.string(),
+          count: z.number().int(),
+        }),
+      )
+      .nullable()
+      .optional(),
   });
 export type Income = z.infer<typeof incomeSchema>;
 export const pendingSchema = z.object({

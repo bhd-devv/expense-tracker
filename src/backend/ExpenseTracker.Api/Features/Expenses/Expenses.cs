@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using ExpenseTracker.Api.Features.Reports;
+using ExpenseTracker.Api.Features.ExpenseSharing;
 using ExpenseTracker.Api.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
@@ -16,9 +17,8 @@ public sealed record DraftDto(Guid Id, string Status, string? Amount, string Cur
 public sealed record CreateDraftRequest(Guid RequestId, string Text, string? Mode = null);
 public sealed record VersionRequest(int Version);
 public sealed record DraftEditRequest(string? Amount, string Currency, string Description, Guid? CategoryId, DateOnly Date, int Version);
-public sealed record ExpenseSharingFilter(User Partner, bool IncludeOwn, IReadOnlyDictionary<Guid, Guid> CategoryIds);
 
-public sealed class ExpenseService(Database db, TimeProvider clock, OpenRouter ai, ILogger<ExpenseService>? logger = null)
+public sealed class ExpenseService(Database db, TimeProvider clock, OpenRouter ai, Partnerships partnerships, ILogger<ExpenseService>? logger = null)
 {
     public static ExpenseDto View(Expense x, User user, bool isPartner = false) => new(x.Id, Rules.Money(x.Amount), user.Currency, x.Description, x.Date,
         x.CategoryId, x.Source, x.Version, isPartner);
@@ -28,44 +28,41 @@ public sealed class ExpenseService(Database db, TimeProvider clock, OpenRouter a
         x.Transcript, x.Date, x.CategoryId, x.ErrorCode, x.Version, x.ExpenseId);
 
     public async Task<ExpensePage> List(User user, DateOnly? from, DateOnly? to, Guid? categoryId, int page, CancellationToken ct,
-        ExpenseSharingFilter? sharing = null, DateOnly? today = null)
+        FinanceSharingFilter? sharing = null, DateOnly? today = null)
     {
         if (page is < 0 or > 100000 || from > to) throw new ApiError("invalid_filter");
         var query = Filter(user.Id, today ?? Rules.Today(user, clock), from, to, categoryId, sharing);
         var items = await query.OrderByDescending(x => x.Date).ThenByDescending(x => x.CreatedAt).ThenBy(x => x.Id)
             .Skip(page * 20).Take(21).ToListAsync(ct);
         return new(items.Take(20).Select(x => sharing is not null && x.UserId == sharing.Partner.Id
-            ? View(x, sharing.Partner, true) with { CategoryId = sharing.CategoryIds.GetValueOrDefault(x.CategoryId) }
+            ? View(x, sharing.Partner, true)
             : View(x, user)).ToArray(), page, items.Count > 20);
     }
 
-    private IQueryable<Expense> Filter(Guid userId, DateOnly today, DateOnly? from, DateOnly? to, Guid? categoryId, ExpenseSharingFilter? sharing)
+    private IQueryable<Expense> Filter(Guid userId, DateOnly today, DateOnly? from, DateOnly? to, Guid? categoryId, FinanceSharingFilter? sharing)
     {
         var (monthFrom, monthTo) = Rules.MonthBounds(today);
         var expenses = db.Expenses.AsNoTracking().Where(x => x.Date >= monthFrom && x.Date <= monthTo
-            && (from == null || x.Date >= from) && (to == null || x.Date <= to));
-        if (sharing is null)
-            return expenses.Where(x => x.UserId == userId && (categoryId == null || x.CategoryId == categoryId));
+            && (from == null || x.Date >= from) && (to == null || x.Date <= to) && (categoryId == null || x.CategoryId == categoryId));
+        if (sharing is null) return expenses.Where(x => x.UserId == userId);
 
         var partnerId = sharing.Partner.Id;
         var includeOwn = sharing.IncludeOwn;
-        if (categoryId is null)
-            return expenses.Where(x => (includeOwn && x.UserId == userId) || x.UserId == partnerId);
-
-        var partnerCategories = sharing.CategoryIds.Where(x => x.Value == categoryId).Select(x => x.Key).ToArray();
-        return expenses.Where(x => (includeOwn && x.UserId == userId && x.CategoryId == categoryId)
-            || (x.UserId == partnerId && partnerCategories.Contains(x.CategoryId)));
+        var activeConnectionId = sharing.Connection.Id;
+        var visibleCategories = db.Categories.Where(x => x.ConnectionId == null || x.ConnectionId == activeConnectionId).Select(x => x.Id);
+        return expenses.Where(x => (includeOwn && x.UserId == userId)
+            || (x.UserId == partnerId && visibleCategories.Contains(x.CategoryId)));
     }
 
     public async Task<ReportDto> Report(User user, DateOnly? from, DateOnly? to, Guid? categoryId, CancellationToken ct,
-        ExpenseSharingFilter? sharing = null, DateOnly? today = null)
+        FinanceSharingFilter? sharing = null, DateOnly? today = null)
     {
         if (from > to) throw new ApiError("invalid_filter");
         var rows = await Filter(user.Id, today ?? Rules.Today(user, clock), from, to, categoryId, sharing)
             .GroupBy(x => new { x.UserId, x.CategoryId })
             .Select(g => new { g.Key.UserId, g.Key.CategoryId, Amount = g.Sum(x => x.Amount), Count = g.Count() }).ToListAsync(ct);
         var projected = rows.Select(x => sharing is not null && x.UserId == sharing.Partner.Id
-            ? (Currency: sharing.Partner.Currency, CategoryId: sharing.CategoryIds.GetValueOrDefault(x.CategoryId), x.Amount, x.Count)
+            ? (Currency: sharing.Partner.Currency, x.CategoryId, x.Amount, x.Count)
             : (Currency: user.Currency, x.CategoryId, x.Amount, x.Count));
         var grouped = projected.GroupBy(x => x.Currency)
             .OrderBy(group => group.Key != user.Currency).ThenBy(group => group.Key).ToArray();
@@ -126,7 +123,7 @@ public sealed class ExpenseService(Database db, TimeProvider clock, OpenRouter a
         try
         {
             if (!user.AiConsent) throw new ApiError("ai_consent_required");
-            var categories = await db.Categories.Where(x => x.UserId == user.Id && !x.Archived).ToArrayAsync(ct);
+            var categories = await WritableCategories(user).Where(x => !x.Archived).ToArrayAsync(ct);
             var currency = draft.Currency;
             var result = await ai.Parse(text, audio, categories, currency, draft.Date, ct);
             draft.Currency = currency;
@@ -194,14 +191,23 @@ public sealed class ExpenseService(Database db, TimeProvider clock, OpenRouter a
         return View(expense, user);
     }
 
+    private IQueryable<Category> WritableCategories(User user)
+    {
+        var activeConnection = partnerships.ActiveConnection(user.Id);
+        return db.Categories.Where(x => x.ConnectionId == null ? x.UserId == user.Id : activeConnection.Contains(x.ConnectionId.Value));
+    }
+
     internal async Task Apply(User user, Expense expense, ExpenseInput input, CancellationToken ct)
     {
-        var category = await db.Categories.SingleOrDefaultAsync(x => x.UserId == user.Id && x.Id == input.CategoryId, ct) ?? throw new ApiError("invalid_category");
-        if (category.Archived && expense.CategoryId != category.Id)
-            throw new ApiError("archived_reference");
+        if (expense.CategoryId == Guid.Empty || expense.CategoryId != input.CategoryId)
+        {
+            var category = await WritableCategories(user).SingleOrDefaultAsync(x => x.Id == input.CategoryId, ct)
+                ?? throw new ApiError("invalid_category");
+            if (category.Archived) throw new ApiError("archived_reference");
+        }
         expense.Amount = Rules.Amount(input.Amount, user.Currency);
         expense.Currency = user.Currency;
-        expense.CategoryId = category.Id;
+        expense.CategoryId = input.CategoryId;
         expense.Description = Rules.Text(input.Description);
         if (input.Date == default) throw new ApiError("invalid_date");
         expense.Date = input.Date;
@@ -245,7 +251,7 @@ public sealed class ExpenseService(Database db, TimeProvider clock, OpenRouter a
         var draft = await FindDraft(user, id, ct);
         if (draft.Status is "cancelled" or "saved" or "processing" || draft.ExpiresAt <= clock.GetUtcNow()) throw new ApiError("draft_expired", 409);
         if (input.Version != draft.Version) throw new ApiError("conflict", 409);
-        if (input.CategoryId is { } categoryId && !await db.Categories.AnyAsync(x => x.UserId == user.Id && x.Id == categoryId && !x.Archived, ct)) throw new ApiError("invalid_category");
+        if (input.CategoryId is { } categoryId && !await WritableCategories(user).AnyAsync(x => x.Id == categoryId && !x.Archived, ct)) throw new ApiError("invalid_category");
         draft.Currency = user.Currency;
         draft.Amount = string.IsNullOrWhiteSpace(input.Amount) ? null : Rules.Amount(input.Amount, user.Currency);
         draft.Description = string.IsNullOrEmpty(input.Description) ? "" : Rules.Text(input.Description);

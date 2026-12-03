@@ -1,11 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+} from "react";
 import {
   TrendingUp,
-  House,
   PencilLine,
-  ReceiptText,
   ArrowUpRight,
   Check,
   ChevronLeft,
@@ -16,8 +20,6 @@ import {
   LogOut,
   Plus,
   RefreshCw,
-  Settings2,
-  Tags,
   Trash2,
   SlidersHorizontal,
   X,
@@ -68,6 +70,13 @@ import WebAppSignIn from "@/features/web-app/sign-in";
 import Overview, { expenseRows } from "@/features/overview/overview";
 import DayList from "@/components/day-list";
 import { palette } from "@/components/ribbon";
+import {
+  CategoriesIcon,
+  ExpensesIcon,
+  IncomeIcon,
+  OverviewIcon,
+  SettingsIcon,
+} from "@/components/nav-icons";
 
 type Tab =
   | "overview"
@@ -85,12 +94,19 @@ type Data = z.infer<typeof expenseViewSchema> & { key: string };
 const expenseScopes = ["both", "mine", "partner"] as const;
 const currencies = ["UAH", "USD", "EUR", "GBP", "PLN", "JPY"];
 const nav = [
-  { key: "overview", Icon: House },
-  { key: "expenses", Icon: ReceiptText },
-  { key: "incomes", Icon: TrendingUp },
-  { key: "categories", Icon: Tags },
-  { key: "settings", Icon: Settings2 },
+  { key: "overview", Icon: OverviewIcon },
+  { key: "expenses", Icon: ExpensesIcon },
+  { key: "incomes", Icon: IncomeIcon },
+  { key: "categories", Icon: CategoriesIcon },
+  { key: "settings", Icon: SettingsIcon },
 ] as const;
+// Position of the glass lens in the mobile bar, where "expenses" is hidden.
+function mobileSlot(tab: Tab) {
+  if (tab === "incomes" || tab === "incomeCategories") return 1;
+  if (tab === "categories") return 2;
+  if (tab === "settings") return 3;
+  return 0;
+}
 function errorText(error: unknown, t: Copy) {
   if (!(error instanceof ApiError)) return t.connection;
   if (error.code === "unknown") return t.unknown;
@@ -509,16 +525,21 @@ export default function Workspace() {
           </span>
           Lime
         </a>
-        <nav aria-label={t.brand}>
+        <nav
+          aria-label={t.brand}
+          style={{ "--slot": mobileSlot(tab) } as CSSProperties}
+        >
           {nav.map(({ key, Icon }) => {
             const active =
               tab === key ||
               (key === "overview" &&
                 (tab === "reports" || tab === "savings")) ||
               (key === "incomes" && tab === "incomeCategories");
+            const label = key === "settings" ? t.settingsNav : t[key];
             return (
               <button
                 key={key}
+                title={label}
                 aria-current={active ? "page" : undefined}
                 className={active ? "selected" : ""}
                 data-desktop-only={key === "expenses"}
@@ -530,8 +551,8 @@ export default function Workspace() {
                   setTab(key);
                 }}
               >
-                <Icon aria-hidden="true" />
-                <span>{key === "settings" ? t.settingsNav : t[key]}</span>
+                <Icon />
+                <span className="nav-label">{label}</span>
               </button>
             );
           })}

@@ -3,6 +3,7 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 046 — [Нижня навігація в стилі liquid glass](../.agents/changelog/046-liquid-glass-nav.md)
 - 045 — [Синхронізація категорій витрат](../.agents/changelog/045-shared-expense-categories.md)
 - 044 — [Новий дизайн Lime для всього frontend](../.agents/changelog/044-lime-redesign.md)
 - 043 — [Строк сесії Lime на iPhone](../.agents/changelog/043-ios-web-app-session.md)

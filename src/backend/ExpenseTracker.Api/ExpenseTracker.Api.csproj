@@ -8,6 +8,7 @@
   </PropertyGroup>
   <ItemGroup>
     <EmbeddedResource Include="Features/Catalogs/category-icons.json" LogicalName="CategoryIcons.json" />
+    <EmbeddedResource Include="Features/Tasks/task-icons.json" LogicalName="TaskIcons.json" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.12" />

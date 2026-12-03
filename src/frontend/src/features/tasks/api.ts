@@ -11,6 +11,7 @@ export const taskSchema: z.ZodType<components["schemas"]["RecurringTaskDto"]> =
     isDue: z.boolean(),
     completed: z.boolean(),
     canComplete: z.boolean(),
+    icon: z.string().nullable().default(null),
   });
 
 export const taskListSchema: z.ZodType<components["schemas"]["TaskListDto"]> =
@@ -19,6 +20,22 @@ export const taskListSchema: z.ZodType<components["schemas"]["TaskListDto"]> =
     date: z.iso.date(),
     items: z.array(taskSchema),
   });
+
+export const taskIconLibrarySchema: z.ZodType<
+  components["schemas"]["TaskIconLibraryDto"]
+> = z.object({
+  groups: z.array(
+    z.object({
+      id: z.string(),
+      uk: z.string(),
+      en: z.string(),
+      icons: z.array(
+        z.object({ id: z.string(), uk: z.string(), en: z.string() }),
+      ),
+    }),
+  ),
+});
+export type TaskIconLibrary = components["schemas"]["TaskIconLibraryDto"];
 
 export type RecurringTask = components["schemas"]["RecurringTaskDto"];
 export type CreateTask = components["schemas"]["CreateTaskRequest"];
@@ -35,12 +52,17 @@ export const pendingTaskSchema = z.discriminatedUnion("kind", [
       name: z.string(),
       intervalDays: z.number().int(),
       startDate: z.iso.date(),
+      icon: z.string().nullable().optional(),
     }),
   }),
   z.object({
     kind: z.literal("rename"),
     id,
-    input: z.object({ name: z.string(), version }),
+    input: z.object({
+      name: z.string(),
+      version,
+      icon: z.string().nullable().optional(),
+    }),
   }),
   z.object({
     kind: z.literal("complete"),

@@ -46,7 +46,7 @@ public sealed partial class PostgresTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await bot.GetAsync("/api/tasks")).StatusCode);
 
         var reportBefore = await browser.GetStringAsync("/api/reports");
-        var create = new CreateTaskRequest(Guid.NewGuid(), "Read", 2, new(2026, 11, 2));
+        var create = new CreateTaskRequest(Guid.NewGuid(), "Read", 2, new(2026, 11, 2), "book-open");
         var response = await browser.PostAsJsonAsync("/api/tasks", create);
         response.EnsureSuccessStatusCode();
         var task = await response.Content.ReadFromJsonAsync<RecurringTaskDto>() ?? throw new InvalidOperationException();
@@ -55,8 +55,11 @@ public sealed partial class PostgresTests
         Assert.True(task.IsDue);
         Assert.True(task.CanComplete);
         Assert.False(task.Completed);
+        Assert.Equal("book-open", task.Icon);
         Assert.Equal(task.Id, (await (await browser.PostAsJsonAsync("/api/tasks", create)).Content.ReadFromJsonAsync<RecurringTaskDto>())?.Id);
         Assert.Equal(HttpStatusCode.Conflict, (await browser.PostAsJsonAsync("/api/tasks", create with { IntervalDays = 3 })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await browser.PostAsJsonAsync("/api/tasks", create with { Icon = "dumbbell" })).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await browser.PostAsJsonAsync("/api/tasks", create with { RequestId = Guid.NewGuid(), Icon = "<svg onload=alert(1)>" })).StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await browser.PostAsJsonAsync("/api/tasks", create with { RequestId = Guid.NewGuid(), IntervalDays = 4 })).StatusCode);
         Assert.Empty((await stranger.GetFromJsonAsync<TaskListDto>("/api/tasks"))?.Items ?? throw new InvalidOperationException());
         var path = $"/api/tasks/{task.Id}";
@@ -88,9 +91,14 @@ public sealed partial class PostgresTests
         past = await browser.GetFromJsonAsync<TaskListDto>("/api/tasks?date=2026-11-02") ?? throw new InvalidOperationException();
         Assert.True(Assert.Single(past.Items).Completed);
 
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await browser.PutAsJsonAsync(path, new RenameTaskRequest("Read a book", task.Version, "https://example.com/icon.svg"))).StatusCode);
         (await browser.PutAsJsonAsync(path, new RenameTaskRequest("Read a book", task.Version))).EnsureSuccessStatusCode();
         task = Assert.Single((await browser.GetFromJsonAsync<TaskListDto>("/api/tasks"))?.Items ?? throw new InvalidOperationException());
         Assert.Equal("Read a book", task.Name);
+        Assert.Equal("book-open", task.Icon); // A rename without an icon keeps the chosen one.
+        (await browser.PutAsJsonAsync(path, new RenameTaskRequest("Read a book", task.Version, "notebook-pen"))).EnsureSuccessStatusCode();
+        task = Assert.Single((await browser.GetFromJsonAsync<TaskListDto>("/api/tasks"))?.Items ?? throw new InvalidOperationException());
+        Assert.Equal("notebook-pen", task.Icon);
         (await browser.DeleteAsync(path + $"?version={task.Version}")).EnsureSuccessStatusCode();
         Assert.Empty((await browser.GetFromJsonAsync<TaskListDto>("/api/tasks"))?.Items ?? throw new InvalidOperationException());
         Assert.Equal(HttpStatusCode.Conflict, (await browser.PostAsJsonAsync("/api/tasks", create)).StatusCode);

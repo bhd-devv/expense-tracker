@@ -459,6 +459,10 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                     b.Property<bool>("Deleted")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("Icon")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.Property<int>("IntervalDays")
                         .HasColumnType("integer");
 

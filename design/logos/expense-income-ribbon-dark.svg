@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Lime expense tracker">
+  <!-- G in F's dark palette: lime stems, a light income bar over the spending ribbon by category. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1f2d14"/><stop offset="1" stop-color="#121a0c"/></linearGradient>
+    <linearGradient id="lime" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#8fc23a"/><stop offset="1" stop-color="#d4f57e"/></linearGradient>
+    <clipPath id="spend"><rect x="236" y="540" width="552" height="88" rx="44"/></clipPath>
+  </defs>
+  <rect width="1024" height="1024" rx="232" fill="url(#bg)"/>
+  <path d="M330 284V740M694 284V740" stroke="url(#lime)" stroke-width="152" stroke-linecap="round" fill="none"/>
+  <rect x="236" y="412" width="552" height="88" rx="44" fill="none" stroke="#18220f" stroke-width="28"/>
+  <rect x="236" y="412" width="552" height="88" rx="44" fill="#eef9d6"/>
+  <rect x="236" y="540" width="552" height="88" rx="44" fill="none" stroke="#18220f" stroke-width="28"/>
+  <g clip-path="url(#spend)">
+    <rect x="236" y="540" width="216" height="88" fill="#4a7718"/>
+    <rect x="452" y="540" width="140" height="88" fill="#22b8a7"/>
+    <rect x="592" y="540" width="106" height="88" fill="#ffb547"/>
+    <rect x="698" y="540" width="90" height="88" fill="#ff7a59"/>
+  </g>
+  <path d="M452 540V628M592 540V628M698 540V628" stroke="#1a2610" stroke-width="12"/>
+</svg>

@@ -123,6 +123,7 @@ public sealed class RecurringTask
     public string Name { get; set; } = "";
     public int IntervalDays { get; set; }
     public DateOnly StartDate { get; set; }
+    public string? Icon { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public bool Deleted { get; set; }
     public int Version { get; set; } = 1;
@@ -267,6 +268,7 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
             entity.HasAlternateKey(x => new { x.UserId, x.Id });
             entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId);
             entity.Property(x => x.Name).HasMaxLength(120);
+            entity.Property(x => x.Icon).HasMaxLength(40);
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasIndex(x => new { x.UserId, x.Deleted, x.CreatedAt, x.Id });
             entity.ToTable(t => t.HasCheckConstraint("valid_task_interval", "\"IntervalDays\" IN (1, 2, 3, 7)"));

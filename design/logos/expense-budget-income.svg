@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Lime expense tracker">
+  <!-- H: two budget columns filled to their level; between them income (lime) over spending by category. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f9ea"/><stop offset="1" stop-color="#e2edcf"/></linearGradient>
+    <linearGradient id="deep" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#18260a"/><stop offset="1" stop-color="#2f4a14"/></linearGradient>
+    <clipPath id="spend"><rect x="330" y="536" width="364" height="88"/></clipPath>
+  </defs>
+  <rect width="1024" height="1024" rx="232" fill="url(#bg)"/>
+  <rect x="330" y="400" width="364" height="88" fill="#b4e05a"/>
+  <g clip-path="url(#spend)">
+    <rect x="330" y="536" width="190" height="88" fill="#2fae98"/>
+    <rect x="520" y="536" width="84" height="88" fill="#f2b13c"/>
+    <rect x="604" y="536" width="90" height="88" fill="#f0754f"/>
+  </g>
+  <g fill="#d6e2c1">
+    <rect x="236" y="248" width="148" height="528" rx="74"/>
+    <rect x="640" y="248" width="148" height="528" rx="74"/>
+  </g>
+  <rect x="236" y="440" width="148" height="336" rx="74" fill="#6f9e2c"/>
+  <rect x="640" y="296" width="148" height="480" rx="74" fill="url(#deep)"/>
+</svg>

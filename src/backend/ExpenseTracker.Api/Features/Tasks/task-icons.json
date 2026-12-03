@@ -1,0 +1,333 @@
+{
+  "groups": [
+    {
+      "id": "health",
+      "uk": "Здоров'я",
+      "en": "Health",
+      "icons": [
+        {
+          "id": "glass-water",
+          "uk": "Вода",
+          "en": "Water"
+        },
+        {
+          "id": "pill",
+          "uk": "Ліки",
+          "en": "Medicine"
+        },
+        {
+          "id": "salad",
+          "uk": "Здорова їжа",
+          "en": "Healthy food"
+        },
+        {
+          "id": "apple",
+          "uk": "Фрукти",
+          "en": "Fruit"
+        },
+        {
+          "id": "carrot",
+          "uk": "Овочі",
+          "en": "Vegetables"
+        },
+        {
+          "id": "bed",
+          "uk": "Сон",
+          "en": "Sleep"
+        },
+        {
+          "id": "heart-pulse",
+          "uk": "Здоров'я",
+          "en": "Health"
+        },
+        {
+          "id": "brain",
+          "uk": "Психіка",
+          "en": "Mind"
+        }
+      ]
+    },
+    {
+      "id": "sport",
+      "uk": "Спорт і рух",
+      "en": "Sport & movement",
+      "icons": [
+        {
+          "id": "dumbbell",
+          "uk": "Силові",
+          "en": "Strength"
+        },
+        {
+          "id": "footprints",
+          "uk": "Кроки",
+          "en": "Steps"
+        },
+        {
+          "id": "activity",
+          "uk": "Кардіо",
+          "en": "Cardio"
+        },
+        {
+          "id": "bike",
+          "uk": "Велосипед",
+          "en": "Cycling"
+        },
+        {
+          "id": "waves-ladder",
+          "uk": "Плавання",
+          "en": "Swimming"
+        },
+        {
+          "id": "person-standing",
+          "uk": "Розтяжка",
+          "en": "Stretching"
+        },
+        {
+          "id": "mountain",
+          "uk": "Похід",
+          "en": "Hiking"
+        },
+        {
+          "id": "volleyball",
+          "uk": "Ігри",
+          "en": "Games"
+        }
+      ]
+    },
+    {
+      "id": "growth",
+      "uk": "Розвиток",
+      "en": "Growth",
+      "icons": [
+        {
+          "id": "book-open",
+          "uk": "Читання",
+          "en": "Reading"
+        },
+        {
+          "id": "graduation-cap",
+          "uk": "Навчання",
+          "en": "Study"
+        },
+        {
+          "id": "languages",
+          "uk": "Мови",
+          "en": "Languages"
+        },
+        {
+          "id": "pen-line",
+          "uk": "Письмо",
+          "en": "Writing"
+        },
+        {
+          "id": "notebook-pen",
+          "uk": "Щоденник",
+          "en": "Journal"
+        },
+        {
+          "id": "music",
+          "uk": "Музика",
+          "en": "Music"
+        },
+        {
+          "id": "guitar",
+          "uk": "Інструмент",
+          "en": "Instrument"
+        },
+        {
+          "id": "palette",
+          "uk": "Творчість",
+          "en": "Art"
+        }
+      ]
+    },
+    {
+      "id": "home",
+      "uk": "Дім",
+      "en": "Home",
+      "icons": [
+        {
+          "id": "house",
+          "uk": "Дім",
+          "en": "Home"
+        },
+        {
+          "id": "sparkles",
+          "uk": "Прибирання",
+          "en": "Cleaning"
+        },
+        {
+          "id": "washing-machine",
+          "uk": "Прання",
+          "en": "Laundry"
+        },
+        {
+          "id": "cooking-pot",
+          "uk": "Готування",
+          "en": "Cooking"
+        },
+        {
+          "id": "shopping-cart",
+          "uk": "Покупки",
+          "en": "Groceries"
+        },
+        {
+          "id": "trash-2",
+          "uk": "Сміття",
+          "en": "Trash"
+        },
+        {
+          "id": "flower-2",
+          "uk": "Квіти",
+          "en": "Flowers"
+        },
+        {
+          "id": "sprout",
+          "uk": "Рослини",
+          "en": "Plants"
+        }
+      ]
+    },
+    {
+      "id": "care",
+      "uk": "Догляд за собою",
+      "en": "Self-care",
+      "icons": [
+        {
+          "id": "shower-head",
+          "uk": "Душ",
+          "en": "Shower"
+        },
+        {
+          "id": "bath",
+          "uk": "Ванна",
+          "en": "Bath"
+        },
+        {
+          "id": "sun",
+          "uk": "Ранок",
+          "en": "Morning"
+        },
+        {
+          "id": "moon",
+          "uk": "Вечір",
+          "en": "Evening"
+        },
+        {
+          "id": "leaf",
+          "uk": "Медитація",
+          "en": "Meditation"
+        },
+        {
+          "id": "smile",
+          "uk": "Настрій",
+          "en": "Mood"
+        },
+        {
+          "id": "cigarette-off",
+          "uk": "Без куріння",
+          "en": "No smoking"
+        },
+        {
+          "id": "wine-off",
+          "uk": "Без алкоголю",
+          "en": "No alcohol"
+        }
+      ]
+    },
+    {
+      "id": "people",
+      "uk": "Близькі",
+      "en": "People & pets",
+      "icons": [
+        {
+          "id": "dog",
+          "uk": "Собака",
+          "en": "Dog"
+        },
+        {
+          "id": "cat",
+          "uk": "Кіт",
+          "en": "Cat"
+        },
+        {
+          "id": "baby",
+          "uk": "Дитина",
+          "en": "Child"
+        },
+        {
+          "id": "users",
+          "uk": "Родина",
+          "en": "Family"
+        },
+        {
+          "id": "phone",
+          "uk": "Дзвінок",
+          "en": "Call"
+        },
+        {
+          "id": "heart-handshake",
+          "uk": "Допомога",
+          "en": "Helping"
+        },
+        {
+          "id": "gift",
+          "uk": "Подарунок",
+          "en": "Gift"
+        },
+        {
+          "id": "coffee",
+          "uk": "Зустріч",
+          "en": "Meet-up"
+        }
+      ]
+    },
+    {
+      "id": "work",
+      "uk": "Справи",
+      "en": "Work & money",
+      "icons": [
+        {
+          "id": "briefcase",
+          "uk": "Робота",
+          "en": "Work"
+        },
+        {
+          "id": "laptop",
+          "uk": "Комп'ютер",
+          "en": "Computer"
+        },
+        {
+          "id": "mail",
+          "uk": "Пошта",
+          "en": "Email"
+        },
+        {
+          "id": "calendar-check",
+          "uk": "Планування",
+          "en": "Planning"
+        },
+        {
+          "id": "target",
+          "uk": "Ціль",
+          "en": "Goal"
+        },
+        {
+          "id": "alarm-clock",
+          "uk": "Будильник",
+          "en": "Alarm"
+        },
+        {
+          "id": "wallet",
+          "uk": "Гроші",
+          "en": "Money"
+        },
+        {
+          "id": "piggy-bank",
+          "uk": "Заощадження",
+          "en": "Savings"
+        }
+      ]
+    }
+  ]
+}

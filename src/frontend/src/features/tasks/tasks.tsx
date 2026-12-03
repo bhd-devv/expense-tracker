@@ -12,6 +12,8 @@ import {
   Check,
   CalendarDays,
   CalendarCheck,
+  ChartColumn,
+  ListChecks,
   AlertCircle,
   ListTodo,
   ChevronLeft,
@@ -48,15 +50,17 @@ import { frequency, taskCopy } from "./copy";
 import { shiftDate, weekDates } from "./calendar";
 import { TaskDialog } from "./task-dialog";
 import { CadenceIcon } from "./cadence-icon";
-import { StatisticsIcon, TasksIcon, TodayIcon } from "./nav-icons";
+import { TaskIcon } from "./task-icon";
+import { TaskIconPicker } from "./task-icon-picker";
+import { TodayIcon } from "./today-icon";
 import TaskStatistics, { statisticsCopy } from "./statistics";
 import WebAppSignIn from "@/features/web-app/sign-in";
 
 type Tab = "today" | "all" | "statistics";
 const tabs = [
   { key: "today", Icon: TodayIcon },
-  { key: "all", Icon: TasksIcon },
-  { key: "statistics", Icon: StatisticsIcon },
+  { key: "all", Icon: ListChecks },
+  { key: "statistics", Icon: ChartColumn },
 ] as const;
 const tabPath = {
   today: "/tasks",
@@ -195,13 +199,13 @@ function TaskBoard({
   const morphNext = useRef(false);
   const [name, setName] = useState("");
   const [intervalDays, setIntervalDays] = useState(1);
+  const [icon, setIcon] = useState<string | null>(null);
   const [startDate, setStartDate] = useState(profile.today);
   const [calendarDate, setCalendarDate] = useState(profile.today);
   const nameInput = useRef<HTMLInputElement>(null);
   const dateInput = useRef<HTMLInputElement>(null);
   const deleteCancel = useRef<HTMLButtonElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
-  const refreshButton = useRef<HTMLButtonElement>(null);
   const editorTrigger = useRef<HTMLButtonElement | null>(null);
   const completionTrigger = useRef<HTMLButtonElement | null>(null);
   const restoreFocus = useRef(false);
@@ -294,11 +298,7 @@ function TaskBoard({
       restoreFocus.current = false;
       const trigger = editorTrigger.current;
       const target =
-        trigger?.isConnected && !trigger.disabled
-          ? trigger
-          : pending
-            ? refreshButton.current
-            : addButton.current;
+        trigger?.isConnected && !trigger.disabled ? trigger : addButton.current;
       target?.focus();
     }
   }, [editor, loading, busy, pending]);
@@ -308,7 +308,7 @@ function TaskBoard({
     const trigger = completionTrigger.current;
     completionTrigger.current = null;
     if (trigger?.isConnected && document.activeElement === document.body) {
-      (trigger.disabled ? refreshButton.current : trigger)?.focus();
+      (trigger.disabled ? addButton.current : trigger)?.focus();
     }
   }, [loading, busy]);
 
@@ -401,8 +401,8 @@ function TaskBoard({
           completed && view === "day" ? "tasks-row is-complete" : "tasks-row"
         }
       >
-        <span className="tasks-repeat-icon">
-          <CadenceIcon interval={task.intervalDays} />
+        <span className="tasks-repeat-icon" data-icon={task.icon ?? undefined}>
+          <TaskIcon icon={task.icon} interval={task.intervalDays} />
         </span>
         <div className="tasks-task-copy">
           <span className="tasks-task-name">{task.name}</span>
@@ -455,6 +455,7 @@ function TaskBoard({
           onClick={(event) => {
             editorTrigger.current = event.currentTarget;
             setName(task.name);
+            setIcon(task.icon);
             setEditor({ kind: "manage", task });
           }}
         >
@@ -500,6 +501,7 @@ function TaskBoard({
     editorTrigger.current = trigger;
     setName("");
     setIntervalDays(1);
+    setIcon(null);
     setStartDate(today);
     setEditor({ kind: "create" });
   }
@@ -676,17 +678,6 @@ function TaskBoard({
                   <small className="tasks-count">{data.items.length}</small>
                 )}
               </h2>
-              <button
-                ref={refreshButton}
-                className="icon-button tasks-refresh"
-                data-spinning={loading || undefined}
-                aria-label={t.refresh}
-                title={t.refresh}
-                disabled={busy || loading}
-                onClick={refresh}
-              >
-                <RefreshCw size={18} aria-hidden="true" />
-              </button>
             </div>
 
             <div
@@ -781,7 +772,7 @@ function TaskBoard({
                 className={tab === key ? "selected" : undefined}
                 onClick={() => selectTab(key)}
               >
-                <Icon />
+                <Icon className="nav-icon" aria-hidden="true" />
                 <span className="tasks-nav-label">{label}</span>
               </button>
             );
@@ -908,12 +899,14 @@ function TaskBoard({
                     name: name.trim(),
                     intervalDays,
                     startDate,
+                    icon,
                   };
                   void mutate({ kind: "create", input });
                 } else {
                   const input: RenameTask = {
                     name: name.trim(),
                     version: editor.task.version,
+                    icon,
                   };
                   void mutate({ kind: "rename", id: editor.task.id, input });
                 }
@@ -933,6 +926,24 @@ function TaskBoard({
                     onChange={(event) => setName(event.target.value)}
                   />
                 </label>
+                <TaskIconPicker
+                  lang={lang}
+                  value={icon}
+                  interval={
+                    editor.kind === "create"
+                      ? intervalDays
+                      : editor.task.intervalDays
+                  }
+                  allowNone={editor.kind === "create" || !editor.task.icon}
+                  disabled={locked}
+                  labels={{
+                    icon: t.icon,
+                    none: t.noIcon,
+                    failed: t.iconsFailed,
+                    retry: t.iconsRetry,
+                  }}
+                  onChange={setIcon}
+                />
                 {editor.kind === "create" ? (
                   <>
                     <fieldset className="tasks-frequency" disabled={locked}>

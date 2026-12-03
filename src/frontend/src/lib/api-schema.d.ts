@@ -1415,6 +1415,41 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/task-icons": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["TaskIconLibraryDto"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/tasks/statistics": {
     parameters: {
       query?: never;
@@ -2055,6 +2090,7 @@ export interface components {
       intervalDays: number;
       /** Format: date */
       startDate: string;
+      icon?: null | string;
     };
     CsrfDto: {
       token: string;
@@ -2236,11 +2272,13 @@ export interface components {
       isDue: boolean;
       completed: boolean;
       canComplete: boolean;
+      icon: null | string;
     };
     RenameTaskRequest: {
       name: string;
       /** Format: int32 */
       version: number;
+      icon?: null | string;
     };
     ReportDto: {
       totals: components["schemas"]["ReportTotal"][];
@@ -2320,6 +2358,20 @@ export interface components {
       completed: boolean;
       /** Format: int32 */
       version: number;
+    };
+    TaskIconDto: {
+      id: string;
+      uk: string;
+      en: string;
+    };
+    TaskIconGroupDto: {
+      id: string;
+      uk: string;
+      en: string;
+      icons: components["schemas"]["TaskIconDto"][];
+    };
+    TaskIconLibraryDto: {
+      groups: components["schemas"]["TaskIconGroupDto"][];
     };
     TaskListDto: {
       /** Format: date */

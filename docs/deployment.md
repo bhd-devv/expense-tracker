@@ -218,6 +218,7 @@ Image rollback потребує сумісної пари backend/бота та 
 | AddCategoryLimits | MonthlyLimit numeric(20,4) і legacy LimitCurrency з pair/positive check. Down видаляє налаштування, не витрати. |
 | AddSavingsAccounts | Окремі SavingsAccounts/SavingsEntries без зв'язків зі звичайними витратами. Image rollback лишає таблиці; Down відхиляє видалення фінансового журналу. |
 | AddRecurringTasks | RecurringTasks/TaskCompletions без змін фінансів. Image rollback лишає таблиці; Down відхиляє видалення історії. |
+| AddTaskIcons | Nullable RecurringTasks.Icon; JSON-каталог іконок звичок вбудований у backend. Старий backend ігнорує колонку; Down видаляє лише вибір іконок. |
 
 Валюта профілю визначає позначення витрат, чернеток, звітів, лімітів і
 накопичень без перерахунку чисел. Legacy currency поля зберігаються для

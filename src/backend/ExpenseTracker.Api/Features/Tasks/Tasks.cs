@@ -5,11 +5,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ExpenseTracker.Api.Features.Tasks;
 
-public sealed record CreateTaskRequest(Guid RequestId, string Name, int IntervalDays, DateOnly StartDate);
-public sealed record RenameTaskRequest(string Name, int Version);
+public sealed record CreateTaskRequest(Guid RequestId, string Name, int IntervalDays, DateOnly StartDate, string? Icon = null);
+// A null icon keeps the current one.
+public sealed record RenameTaskRequest(string Name, int Version, string? Icon = null);
 public sealed record TaskCompletionRequest(DateOnly Date, [property: JsonRequired] bool Completed, int Version);
 public sealed record RecurringTaskDto(Guid Id, string Name, int IntervalDays, DateOnly StartDate,
-    int Version, bool IsDue, bool Completed, bool CanComplete);
+    int Version, bool IsDue, bool Completed, bool CanComplete, string? Icon);
 public sealed record TaskListDto(DateOnly Today, DateOnly Date, IReadOnlyList<RecurringTaskDto> Items);
 
 public sealed partial class TaskService(Database db, TimeProvider clock)
@@ -39,12 +40,14 @@ public sealed partial class TaskService(Database db, TimeProvider clock)
         var name = Rules.Text(input.Name, 120);
         if (input.IntervalDays is not (1 or 2 or 3 or 7)) throw new ApiError("invalid_task_interval");
         if (input.StartDate == DateOnly.MinValue) throw new ApiError("invalid_date");
+        ValidateIcon(input.Icon);
         await using var transaction = await db.LockUser(user, ct);
         var previous = await db.RecurringTasks.SingleOrDefaultAsync(x => x.Id == input.RequestId, ct);
         if (previous is not null)
         {
             if (previous.UserId != user.Id || previous.Deleted || previous.Name != name
-                || previous.IntervalDays != input.IntervalDays || previous.StartDate != input.StartDate)
+                || previous.IntervalDays != input.IntervalDays || previous.StartDate != input.StartDate
+                || previous.Icon != input.Icon)
                 throw new ApiError("conflict", 409);
             var today = Rules.Today(user, clock);
             var completed = await db.TaskCompletions.AnyAsync(x => x.UserId == user.Id && x.TaskId == previous.Id && x.Date == today, ct);
@@ -55,7 +58,7 @@ public sealed partial class TaskService(Database db, TimeProvider clock)
         var task = new RecurringTask
         {
             Id = input.RequestId, UserId = user.Id, Name = name, IntervalDays = input.IntervalDays,
-            StartDate = input.StartDate, CreatedAt = clock.GetUtcNow()
+            StartDate = input.StartDate, Icon = input.Icon, CreatedAt = clock.GetUtcNow()
         };
         db.Add(task);
         await db.SaveChangesAsync(ct);
@@ -71,10 +74,12 @@ public sealed partial class TaskService(Database db, TimeProvider clock)
     public async Task Rename(User user, Guid id, RenameTaskRequest input, CancellationToken ct)
     {
         var name = Rules.Text(input.Name, 120);
+        ValidateIcon(input.Icon);
         await using var transaction = await db.LockUser(user, ct);
         var task = await Find(user, id, ct);
         if (task.Version != input.Version) throw new ApiError("conflict", 409);
         task.Name = name;
+        task.Icon = input.Icon ?? task.Icon;
         task.Version++;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -111,7 +116,12 @@ public sealed partial class TaskService(Database db, TimeProvider clock)
     private static RecurringTaskDto View(RecurringTask task, DateOnly date, DateOnly today, bool completed)
     {
         var due = IsDue(task.StartDate, task.IntervalDays, date);
-        return new(task.Id, task.Name, task.IntervalDays, task.StartDate, task.Version, due, completed, due && date <= today);
+        return new(task.Id, task.Name, task.IntervalDays, task.StartDate, task.Version, due, completed, due && date <= today, task.Icon);
+    }
+
+    private static void ValidateIcon(string? icon)
+    {
+        if (icon is not null && !TaskIcons.Contains(icon)) throw new ApiError("invalid_icon");
     }
 }
 
@@ -122,6 +132,7 @@ public static class TaskEndpoints
     {
         group.MapGet("/tasks", async (DateOnly? date, HttpContext context, UserService users, TaskService tasks, CancellationToken ct) =>
             await tasks.List(await users.Current(context, ct), date, ct));
+        group.MapGet("/task-icons", () => TaskIcons.Library);
         group.MapGet("/tasks/statistics", async (int? days, Guid? taskId, HttpContext context, UserService users, TaskService tasks, CancellationToken ct) =>
             await tasks.Statistics(await users.Current(context, ct), days ?? 30, taskId, ct));
         group.MapPost("/tasks", async (CreateTaskRequest input, HttpContext context, UserService users, TaskService tasks, CancellationToken ct) =>

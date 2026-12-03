@@ -1196,6 +1196,25 @@
         }
       }
     },
+    "/api/task-icons": {
+      "get": {
+        "tags": [
+          "ExpenseTracker.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskIconLibraryDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tasks/statistics": {
       "get": {
         "tags": [
@@ -2083,6 +2102,12 @@
           "startDate": {
             "type": "string",
             "format": "date"
+          },
+          "icon": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -2655,7 +2680,8 @@
           "version",
           "isDue",
           "completed",
-          "canComplete"
+          "canComplete",
+          "icon"
         ],
         "type": "object",
         "properties": {
@@ -2686,6 +2712,12 @@
           },
           "canComplete": {
             "type": "boolean"
+          },
+          "icon": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -2702,6 +2734,12 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          },
+          "icon": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -2977,6 +3015,65 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          }
+        }
+      },
+      "TaskIconDto": {
+        "required": [
+          "id",
+          "uk",
+          "en"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "uk": {
+            "type": "string"
+          },
+          "en": {
+            "type": "string"
+          }
+        }
+      },
+      "TaskIconGroupDto": {
+        "required": [
+          "id",
+          "uk",
+          "en",
+          "icons"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "uk": {
+            "type": "string"
+          },
+          "en": {
+            "type": "string"
+          },
+          "icons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskIconDto"
+            }
+          }
+        }
+      },
+      "TaskIconLibraryDto": {
+        "required": [
+          "groups"
+        ],
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskIconGroupDto"
+            }
           }
         }
       },

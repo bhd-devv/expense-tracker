@@ -3,6 +3,7 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 064 — [Іконки завдань](../.agents/changelog/064-task-icons.md)
 - 063 — [Власний вибір завдання і паритет тем у трекері завдань](../.agents/changelog/063-task-picker-and-themes.md)
 - 062 — [Нижня навігація в трекері завдань і варіанти логотипів](../.agents/changelog/062-tasks-bottom-nav.md)
 - 061 — [Анімації трекера завдань і плавніший рух в обох застосунках](../.agents/changelog/061-tasks-motion.md)

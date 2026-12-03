@@ -41,6 +41,7 @@ import {
   type Item,
   type Profile,
 } from "@/lib/api";
+import { monthInputBounds } from "@/lib/date";
 import {
   categoryName,
   dictionaries,
@@ -170,12 +171,15 @@ export default function Workspace() {
   const aiEnabled = profile?.inputMode === "ai" && profile.aiConsent;
   const inputMode = pending?.mode ?? (aiEnabled ? "ai" : "manual");
   const month = profile?.today?.slice(0, 7);
+  const [filterMonth, setFilterMonth] = useState(month);
+  if (month !== filterMonth) {
+    setFilterMonth(month);
+    setFilters({ ...filters, from: "", to: "", page: 0 });
+  }
   const viewQuery = new URLSearchParams({
     scope: tab === "categories" ? "mine" : expenseScope,
   });
-  if (tab === "overview") {
-    if (month) viewQuery.set("reportFrom", `${month}-01`);
-  } else if (tab === "expenses" || tab === "reports") {
+  if (tab === "expenses" || tab === "reports") {
     if (filters.from) viewQuery.set("from", filters.from);
     if (filters.to) viewQuery.set("to", filters.to);
     if (filters.categoryId) viewQuery.set("categoryId", filters.categoryId);
@@ -183,7 +187,7 @@ export default function Workspace() {
       viewQuery.set("page", String(filters.page));
   }
   const expenseQuery = viewQuery.toString();
-  const dataKey = `${sharingRevision}|${expenseQuery}`;
+  const dataKey = `${month}|${sharingRevision}|${expenseQuery}`;
   const loadVersion = useRef(0);
   const lastConnection = useRef<string | null>(null);
   const connectionChanged = useCallback(() => {
@@ -275,26 +279,30 @@ export default function Workspace() {
       load().catch((error) => {
         if (active) setFault(errorText(error, t));
       });
-    const focus = () => {
-      void refresh();
-      request("/profile", profileSchema)
-        .then((value) => {
-          if (active) setProfile(value);
-        })
-        .catch((error) => {
-          if (active) setFault(errorText(error, t));
-        });
-    };
-    const refreshVisible = () => {
-      if (document.visibilityState === "visible") void refresh();
+    const refreshVisible = async () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        const updated = await request("/profile", profileSchema);
+        if (!active) return;
+        if (
+          updated.today !== profile.today ||
+          updated.version !== profile.version
+        ) {
+          setProfile(updated);
+          return;
+        }
+      } catch (error) {
+        if (active) setFault(errorText(error, t));
+      }
+      if (active) void refresh();
     };
     void refresh();
-    window.addEventListener("focus", focus);
+    window.addEventListener("focus", refreshVisible);
     document.addEventListener("visibilitychange", refreshVisible);
     const shareTimer = window.setInterval(refreshVisible, 30_000);
     return () => {
       active = false;
-      window.removeEventListener("focus", focus);
+      window.removeEventListener("focus", refreshVisible);
       document.removeEventListener("visibilitychange", refreshVisible);
       window.clearInterval(shareTimer);
     };
@@ -509,6 +517,7 @@ export default function Workspace() {
     (item) => !item.isPartner,
   );
   const recordsCurrent = data?.key === dataKey;
+  const dateBounds = monthInputBounds(profile.today);
   const connected = !!data?.connectionId;
   const filteredCategory =
     tab === "expenses" && filters.categoryId
@@ -720,12 +729,12 @@ export default function Workspace() {
             )}
             {tab === "incomes" && (
               <Incomes
-                key={incomeCategoryId}
+                key={`${month}|${incomeCategoryId}`}
                 profile={profile}
                 lang={lang}
                 t={t}
                 categoriesView={false}
-                initialCategoryId={incomeCategoryId}
+                categoryId={incomeCategoryId}
                 onManageCategories={() => {
                   setCategoryKind("income");
                   setCreatingIncomeCategory(true);
@@ -771,6 +780,7 @@ export default function Workspace() {
                     {t.from}
                     <input
                       type="date"
+                      {...dateBounds}
                       value={filters.from}
                       onChange={(e) =>
                         setFilters({
@@ -785,6 +795,7 @@ export default function Workspace() {
                     {t.to}
                     <input
                       type="date"
+                      {...dateBounds}
                       value={filters.to}
                       onChange={(e) =>
                         setFilters({ ...filters, to: e.target.value, page: 0 })
@@ -1001,7 +1012,6 @@ export default function Workspace() {
                       setProfile(
                         await request("/profile", profileSchema, "PUT", value),
                       );
-                      setNotice(dictionaries[language(value.language)].updated);
                     })
                   }
                   logout={() =>

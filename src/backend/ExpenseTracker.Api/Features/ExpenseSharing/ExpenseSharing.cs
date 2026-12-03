@@ -115,6 +115,7 @@ public sealed class ExpenseSharingService(Database db, TimeProvider clock, Expen
         int page, DateOnly? reportFrom, CancellationToken ct)
     {
         if (scope is not (null or "both" or "mine" or "partner")) throw new ApiError("invalid_filter");
+        var today = Rules.Today(user, clock);
 
         // Use one snapshot for permission, profiles, categories, expenses, and totals.
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
@@ -126,8 +127,8 @@ public sealed class ExpenseSharingService(Database db, TimeProvider clock, Expen
             sharing = new(connection.Partner, scope != "partner", categoryIds);
         }
         var catalog = await catalogs.List(user, ct);
-        var items = await expenses.List(user, from, to, categoryId, page, ct, sharing);
-        var report = await expenses.Report(user, reportFrom ?? from, to, categoryId, ct, sharing);
+        var items = await expenses.List(user, from, to, categoryId, page, ct, sharing, today);
+        var report = await expenses.Report(user, reportFrom ?? from, to, categoryId, ct, sharing, today);
         await transaction.CommitAsync(ct);
         return new(connection?.Id, catalog, items, report, connection is { CategoriesSynchronized: false });
     }

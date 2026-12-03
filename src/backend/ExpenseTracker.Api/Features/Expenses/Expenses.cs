@@ -28,10 +28,10 @@ public sealed class ExpenseService(Database db, TimeProvider clock, OpenRouter a
         x.Transcript, x.Date, x.CategoryId, x.ErrorCode, x.Version, x.ExpenseId);
 
     public async Task<ExpensePage> List(User user, DateOnly? from, DateOnly? to, Guid? categoryId, int page, CancellationToken ct,
-        ExpenseSharingFilter? sharing = null)
+        ExpenseSharingFilter? sharing = null, DateOnly? today = null)
     {
         if (page is < 0 or > 100000 || from > to) throw new ApiError("invalid_filter");
-        var query = Filter(user.Id, from, to, categoryId, sharing);
+        var query = Filter(user.Id, today ?? Rules.Today(user, clock), from, to, categoryId, sharing);
         var items = await query.OrderByDescending(x => x.Date).ThenByDescending(x => x.CreatedAt).ThenBy(x => x.Id)
             .Skip(page * 20).Take(21).ToListAsync(ct);
         return new(items.Take(20).Select(x => sharing is not null && x.UserId == sharing.Partner.Id
@@ -39,9 +39,11 @@ public sealed class ExpenseService(Database db, TimeProvider clock, OpenRouter a
             : View(x, user)).ToArray(), page, items.Count > 20);
     }
 
-    private IQueryable<Expense> Filter(Guid userId, DateOnly? from, DateOnly? to, Guid? categoryId, ExpenseSharingFilter? sharing)
+    private IQueryable<Expense> Filter(Guid userId, DateOnly today, DateOnly? from, DateOnly? to, Guid? categoryId, ExpenseSharingFilter? sharing)
     {
-        var expenses = db.Expenses.AsNoTracking().Where(x => (from == null || x.Date >= from) && (to == null || x.Date <= to));
+        var (monthFrom, monthTo) = Rules.MonthBounds(today);
+        var expenses = db.Expenses.AsNoTracking().Where(x => x.Date >= monthFrom && x.Date <= monthTo
+            && (from == null || x.Date >= from) && (to == null || x.Date <= to));
         if (sharing is null)
             return expenses.Where(x => x.UserId == userId && (categoryId == null || x.CategoryId == categoryId));
 
@@ -56,10 +58,10 @@ public sealed class ExpenseService(Database db, TimeProvider clock, OpenRouter a
     }
 
     public async Task<ReportDto> Report(User user, DateOnly? from, DateOnly? to, Guid? categoryId, CancellationToken ct,
-        ExpenseSharingFilter? sharing = null)
+        ExpenseSharingFilter? sharing = null, DateOnly? today = null)
     {
         if (from > to) throw new ApiError("invalid_filter");
-        var rows = await Filter(user.Id, from, to, categoryId, sharing)
+        var rows = await Filter(user.Id, today ?? Rules.Today(user, clock), from, to, categoryId, sharing)
             .GroupBy(x => new { x.UserId, x.CategoryId })
             .Select(g => new { g.Key.UserId, g.Key.CategoryId, Amount = g.Sum(x => x.Amount), Count = g.Count() }).ToListAsync(ct);
         var projected = rows.Select(x => sharing is not null && x.UserId == sharing.Partner.Id

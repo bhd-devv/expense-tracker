@@ -67,8 +67,8 @@ public sealed class UserService(Database db, TimeProvider clock, ILogger<UserSer
         return await db.Users.SingleOrDefaultAsync(x => x.Id == userId, ct) ?? throw new ApiError("unauthorized", 401);
     }
 
-    public static ProfileDto View(User user) => new(user.Id, user.Language, user.Theme, user.TimeZone,
-        user.Currency, user.AiConsent, user.Version, Rules.Today(user, TimeProvider.System), user.InputMode);
+    public ProfileDto View(User user) => new(user.Id, user.Language, user.Theme, user.TimeZone,
+        user.Currency, user.AiConsent, user.Version, Rules.Today(user, clock), user.InputMode);
 
     public async Task<ProfileDto> Update(User user, PreferencesRequest input, CancellationToken ct)
     {

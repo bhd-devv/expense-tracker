@@ -1,9 +1,15 @@
 using System.Net;
 using System.Net.Http.Json;
 using ExpenseTracker.Api.Features.Catalogs;
+using ExpenseTracker.Api.Features.ExpenseSharing;
+using ExpenseTracker.Api.Features.Expenses;
 using ExpenseTracker.Api.Features.Incomes;
 using ExpenseTracker.Api.Features.Reports;
 using ExpenseTracker.Api.Features.Users;
+using ExpenseTracker.Api.Infrastructure;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace ExpenseTracker.Tests;
@@ -11,12 +17,67 @@ namespace ExpenseTracker.Tests;
 public sealed partial class PostgresTests
 {
     [PostgresFact]
+    public async Task FinancialListsAndReportsSwitchAtLocalMonthBoundaryAndKeepRecords()
+    {
+        var clock = new Clock { Now = new(2026, 12, 31, 21, 59, 59, TimeSpan.Zero) };
+        await using var factory = await Factory(services =>
+        {
+            services.AddSingleton<TimeProvider>(clock);
+            services.Configure<CookieAuthenticationOptions>(CookieAuthenticationDefaults.AuthenticationScheme,
+                options => options.TimeProvider = clock);
+        });
+        using var browser = await Browser(factory, Random.Shared.NextInt64(10_000_000_000, 90_000_000_000), clock.Now);
+        var profile = (await browser.GetFromJsonAsync<ProfileDto>("/api/profile"))!;
+        Assert.Equal(new DateOnly(2026, 12, 31), profile.Today);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<Database>();
+        var expenseCategory = await db.Categories.SingleAsync(x => x.UserId == profile.Id);
+        var incomeCategory = await db.IncomeCategories.SingleAsync(x => x.UserId == profile.Id);
+        var january = new DateOnly(2027, 1, 1);
+        var expense = new Expense
+        {
+            Id = Guid.NewGuid(), UserId = profile.Id, CategoryId = expenseCategory.Id,
+            Amount = 2m, Currency = "UAH", Description = "January expense", Date = january, CreatedAt = clock.Now
+        };
+        var income = new Income
+        {
+            Id = Guid.NewGuid(), UserId = profile.Id, CategoryId = incomeCategory.Id,
+            Amount = 3m, Description = "January income", Date = january, CreatedAt = clock.Now
+        };
+        db.AddRange(expense, income);
+        await db.SaveChangesAsync();
+
+        Assert.Equal(profile.Today, Assert.Single((await browser.GetFromJsonAsync<ExpenseView>("/api/expense-view"))!.Page.Items).Date);
+        Assert.Equal(profile.Today, Assert.Single((await browser.GetFromJsonAsync<IncomePage>("/api/incomes"))!.Items).Date);
+
+        clock.Now = clock.Now.AddSeconds(1);
+        Assert.Equal(january, (await browser.GetFromJsonAsync<ProfileDto>("/api/profile"))!.Today);
+        const string wideFilter = "?from=2026-12-01&to=2027-02-01";
+        var view = (await browser.GetFromJsonAsync<ExpenseView>("/api/expense-view" + wideFilter))!;
+        Assert.Equal(expense.Id, Assert.Single(view.Page.Items).Id);
+        Assert.Equal(new ReportTotal("UAH", "2", 1), Assert.Single(view.Report.Totals));
+        Assert.Equal(expense.Id, Assert.Single((await browser.GetFromJsonAsync<ExpensePage>("/api/expenses" + wideFilter))!.Items).Id);
+        Assert.Equal(view.Report.Totals, (await browser.GetFromJsonAsync<ReportDto>("/api/reports" + wideFilter))!.Totals);
+        var incomes = (await browser.GetFromJsonAsync<IncomePage>("/api/incomes" + wideFilter))!;
+        Assert.Equal(income.Id, Assert.Single(incomes.Items).Id);
+        Assert.Equal("3", incomes.Total);
+        Assert.Equal(new ReportTotal("UAH", "3", 1), Assert.Single((await browser.GetFromJsonAsync<ReportDto>("/api/income-reports" + wideFilter))!.Totals));
+        Assert.Empty((await browser.GetFromJsonAsync<ExpensePage>("/api/expenses?to=2026-12-31"))!.Items);
+        Assert.Empty((await browser.GetFromJsonAsync<IncomePage>("/api/incomes?to=2026-12-31"))!.Items);
+        Assert.True(await db.Expenses.AnyAsync(x => x.UserId == profile.Id && x.Date == profile.Today));
+        Assert.True(await db.Incomes.AnyAsync(x => x.UserId == profile.Id && x.Date == profile.Today && !x.Deleted));
+    }
+
+    [PostgresFact]
     public async Task IncomeReportsGroupAllFilteredRecordsExactlyAndRespectOwnershipAndDeletion()
     {
         await using var factory = await Factory();
         var telegramId = Random.Shared.NextInt64(10_000_000_000, 90_000_000_000);
         using var browser = await Browser(factory, telegramId);
         using var stranger = await Browser(factory, telegramId + 1);
+        var profile = await browser.GetFromJsonAsync<ProfileDto>("/api/profile") ?? throw new InvalidOperationException();
+        var (monthStart, monthEnd) = Rules.MonthBounds(profile.Today);
         var expenseReport = await browser.GetFromJsonAsync<ReportDto>("/api/reports") ?? throw new InvalidOperationException();
         var starter = Assert.Single((await browser.GetFromJsonAsync<IncomePage>("/api/incomes"))!.Items);
         (await browser.DeleteAsync($"/api/incomes/{starter.Id}?version={starter.Version}")).EnsureSuccessStatusCode();
@@ -39,16 +100,16 @@ public sealed partial class PostgresTests
         var salary = await Category(browser, "Salary");
         var bonus = await Category(browser, "Bonus");
         var privateCategory = await Category(stranger, "Private");
-        var first = await Add(browser, salary.Id, "0.10", new(2026, 11, 1));
-        for (var i = 0; i < 20; i++) await Add(browser, salary.Id, "0.10", new(2026, 11, 30));
-        await Add(browser, bonus.Id, "0.20", new(2026, 11, 15));
-        await Add(browser, salary.Id, "9", new(2026, 10, 31));
-        await Add(browser, salary.Id, "9", new(2026, 12, 1));
-        await Add(stranger, privateCategory.Id, "999", new(2026, 11, 15));
-        var deleted = await Add(browser, bonus.Id, "100", new(2026, 11, 15));
+        var first = await Add(browser, salary.Id, "0.10", monthStart);
+        for (var i = 0; i < 20; i++) await Add(browser, salary.Id, "0.10", monthEnd);
+        await Add(browser, bonus.Id, "0.20", monthStart.AddDays(14));
+        await Add(browser, salary.Id, "9", monthStart.AddDays(-1));
+        await Add(browser, salary.Id, "9", monthEnd.AddDays(1));
+        await Add(stranger, privateCategory.Id, "999", monthStart.AddDays(14));
+        var deleted = await Add(browser, bonus.Id, "100", monthStart.AddDays(14));
         (await browser.DeleteAsync($"/api/incomes/{deleted.Id}?version={deleted.Version}")).EnsureSuccessStatusCode();
 
-        const string period = "from=2026-11-01&to=2026-11-30";
+        var period = $"from={monthStart:yyyy-MM-dd}&to={monthEnd:yyyy-MM-dd}";
         var page = await browser.GetFromJsonAsync<IncomePage>($"/api/incomes?{period}") ?? throw new InvalidOperationException();
         Assert.Equal(20, page.Items.Count);
         Assert.True(page.HasMore);
@@ -63,13 +124,13 @@ public sealed partial class PostgresTests
         var foreign = await browser.GetFromJsonAsync<ReportDto>($"/api/income-reports?categoryId={privateCategory.Id}") ?? throw new InvalidOperationException();
         Assert.Empty(foreign.Totals);
         Assert.Empty(foreign.Categories);
-        var outside = await browser.GetFromJsonAsync<ReportDto>("/api/income-reports?from=2027-01-01") ?? throw new InvalidOperationException();
+        var outside = await browser.GetFromJsonAsync<ReportDto>($"/api/income-reports?from={monthEnd.AddDays(1):yyyy-MM-dd}") ?? throw new InvalidOperationException();
         Assert.Empty(outside.Totals);
         Assert.Empty(outside.Categories);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await browser.GetAsync("/api/income-reports?from=2026-12-01&to=2026-11-01")).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await browser.GetAsync($"/api/income-reports?from={monthEnd:yyyy-MM-dd}&to={monthStart:yyyy-MM-dd}")).StatusCode);
 
         (await browser.PutAsJsonAsync($"/api/incomes/{first.Id}", new IncomeInput("0.15", bonus.Id, first.Description, first.Date, first.Version))).EnsureSuccessStatusCode();
-        var profile = await browser.GetFromJsonAsync<ProfileDto>("/api/profile") ?? throw new InvalidOperationException();
         (await browser.PutAsJsonAsync("/api/profile", new PreferencesRequest(profile.Language, profile.Theme, profile.TimeZone, "USD", profile.AiConsent, profile.Version))).EnsureSuccessStatusCode();
         var updated = await browser.GetFromJsonAsync<ReportDto>($"/api/income-reports?{period}") ?? throw new InvalidOperationException();
         Assert.Equal(new ReportTotal("USD", "2.35", 22), Assert.Single(updated.Totals));
@@ -98,7 +159,9 @@ public sealed partial class PostgresTests
         var foreignCategories = await stranger.GetFromJsonAsync<CatalogDto>("/api/income-categories") ?? throw new InvalidOperationException();
         Assert.DoesNotContain(foreignCategories.Categories, item => item.Id == category.Id);
         Assert.Equal(HttpStatusCode.Conflict, (await browser.PostAsJsonAsync("/api/income-categories", createCategory with { Name = "Changed" })).StatusCode);
-        var input = new CreateIncomeRequest(Guid.NewGuid(), "0.10", category.Id, "Salary", new(2026, 11, 5));
+        var profile = await browser.GetFromJsonAsync<ProfileDto>("/api/profile") ?? throw new InvalidOperationException();
+        var date = Rules.MonthBounds(profile.Today).From;
+        var input = new CreateIncomeRequest(Guid.NewGuid(), "0.10", category.Id, "Salary", date);
         var duplicates = await Task.WhenAll(browser.PostAsJsonAsync("/api/incomes", input), browser.PostAsJsonAsync("/api/incomes", input));
         foreach (var response in duplicates) response.EnsureSuccessStatusCode();
         var income = await duplicates[0].Content.ReadFromJsonAsync<IncomeDto>() ?? throw new InvalidOperationException();
@@ -114,7 +177,7 @@ public sealed partial class PostgresTests
         Assert.Equal("0.3", page.Total);
         Assert.Equal(2, page.Items.Count);
         Assert.Empty((await stranger.GetFromJsonAsync<IncomePage>(categoryPath))!.Items);
-        Assert.Empty((await browser.GetFromJsonAsync<IncomePage>($"{categoryPath}&from=2026-11-06"))!.Items);
+        Assert.Empty((await browser.GetFromJsonAsync<IncomePage>($"{categoryPath}&from={date.AddDays(1):yyyy-MM-dd}"))!.Items);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await browser.DeleteAsync($"/api/income-categories/{category.Id}?version={category.Version}")).StatusCode);
         var path = $"/api/incomes/{income.Id}";
         var edit = new IncomeInput("0.15", category.Id, "Updated", income.Date, income.Version);

@@ -3,6 +3,9 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 058 — [Витрати й доходи поточного місяця](../.agents/changelog/058-current-month-finances.md)
+- 057 — [Фільтр за датами в доходах](../.agents/changelog/057-income-date-filters.md)
+- 056 — [Підписи полів у параметрах](../.agents/changelog/056-hide-settings-group-labels.md)
 - 055 — [Нижче розташування мобільної навігації](../.agents/changelog/055-lower-mobile-nav.md)
 - 054 — [Перемикач «Витрати / Доходи» в категоріях](../.agents/changelog/054-category-kind-switch.md)
 - 053 — [Плавні анімації та відгук на дії](../.agents/changelog/053-motion-and-feedback.md)

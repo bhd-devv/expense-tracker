@@ -2064,13 +2064,6 @@ button.catalog-name.category-open {
   display: grid;
   gap: 14px;
 }
-.settings-group > legend {
-  float: left;
-  width: 100%;
-  margin-bottom: 14px;
-  font-size: 1.0625rem;
-  font-weight: 600;
-}
 .settings-group + .settings-group {
   padding-top: 24px;
   border-top: 1px solid var(--border);
@@ -2350,7 +2343,7 @@ button.catalog-name.category-open {
     padding-inline: 24px;
   }
   .form-grid,
-  .filters {
+  .income-workspace .filters {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .filters {

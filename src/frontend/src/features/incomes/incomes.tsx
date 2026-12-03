@@ -24,6 +24,7 @@ import {
   type Item,
   type Profile,
 } from "@/lib/api";
+import { monthInputBounds } from "@/lib/date";
 import { type Copy, type Language } from "@/lib/i18n";
 import { useSheetExit } from "@/lib/use-sheet-exit";
 import Money from "@/components/money";
@@ -54,7 +55,7 @@ export default function Incomes({
   lang,
   t,
   categoriesView,
-  initialCategoryId = "",
+  categoryId = "",
   createCategory = false,
   onCreateCategoryDone,
   onOpenCategory,
@@ -65,7 +66,7 @@ export default function Incomes({
   t: Copy;
   /** Shows the income category list (Categories → Income) instead of records. */
   categoriesView: boolean;
-  initialCategoryId?: string;
+  categoryId?: string;
   /** Set by the Categories header "+" button in income mode. */
   createCategory?: boolean;
   onCreateCategoryDone?: () => void;
@@ -82,7 +83,6 @@ export default function Incomes({
   const [filters, setFilters] = useState({
     from: "",
     to: "",
-    categoryId: initialCategoryId,
     page: 0,
   });
   const [loading, setLoading] = useState(true);
@@ -102,14 +102,14 @@ export default function Incomes({
   const storageKey = `lime-income-pending-${profile.id}`;
   const sequence = useRef(0);
   const activeMutation = useRef(false);
-  const query = new URLSearchParams(
-    Object.entries(filters)
-      .filter(([, v]) => v !== "")
-      .map(([k, v]) => [k, String(v)]),
-  ).toString();
-  const reportParams = new URLSearchParams(query);
-  reportParams.delete("page");
+  const reportParams = new URLSearchParams();
+  if (filters.from) reportParams.set("from", filters.from);
+  if (filters.to) reportParams.set("to", filters.to);
+  if (categoryId) reportParams.set("categoryId", categoryId);
   const reportQuery = reportParams.toString();
+  const pageParams = new URLSearchParams(reportParams);
+  pageParams.set("page", String(filters.page));
+  const query = pageParams.toString();
   const load = useCallback(async () => {
     const version = ++sequence.current;
     const [nextCatalog, nextPage, nextReport] = await Promise.all([
@@ -226,7 +226,9 @@ export default function Incomes({
   }
   const blocked = busy || !!pending;
   const items = catalog?.categories ?? [];
-  const selectedCategory = items.find((item) => item.id === filters.categoryId);
+  const selectedCategory = items.find((item) => item.id === categoryId);
+  const filterCount = [filters.from, filters.to].filter(Boolean).length;
+  const dateBounds = monthInputBounds(profile.today);
   function changeFilters(next: typeof filters) {
     sequence.current += 1;
     setReport(undefined);
@@ -402,14 +404,8 @@ export default function Incomes({
             <summary>
               <SlidersHorizontal aria-hidden="true" />
               {t.filters}
-              {[filters.from, filters.to, filters.categoryId].some(Boolean) && (
-                <span className="filter-count">
-                  {
-                    [filters.from, filters.to, filters.categoryId].filter(
-                      Boolean,
-                    ).length
-                  }
-                </span>
+              {filterCount > 0 && (
+                <span className="filter-count">{filterCount}</span>
               )}
               <ChevronDown className="filter-chevron" aria-hidden="true" />
             </summary>
@@ -418,6 +414,7 @@ export default function Incomes({
                 {t.from}
                 <input
                   type="date"
+                  {...dateBounds}
                   value={filters.from}
                   onChange={(event) =>
                     changeFilters({
@@ -432,6 +429,7 @@ export default function Incomes({
                 {t.to}
                 <input
                   type="date"
+                  {...dateBounds}
                   value={filters.to}
                   onChange={(event) =>
                     changeFilters({
@@ -441,26 +439,6 @@ export default function Incomes({
                     })
                   }
                 />
-              </label>
-              <label>
-                {t.category}
-                <select
-                  value={filters.categoryId}
-                  onChange={(event) =>
-                    changeFilters({
-                      ...filters,
-                      categoryId: event.target.value,
-                      page: 0,
-                    })
-                  }
-                >
-                  <option value="">{t.all}</option>
-                  {items.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
-                    </option>
-                  ))}
-                </select>
               </label>
             </div>
           </details>
@@ -489,9 +467,7 @@ export default function Incomes({
               {!page.items.length ? (
                 <div className="empty">
                   <h3>
-                    {filters.categoryId
-                      ? t.emptyCategoryIncomes
-                      : t.emptyIncomes}
+                    {categoryId ? t.emptyCategoryIncomes : t.emptyIncomes}
                   </h3>
                   <p>{t.incomeHint}</p>
                 </div>

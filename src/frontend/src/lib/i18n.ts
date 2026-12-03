@@ -7,7 +7,7 @@ const en = {
   reports: "Reports",
   incomeReports: "Income reports",
   incomeReportHint:
-    "No income for these filters. Change the period or category, or add income.",
+    "No income for the selected period. Change the dates or add income.",
   incomes: "Income",
   viewExpenses: "View expenses",
   viewIncomes: "View income",
@@ -185,7 +185,7 @@ const uk: typeof en = {
   reports: "Звіти",
   incomeReports: "Звіти доходів",
   incomeReportHint:
-    "За цими фільтрами немає доходів. Змініть період чи категорію або додайте дохід.",
+    "За вибраний період немає доходів. Змініть дати або додайте дохід.",
   incomes: "Доходи",
   viewExpenses: "Переглянути витрати",
   viewIncomes: "Переглянути доходи",

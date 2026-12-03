@@ -59,4 +59,7 @@ public static class Rules
     public static DateOnly Today(User user, TimeProvider clock) => Today(user, clock.GetUtcNow());
     public static DateOnly Today(User user, DateTimeOffset now) =>
         DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, TimeZoneInfo.FindSystemTimeZoneById(user.TimeZone)).DateTime);
+
+    public static (DateOnly From, DateOnly To) MonthBounds(DateOnly date) =>
+        (new(date.Year, date.Month, 1), new(date.Year, date.Month, DateTime.DaysInMonth(date.Year, date.Month)));
 }

@@ -82,7 +82,7 @@ public sealed class IncomeService(Database db, TimeProvider clock)
     {
         if (page is < 0 or > 100000 || from > to) throw new ApiError("invalid_filter");
         await using var transaction = await db.LockUser(user, ct);
-        var query = Filter(user.Id, from, to, categoryId);
+        var query = Filter(user, from, to, categoryId);
         var total = await query.SumAsync(x => x.Amount, ct);
         var items = await query.OrderByDescending(x => x.Date).ThenByDescending(x => x.CreatedAt).ThenBy(x => x.Id)
             .Skip(page * 20).Take(21).ToArrayAsync(ct);
@@ -90,14 +90,17 @@ public sealed class IncomeService(Database db, TimeProvider clock)
         return new(items.Take(20).Select(x => View(x, user)).ToArray(), page, items.Length > 20, Rules.Money(total), user.Currency);
     }
 
-    private IQueryable<Income> Filter(Guid userId, DateOnly? from, DateOnly? to, Guid? categoryId) =>
-        db.Incomes.AsNoTracking().Where(x => x.UserId == userId && !x.Deleted
+    private IQueryable<Income> Filter(User user, DateOnly? from, DateOnly? to, Guid? categoryId)
+    {
+        var (monthFrom, monthTo) = Rules.MonthBounds(Rules.Today(user, clock));
+        return db.Incomes.AsNoTracking().Where(x => x.UserId == user.Id && !x.Deleted && x.Date >= monthFrom && x.Date <= monthTo
             && (from == null || x.Date >= from) && (to == null || x.Date <= to) && (categoryId == null || x.CategoryId == categoryId));
+    }
 
     public async Task<ReportDto> Report(User user, DateOnly? from, DateOnly? to, Guid? categoryId, CancellationToken ct)
     {
         if (from > to) throw new ApiError("invalid_filter");
-        var rows = await Filter(user.Id, from, to, categoryId).GroupBy(x => x.CategoryId)
+        var rows = await Filter(user, from, to, categoryId).GroupBy(x => x.CategoryId)
             .Select(g => new { CategoryId = g.Key, Amount = g.Sum(x => x.Amount), Count = g.Count() }).ToListAsync(ct);
         return new(rows.Count == 0 ? [] : [new ReportTotal(user.Currency, Rules.Money(rows.Sum(x => x.Amount)), rows.Sum(x => x.Count))],
             rows.OrderByDescending(x => x.Amount).ThenBy(x => x.CategoryId)

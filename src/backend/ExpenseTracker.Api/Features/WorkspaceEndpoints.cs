@@ -24,7 +24,7 @@ public static class WorkspaceEndpoints
         group.MapPost("/savings/{id:guid}/entries", async (Guid id, SavingsEntryRequest input, HttpContext context, UserService users, SavingsService savings, CancellationToken ct) =>
             await savings.Add(await users.Current(context, ct), id, input, ct));
         group.MapGet("/profile", async (HttpContext context, UserService users, CancellationToken ct) =>
-            UserService.View(await users.Current(context, ct)));
+            users.View(await users.Current(context, ct)));
         group.MapPut("/profile", async (PreferencesRequest input, HttpContext context, UserService users, CancellationToken ct) =>
             await users.Update(await users.Current(context, ct), input, ct));
         group.MapGet("/catalog", async (HttpContext context, UserService users, CatalogService catalogs, CancellationToken ct) =>

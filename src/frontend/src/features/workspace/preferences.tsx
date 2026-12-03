@@ -60,7 +60,7 @@ export default function Preferences({
       }}
     >
       <fieldset className="settings-group">
-        <legend>{t.appearance}</legend>
+        <legend className="sr-only">{t.appearance}</legend>
         <div className="field">
           <span id="language-label">{t.language}</span>
           <div
@@ -114,7 +114,7 @@ export default function Preferences({
         </div>
       </fieldset>
       <fieldset className="settings-group">
-        <legend>{t.moneyAndTime}</legend>
+        <legend className="sr-only">{t.moneyAndTime}</legend>
         <div className="form-grid">
           <label>
             {t.currency}
@@ -148,7 +148,7 @@ export default function Preferences({
         <p className="hint">{t.currencyHint}</p>
       </fieldset>
       <fieldset className="settings-group">
-        <legend>{t.inputMode}</legend>
+        <legend className="sr-only">{t.inputMode}</legend>
         <label className="switch-row">
           <span>{t.consent}</span>
           <input

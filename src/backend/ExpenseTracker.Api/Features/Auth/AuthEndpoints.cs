@@ -22,7 +22,7 @@ public static class AuthEndpoints
         app.MapGet("/api/auth/csrf", (HttpContext context, IAntiforgery csrf) =>
             new CsrfDto(csrf.GetAndStoreTokens(context).RequestToken ?? throw new InvalidOperationException("No antiforgery token")));
         app.MapGet("/api/auth/me", async (HttpContext context, UserService users, CancellationToken ct) =>
-            UserService.View(await users.Current(context, ct))).RequireAuthorization("Browser");
+            users.View(await users.Current(context, ct))).RequireAuthorization("Browser");
 
         app.MapPost("/api/auth/telegram", async (LoginRequest input, HttpContext context, IConfiguration config,
             Database db, UserService users, TimeProvider clock, IOptions<TelegramValidationOptions> validation, CancellationToken ct) =>
@@ -34,7 +34,7 @@ public static class AuthEndpoints
                 if (context.User.FindFirst("user_id")?.Value == user.Id.ToString())
                 {
                     app.Logger.LogInformation("Login replay accepted for existing session userId={UserId}", user.Id);
-                    return UserService.View(user);
+                    return users.View(user);
                 }
                 throw new ApiError("replayed_telegram_proof", 401);
             }
@@ -44,7 +44,7 @@ public static class AuthEndpoints
             { throw new ApiError("replayed_telegram_proof", 401); }
             await SignIn(context, user, clock);
             app.Logger.LogInformation("Login succeeded userId={UserId}", user.Id);
-            return UserService.View(user);
+            return users.View(user);
         }).RequireRateLimiting("auth");
 
         app.MapWebAppLogin();

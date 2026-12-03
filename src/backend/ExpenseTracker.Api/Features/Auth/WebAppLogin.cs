@@ -41,7 +41,7 @@ internal static class WebAppLogin
         return new(Convert.ToHexString(code), expiresAt);
     }
 
-    private static async Task<ProfileDto> Redeem(WebAppSignInRequest input, HttpContext context, Database db,
+    private static async Task<ProfileDto> Redeem(WebAppSignInRequest input, HttpContext context, Database db, UserService users,
         TimeProvider clock, CancellationToken ct)
     {
         if (context.User.Identity?.IsAuthenticated == true) throw new ApiError("web_app_already_signed_in", 409);
@@ -57,6 +57,6 @@ internal static class WebAppLogin
         if (user is null || await validCode.ExecuteDeleteAsync(ct) != 1) throw new ApiError("invalid_web_app_code", 401);
 
         await AuthEndpoints.SignIn(context, user, clock, installedWebApp: true);
-        return UserService.View(user);
+        return users.View(user);
     }
 }

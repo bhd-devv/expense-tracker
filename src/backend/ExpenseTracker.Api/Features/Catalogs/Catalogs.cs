@@ -26,12 +26,7 @@ public sealed class CatalogService(Database db, TimeProvider clock, SharedCatego
         return new(categories.Select(x => View(x, user.Currency, from, to, totals.GetValueOrDefault(x.Id))).ToArray());
     }
 
-    private (DateOnly From, DateOnly To) Month(User user)
-    {
-        var today = Rules.Today(user, clock);
-        var from = new DateOnly(today.Year, today.Month, 1);
-        return (from, from.AddMonths(1).AddDays(-1));
-    }
+    private (DateOnly From, DateOnly To) Month(User user) => Rules.MonthBounds(Rules.Today(user, clock));
 
     private static CatalogItemDto View(Category category, string currency, DateOnly from, DateOnly to, decimal spent = 0) => new(
         category.Id, category.Name, category.Code, category.Archived, category.Version, category.Icon ?? CategoryIcons.Default(category.Code),

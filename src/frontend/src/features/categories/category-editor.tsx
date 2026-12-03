@@ -1,3 +1,4 @@
+import { Archive, ArchiveRestore, Trash2 } from "lucide-react";
 import { useState } from "react";
 import EditorDialog from "@/components/editor-dialog";
 import type { Copy, Language } from "@/lib/i18n";
@@ -15,6 +16,10 @@ export default function CategoryEditor({
   onClose,
   onSave,
   onRetry,
+  onDelete,
+  onRestore,
+  deleteLabel,
+  archiveInsteadOfDelete,
 }: {
   initialName?: string;
   initialIcon?: string;
@@ -26,6 +31,10 @@ export default function CategoryEditor({
   onClose: () => void;
   onSave: (name: string, icon: string) => void;
   onRetry?: () => void;
+  onDelete?: () => void;
+  onRestore?: () => void;
+  deleteLabel?: string;
+  archiveInsteadOfDelete?: boolean;
 }) {
   const [name, setName] = useState(initialName ?? "");
   const [icon, setIcon] = useState(initialIcon ?? "tags");
@@ -44,6 +53,34 @@ export default function CategoryEditor({
         onSubmit={() => {
           if (!disabled && name.trim()) onSave(name, icon);
         }}
+        headerActions={
+          (onDelete || onRestore) && (
+            <button
+              type="button"
+              className={`icon-button ${onRestore || archiveInsteadOfDelete ? "" : "danger"}`}
+              disabled={disabled}
+              aria-label={
+                onRestore
+                  ? t.restoreCategory
+                  : (deleteLabel ?? t.removeCategoryWithRecords)
+              }
+              title={
+                onRestore
+                  ? t.restoreCategory
+                  : (deleteLabel ?? t.removeCategoryWithRecords)
+              }
+              onClick={onRestore ?? onDelete}
+            >
+              {onRestore ? (
+                <ArchiveRestore size={20} aria-hidden="true" />
+              ) : archiveInsteadOfDelete ? (
+                <Archive size={20} aria-hidden="true" />
+              ) : (
+                <Trash2 size={20} aria-hidden="true" />
+              )}
+            </button>
+          )
+        }
         actions={
           <>
             <button

@@ -8,6 +8,8 @@ import {
   type CSSProperties,
 } from "react";
 import {
+  Archive,
+  ArchiveRestore,
   UsersRound,
   PencilLine,
   ArrowUpRight,
@@ -33,7 +35,6 @@ import {
   nothing,
   profileSchema,
   request,
-  type Catalog,
   type Draft,
   type Expense,
   type ExpenseInput,
@@ -56,6 +57,7 @@ import {
   categoryIconId,
 } from "@/features/categories/category-icon";
 import CategoryEditor from "@/features/categories/category-editor";
+import { EntryCategory, EntryDate } from "@/features/finance/entry-fields";
 import IconPicker from "@/features/categories/icon-picker";
 import CategoryLimit from "@/features/categories/category-limit";
 import Savings from "@/features/savings/savings";
@@ -64,6 +66,7 @@ import CategoryReport from "@/features/reports/category-report";
 import { expenseViewSchema } from "@/features/expense-sharing/api";
 import {
   categoryScopes,
+  incomeScopes,
   sharingCopy,
   type CategoryScope,
   type ExpenseScope,
@@ -72,7 +75,9 @@ import SharingSettings from "@/features/expense-sharing/sharing-settings";
 import InstallWebApp from "@/features/web-app/install";
 import Preferences from "./preferences";
 import WebAppSignIn from "@/features/web-app/sign-in";
-import Overview, { expenseRows } from "@/features/overview/overview";
+import Overview from "@/features/overview/overview";
+import ExpenseDaySheet from "@/features/expenses/expense-day-sheet";
+import { expenseRows } from "@/features/expenses/expense-rows";
 import DayList from "@/components/day-list";
 import { palette } from "@/components/ribbon";
 import {
@@ -117,7 +122,6 @@ function errorText(error: unknown, t: Copy) {
   if (error.status === 401) return t.signInBody;
   if (error.status === 429) return t.rateLimit;
   if (error.code === "draft_expired") return t.expired;
-  if (error.code === "category_in_use") return t.categoryInUse;
   if (error.status === 409) return t.conflict;
   if (error.code === "ai_consent_required") return t.consentNeeded;
   return error.status >= 500 ? t.connection : t.invalid;
@@ -150,6 +154,7 @@ export default function Workspace() {
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
   const [editor, setEditor] = useState<Editor>();
+  const [expenseDay, setExpenseDay] = useState<string>();
   const [pending, setPending] = useState<{
     requestId: string;
     text: string;
@@ -194,6 +199,7 @@ export default function Workspace() {
   const lastConnection = useRef<string | null>(null);
   const connectionChanged = useCallback(() => {
     loadVersion.current += 1;
+    setExpenseDay(undefined);
     setExpenseScope("both");
     setCategoryScope("mine");
     setSelectedIncomeCategory(undefined);
@@ -221,6 +227,7 @@ export default function Workspace() {
       if (!inTelegram && error instanceof ApiError && error.status === 401) {
         setProfile(undefined);
         setEditor(undefined);
+        setExpenseDay(undefined);
         setData(undefined);
         return;
       }
@@ -533,16 +540,22 @@ export default function Workspace() {
   const categories = data?.catalog.categories ?? [];
   const writableCategories = categories.filter(
     (item) =>
-      item.scope === "mine" ||
-      item.scope === "shared" ||
-      (item.scope === "history" &&
+      (!item.archived && (item.scope === "mine" || item.scope === "shared")) ||
+      (item.scope !== "partner" &&
         editor?.kind === "expense" &&
         item.id === editor.value.categoryId),
   );
   const recordsCurrent = data?.key === dataKey;
   const dateBounds = monthInputBounds(profile.today);
   const connected = !!data?.connectionId;
-  const visibleCategoryScope = connected ? categoryScope : "mine";
+  const incomeCategoryScope =
+    connected && categoryScope === "partner" ? "partner" : "mine";
+  const visibleCategoryScope =
+    categoryKind === "income"
+      ? incomeCategoryScope
+      : connected
+        ? categoryScope
+        : "mine";
   const sharedConnection =
     visibleCategoryScope === "shared"
       ? (data?.connectionId ?? undefined)
@@ -759,6 +772,7 @@ export default function Workspace() {
                 onReports={() => setTab("reports")}
                 onSavings={() => setTab("savings")}
                 onAll={() => setTab("expenses")}
+                onOpenDay={setExpenseDay}
                 onEdit={(expense) =>
                   setEditor({ kind: "expense", value: expense })
                 }
@@ -900,6 +914,7 @@ export default function Workspace() {
                     lang={lang}
                     t={t}
                     busy={busy}
+                    onOpenDay={setExpenseDay}
                   />
                 ) : (
                   <div className="empty">
@@ -991,7 +1006,10 @@ export default function Workspace() {
                     role="radiogroup"
                     aria-label={sharing.categoryScope}
                   >
-                    {categoryScopes.map((scope) => (
+                    {(categoryKind === "income"
+                      ? incomeScopes
+                      : categoryScopes
+                    ).map((scope) => (
                       <label key={scope}>
                         <input
                           type="radio"
@@ -1017,8 +1035,7 @@ export default function Workspace() {
                     t={t}
                     categoriesView
                     connected={connected}
-                    categoryScope={visibleCategoryScope}
-                    sharedConnection={sharedConnection}
+                    categoryScope={incomeCategoryScope}
                     createCategory={creatingIncomeCategory}
                     onCreateCategoryDone={createIncomeCategoryDone}
                     onOpenCategory={(category) => {
@@ -1040,6 +1057,15 @@ export default function Workspace() {
                     t={t}
                     busy={busy}
                     onOpen={openCategoryExpenses}
+                    onCategoryChanged={(event) =>
+                      setNotice(
+                        event === "archived"
+                          ? t.categoryArchived
+                          : event === "restored"
+                            ? t.categoryRestored
+                            : t.categoryDeleted,
+                      )
+                    }
                     perform={action}
                     reload={async () => {
                       try {
@@ -1103,10 +1129,28 @@ export default function Workspace() {
           </div>
         )}
       </main>
+      {expenseDay && (tab === "overview" || tab === "expenses") && (
+        <ExpenseDaySheet
+          key={`${dataKey}|${expenseDay}`}
+          date={expenseDay}
+          scope={expenseScope}
+          categoryId={tab === "expenses" ? filters.categoryId : ""}
+          lang={lang}
+          t={t}
+          onClose={() => setExpenseDay(undefined)}
+          onEdit={(expense) => {
+            setExpenseDay(undefined);
+            setEditor({ kind: "expense", value: expense });
+          }}
+        />
+      )}
       {editor && data && (
         <ExpenseEditor
           editor={editor}
-          catalog={{ categories: writableCategories }}
+          categories={writableCategories}
+          connected={connected}
+          lang={lang}
+          today={profile.today}
           t={t}
           busy={busy}
           error={fault}
@@ -1116,12 +1160,6 @@ export default function Workspace() {
             editor.kind === "expense"
               ? async () => {
                   const expense = editor.value;
-                  if (
-                    !window.confirm(
-                      `${t.confirmDelete}\n${expense.description}`,
-                    )
-                  )
-                    return;
                   await action(async () => {
                     await request(
                       `/expenses/${expense.id}?version=${expense.version}`,
@@ -1142,7 +1180,10 @@ export default function Workspace() {
 }
 function ExpenseEditor({
   editor,
-  catalog,
+  categories,
+  connected,
+  today,
+  lang,
   t,
   busy,
   error,
@@ -1151,7 +1192,10 @@ function ExpenseEditor({
   onDelete,
 }: {
   editor: Editor;
-  catalog: Catalog;
+  categories: Item[];
+  connected: boolean;
+  today: string;
+  lang: Language;
   t: Copy;
   busy: boolean;
   error: string;
@@ -1160,6 +1204,8 @@ function ExpenseEditor({
   onDelete?: () => Promise<void>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const manual = editor.kind === "draft" && editor.value.inputKind === "manual";
+  const originalDate = manual ? undefined : editor.value.date;
   const [value, setValue] = useState({
     amount: editor.value.amount ?? "",
     description: editor.value.description,
@@ -1167,11 +1213,18 @@ function ExpenseEditor({
       editor.kind === "draft" &&
       editor.value.errorCode === "date_needs_clarification"
         ? ""
-        : editor.value.date,
+        : manual && editor.value.date.slice(0, 7) !== today.slice(0, 7)
+          ? today
+          : editor.value.date,
     currency: editor.value.currency,
     categoryId: editor.value.categoryId ?? "",
     version: editor.value.version,
   });
+  const categoryValid = categories.some((item) => item.id === value.categoryId);
+  const dateValid =
+    !!value.date &&
+    (value.date === originalDate ||
+      value.date.slice(0, 7) === today.slice(0, 7));
   const cancel = useSheetExit(ref, onCancel);
   useEffect(() => {
     ref.current?.showModal();
@@ -1189,7 +1242,7 @@ function ExpenseEditor({
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          void onSave(value);
+          if (!busy && categoryValid && dateValid) void onSave(value);
         }}
       >
         <div className="dialog-top">
@@ -1261,38 +1314,25 @@ function ExpenseEditor({
               }
             />
           </label>
-          <label>
-            {t.category}
-            <select
-              required
-              value={value.categoryId}
-              onChange={(e) =>
-                setValue({ ...value, categoryId: e.target.value })
-              }
-            >
-              <option value="">{t.choose}</option>
-              {catalog.categories
-                .filter(
-                  (item) => !item.archived || item.id === value.categoryId,
-                )
-                .map((item) => (
-                  <option key={item.id} value={item.id}>
-                    {categoryName(item, t)}
-                    {item.scope === "shared" ? ` · ${t.sharedCategory}` : ""}
-                  </option>
-                ))}
-            </select>
-          </label>
-          <label>
-            {t.date}
-            <input
-              required
-              type="date"
-              value={value.date}
-              onChange={(e) => setValue({ ...value, date: e.target.value })}
-            />
-          </label>
-          {editor.kind === "draft" && editor.value.transcript && (
+          <EntryCategory
+            categories={categories}
+            connected={connected}
+            value={value.categoryId}
+            disabled={busy}
+            lang={lang}
+            t={t}
+            onChange={(categoryId) => setValue({ ...value, categoryId })}
+          />
+          <EntryDate
+            today={today}
+            original={originalDate}
+            value={value.date}
+            disabled={busy}
+            lang={lang}
+            t={t}
+            onChange={(date) => setValue({ ...value, date })}
+          />
+          {editor.kind === "draft" && !manual && editor.value.transcript && (
             <details>
               <summary>{t.transcript}</summary>
               <p>{editor.value.transcript}</p>
@@ -1308,7 +1348,10 @@ function ExpenseEditor({
           >
             {t.cancel}
           </button>
-          <button disabled={busy} className="button primary">
+          <button
+            disabled={busy || !categoryValid || !dateValid}
+            className="button primary"
+          >
             {busy ? (
               <LoaderCircle className="spin" size={17} />
             ) : (
@@ -1331,6 +1374,7 @@ function CatalogEditor({
   t,
   busy,
   onOpen,
+  onCategoryChanged,
   perform,
   reload,
 }: {
@@ -1343,6 +1387,7 @@ function CatalogEditor({
   t: Copy;
   busy: boolean;
   onOpen: (category: Item) => void;
+  onCategoryChanged: (event: "archived" | "restored" | "deleted") => void;
   perform: (
     fn: () => Promise<void>,
     onError?: (message: string) => void,
@@ -1357,6 +1402,43 @@ function CatalogEditor({
     if (editing) setEditing(undefined);
     else onCreateClose();
   };
+
+  function removeCategory(item: Item, fromEditor = false) {
+    if (busy) return;
+    if (fromEditor) setError("");
+    void perform(
+      async () => {
+        await request(
+          `/categories/${item.id}?version=${item.version}`,
+          nothing,
+          "DELETE",
+        );
+        if (fromEditor) closeEditor();
+        await reload();
+        onCategoryChanged(item.scope === "shared" ? "archived" : "deleted");
+      },
+      fromEditor ? setError : undefined,
+    );
+  }
+
+  function restoreCategory(item: Item, fromEditor = false) {
+    if (busy) return;
+    if (fromEditor) setError("");
+    void perform(
+      async () => {
+        await request(`/categories/${item.id}`, itemSchema, "PUT", {
+          archived: false,
+          version: item.version,
+          name: item.name,
+          icon: item.icon,
+        });
+        if (fromEditor) closeEditor();
+        await reload();
+        onCategoryChanged("restored");
+      },
+      fromEditor ? setError : undefined,
+    );
+  }
 
   return (
     <div className="catalog-layout">
@@ -1414,35 +1496,57 @@ function CatalogEditor({
                       aria-hidden="true"
                     />
                   </button>
-                  <button
-                    type="button"
-                    className="icon-button danger"
-                    aria-label={`${t.remove}: ${categoryName(item, t)}`}
-                    title={t.remove}
-                    disabled={busy}
-                    onClick={() => {
-                      if (
-                        !window.confirm(
-                          `${t.confirmDeleteCategory}\n${categoryName(item, t)}`,
-                        )
-                      )
-                        return;
-                      void perform(async () => {
-                        await request(
-                          `/categories/${item.id}?version=${item.version}`,
-                          nothing,
-                          "DELETE",
-                        );
-                        await reload();
-                      });
-                    }}
-                  >
-                    <Trash2 size={20} strokeWidth={1.8} aria-hidden="true" />
-                  </button>
+                  {item.scope === "shared" && item.archived ? (
+                    <button
+                      type="button"
+                      className="icon-button"
+                      aria-label={`${t.restoreCategory}: ${categoryName(item, t)}`}
+                      title={t.restoreCategory}
+                      disabled={busy}
+                      onClick={() => restoreCategory(item)}
+                    >
+                      <ArchiveRestore
+                        size={20}
+                        strokeWidth={1.8}
+                        aria-hidden="true"
+                      />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className={
+                        item.scope === "shared"
+                          ? "icon-button"
+                          : "icon-button danger"
+                      }
+                      aria-label={`${item.scope === "shared" ? t.archiveCategory : t.remove}: ${categoryName(item, t)}`}
+                      title={
+                        item.scope === "shared"
+                          ? t.archiveCategory
+                          : t.removeCategoryWithRecords
+                      }
+                      disabled={busy}
+                      onClick={() => removeCategory(item)}
+                    >
+                      {item.scope === "shared" ? (
+                        <Archive
+                          size={20}
+                          strokeWidth={1.8}
+                          aria-hidden="true"
+                        />
+                      ) : (
+                        <Trash2
+                          size={20}
+                          strokeWidth={1.8}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </button>
+                  )}
                 </div>
               )}
             </div>
-            {item.scope === "mine" && (
+            {(item.scope === "mine" || item.scope === "shared") && (
               <CategoryLimit
                 item={item}
                 defaultCurrency={defaultCurrency}
@@ -1465,6 +1569,20 @@ function CatalogEditor({
           busy={busy}
           error={error}
           onClose={closeEditor}
+          onDelete={
+            editing && !(editing.scope === "shared" && editing.archived)
+              ? () => removeCategory(editing, true)
+              : undefined
+          }
+          onRestore={
+            editing?.scope === "shared" && editing.archived
+              ? () => restoreCategory(editing, true)
+              : undefined
+          }
+          deleteLabel={
+            editing?.scope === "shared" ? t.archiveCategory : undefined
+          }
+          archiveInsteadOfDelete={editing?.scope === "shared"}
           onSave={(name, icon) => {
             setError("");
             void perform(async () => {

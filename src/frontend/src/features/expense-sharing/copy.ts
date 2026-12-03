@@ -2,6 +2,7 @@ export const sharingCopy = {
   uk: {
     title: "Спільний доступ",
     scope: "Чиї витрати показувати",
+    incomeScope: "Чиї доходи показувати",
     both: "Обидва",
     categoryScope: "Належність категорій",
     shared: "Спільні",
@@ -31,6 +32,7 @@ export const sharingCopy = {
   en: {
     title: "Sharing",
     scope: "Whose expenses to show",
+    incomeScope: "Whose income to show",
     both: "Both",
     categoryScope: "Category ownership",
     shared: "Shared",
@@ -60,6 +62,9 @@ export const sharingCopy = {
 };
 
 export type ExpenseScope = "both" | "mine" | "partner";
+
+export const incomeScopes = ["mine", "partner"] as const;
+export type IncomeScope = (typeof incomeScopes)[number];
 
 export const categoryScopes = ["mine", "partner", "shared"] as const;
 export type CategoryScope = (typeof categoryScopes)[number];

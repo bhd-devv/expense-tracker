@@ -178,7 +178,7 @@ public sealed partial class PostgresTests
         Assert.Equal(2, page.Items.Count);
         Assert.Empty((await stranger.GetFromJsonAsync<IncomePage>(categoryPath))!.Items);
         Assert.Empty((await browser.GetFromJsonAsync<IncomePage>($"{categoryPath}&from={date.AddDays(1):yyyy-MM-dd}"))!.Items);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await browser.DeleteAsync($"/api/income-categories/{category.Id}?version={category.Version}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.DeleteAsync($"/api/income-categories/{category.Id}?version={category.Version}")).StatusCode);
         var path = $"/api/incomes/{income.Id}";
         var edit = new IncomeInput("0.15", category.Id, "Updated", income.Date, income.Version);
         Assert.Equal(HttpStatusCode.NotFound, (await stranger.PutAsJsonAsync(path, edit)).StatusCode);
@@ -191,8 +191,16 @@ public sealed partial class PostgresTests
         (await browser.DeleteAsync(path + $"?version={updated.Version}")).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Conflict, (await browser.PostAsJsonAsync("/api/incomes", input)).StatusCode);
         var remaining = Assert.Single((await browser.GetFromJsonAsync<IncomePage>(categoryPath))!.Items);
-        (await browser.DeleteAsync($"/api/incomes/{remaining.Id}?version={remaining.Version}")).EnsureSuccessStatusCode();
-        (await browser.DeleteAsync($"/api/income-categories/{category.Id}?version={category.Version}")).EnsureSuccessStatusCode();
+        var categoryUrl = $"/api/income-categories/{category.Id}?version={category.Version}";
+        Assert.Equal(HttpStatusCode.NoContent, (await browser.DeleteAsync(categoryUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await browser.DeleteAsync(categoryUrl)).StatusCode);
+        Assert.Empty((await browser.GetFromJsonAsync<IncomePage>(categoryPath))!.Items);
+        Assert.Empty((await browser.GetFromJsonAsync<ReportDto>($"/api/income-reports?categoryId={category.Id}"))!.Categories);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<Database>();
+        Assert.True((await db.IncomeCategories.SingleAsync(x => x.Id == category.Id)).Deleted);
+        Assert.True((await db.Incomes.SingleAsync(x => x.Id == income.Id)).Deleted);
+        Assert.True((await db.Incomes.SingleAsync(x => x.Id == remaining.Id)).Deleted);
         Assert.Equal(HttpStatusCode.Conflict, (await browser.PostAsJsonAsync("/api/income-categories", createCategory)).StatusCode);
         Assert.Equal(expenseReport, await browser.GetStringAsync("/api/reports"));
         Assert.Equal(expenseCatalog.Categories.Count, (await browser.GetFromJsonAsync<CatalogDto>("/api/catalog"))?.Categories.Count);

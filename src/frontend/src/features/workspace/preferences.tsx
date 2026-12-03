@@ -34,12 +34,14 @@ export default function Preferences({
   busy,
   onSave,
   logout,
+  showCurrency = true,
 }: {
   profile: Profile;
   t: Copy;
   busy: boolean;
   onSave: (value: Profile) => Promise<void>;
   logout: () => void;
+  showCurrency?: boolean;
 }) {
   const [value, setValue] = useState(profile);
   const [timeZones] = useState(() => [
@@ -114,21 +116,25 @@ export default function Preferences({
         </div>
       </fieldset>
       <fieldset className="settings-group">
-        <legend className="sr-only">{t.moneyAndTime}</legend>
-        <div className="form-grid">
-          <label>
-            {t.currency}
-            <select
-              value={value.currency}
-              onChange={(event) =>
-                setValue({ ...value, currency: event.target.value })
-              }
-            >
-              {currencies.map((currency) => (
-                <option key={currency}>{currency}</option>
-              ))}
-            </select>
-          </label>
+        <legend className="sr-only">
+          {showCurrency ? t.moneyAndTime : t.timezone}
+        </legend>
+        <div className={showCurrency ? "form-grid" : undefined}>
+          {showCurrency && (
+            <label>
+              {t.currency}
+              <select
+                value={value.currency}
+                onChange={(event) =>
+                  setValue({ ...value, currency: event.target.value })
+                }
+              >
+                {currencies.map((currency) => (
+                  <option key={currency}>{currency}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <label>
             {t.timezone}
             <select
@@ -145,7 +151,7 @@ export default function Preferences({
             </select>
           </label>
         </div>
-        <p className="hint">{t.currencyHint}</p>
+        {showCurrency && <p className="hint">{t.currencyHint}</p>}
       </fieldset>
       <fieldset className="settings-group">
         <legend className="sr-only">{t.inputMode}</legend>

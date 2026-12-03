@@ -1134,6 +1134,243 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/planner": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          scope?: string;
+          search?: string;
+          page?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["PlannerDto"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/planner/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["PlannerItemDto"];
+          };
+        };
+      };
+    };
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["PlannerInput"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["PlannerItemDto"];
+          };
+        };
+      };
+    };
+    post?: never;
+    delete: {
+      parameters: {
+        query: {
+          version: number;
+        };
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description No Content */
+        204: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content?: never;
+        };
+      };
+    };
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/planner/{id}/completion": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["PlannerCompletion"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["PlannerItemDto"];
+          };
+        };
+      };
+    };
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/planner/draft": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["PlannerDraftRequest"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["PlannerDraftDto"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/planner/draft/audio": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["PlannerDraftDto"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/expense-view": {
     parameters: {
       query?: never;
@@ -1714,6 +1951,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
+    /** @description Lists personal income for scope mine (default) or partner (active connection required). */
     get: {
       parameters: {
         query?: {
@@ -1778,6 +2016,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
+    /** @description Reports income for scope mine (default) or partner (active connection required). */
     get: {
       parameters: {
         query?: {
@@ -2112,6 +2351,8 @@ export interface components {
       version: number;
       /** Format: uuid */
       expenseId: null | string;
+      /** @default text */
+      inputKind: string;
     };
     DraftEditRequest: {
       amount: null | string;
@@ -2230,6 +2471,68 @@ export interface components {
     };
     LoginRequest: {
       initData: string;
+    };
+    PlannerCompletion: {
+      done: boolean;
+      /** Format: int32 */
+      version: number;
+    };
+    PlannerCounts: {
+      /** Format: int32 */
+      today: number;
+      /** Format: int32 */
+      overdue: number;
+      /** Format: int32 */
+      done: number;
+    };
+    PlannerDraftDto: {
+      title: string;
+      notes: string;
+      priority: string;
+      /** Format: date */
+      dueDate: null | string;
+      /** Format: time */
+      dueTime: null | string;
+      needsClarification: boolean;
+      transcript: string;
+    };
+    PlannerDraftRequest: {
+      text: string;
+    };
+    PlannerDto: {
+      /** Format: date */
+      today: string;
+      items: components["schemas"]["PlannerItemDto"][];
+      counts: components["schemas"]["PlannerCounts"];
+      hasMore: boolean;
+    };
+    PlannerInput: {
+      title: string;
+      notes: string;
+      priority: string;
+      /** Format: date */
+      dueDate: null | string;
+      /** Format: time */
+      dueTime: null | string;
+      notify: boolean;
+      /** Format: int32 */
+      version: number;
+    };
+    PlannerItemDto: {
+      /** Format: uuid */
+      id: string;
+      title: string;
+      notes: string;
+      priority: string;
+      /** Format: date */
+      dueDate: null | string;
+      /** Format: time */
+      dueTime: null | string;
+      notify: boolean;
+      noticeState: null | string;
+      status: string;
+      /** Format: int32 */
+      version: number;
     };
     PreferencesRequest: {
       language: string;

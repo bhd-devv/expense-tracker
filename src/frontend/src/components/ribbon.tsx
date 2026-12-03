@@ -65,13 +65,13 @@ export default function Ribbon({
 }) {
   if (!segments.length)
     return (
-      <div className="ribbon" data-empty aria-hidden="true">
+      <span className="ribbon" data-empty aria-hidden="true">
         <span />
-      </div>
+      </span>
     );
   return (
     <>
-      <div className="ribbon" aria-hidden="true">
+      <span className="ribbon" aria-hidden="true">
         {segments.map((segment) => (
           <span
             key={segment.key}
@@ -79,7 +79,7 @@ export default function Ribbon({
             style={{ flexGrow: Math.max(segment.percent, 1.5) }}
           />
         ))}
-      </div>
+      </span>
       {legend && (
         <span className="legend">
           {segments.map((segment) => (
@@ -94,5 +94,29 @@ export default function Ribbon({
         </span>
       )}
     </>
+  );
+}
+
+export function RibbonButton({
+  segments,
+  label,
+  onOpen,
+}: {
+  segments: ReturnType<typeof ribbonSegments>;
+  label: string;
+  onOpen: () => void;
+}) {
+  if (!segments.length) return <Ribbon segments={segments} />;
+  return (
+    <button
+      type="button"
+      className="hero-breakdown"
+      onClick={onOpen}
+      aria-label={`${label}: ${segments
+        .map((segment) => `${segment.name} ${Math.round(segment.percent)}%`)
+        .join(", ")}`}
+    >
+      <Ribbon segments={segments} />
+    </button>
   );
 }

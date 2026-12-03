@@ -96,3 +96,23 @@ export function SettingsIcon() {
     </Base>
   );
 }
+
+export function PlannerTodayIcon() {
+  return (
+    <Base>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="3.5" />
+      <path d="M7.5 3.5v3M16.5 3.5v3M3.5 9.5h17" />
+      <rect className="tint" x="9.5" y="12.5" width="5" height="4.5" rx="1.5" />
+    </Base>
+  );
+}
+
+export function PlannerListIcon() {
+  return (
+    <Base>
+      <rect x="4" y="3.5" width="16" height="17" rx="3.5" />
+      <path className="tint" d="M8.25 8.5h2v2h-2zM8.25 13.75h2v2h-2z" />
+      <path d="M13.5 9.5H16M13.5 14.75H16" />
+    </Base>
+  );
+}

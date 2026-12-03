@@ -1,3 +1,4 @@
+using ExpenseTracker.Api.Features.Planner;
 using Microsoft.EntityFrameworkCore;
 using ExpenseTracker.Api.Features.ExpenseSharing;
 using ExpenseTracker.Api.Features.Auth;
@@ -28,6 +29,7 @@ public sealed class Category
     public decimal? MonthlyLimit { get; set; }
     public string? LimitCurrency { get; set; }
     public bool Archived { get; set; }
+    public bool Deleted { get; set; }
     public int Version { get; set; } = 1;
 }
 
@@ -41,6 +43,7 @@ public sealed class Expense
     public string Description { get; set; } = "";
     public DateOnly Date { get; set; }
     public string Source { get; set; } = "mini_app";
+    public bool Deleted { get; set; }
     public int Version { get; set; } = 1;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 }
@@ -49,7 +52,6 @@ public sealed class IncomeCategory
 {
     public Guid Id { get; set; }
     public Guid UserId { get; set; }
-    public Guid? ConnectionId { get; set; }
     public string Name { get; set; } = "";
     public string Icon { get; set; } = "tags";
     public string CreateHash { get; set; } = "";
@@ -201,6 +203,7 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
     public DbSet<SavingsAccount> SavingsAccounts => Set<SavingsAccount>();
     public DbSet<SavingsEntry> SavingsEntries => Set<SavingsEntry>();
     public DbSet<RecurringTask> RecurringTasks => Set<RecurringTask>();
+    public DbSet<PlannerItem> PlannerItems => Set<PlannerItem>();
     public DbSet<TaskCompletion> TaskCompletions => Set<TaskCompletion>();
 
     // Serialize short mutations for an owner. Acquire two owner locks in a consistent order.
@@ -245,7 +248,6 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
         });
         model.Entity<IncomeCategory>(entity =>
         {
-            entity.HasIndex(x => x.ConnectionId);
             entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId);
             entity.Property(x => x.Name).HasMaxLength(60);
             entity.Property(x => x.Icon).HasMaxLength(60);
@@ -259,9 +261,22 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
             entity.Property(x => x.CreateHash).HasMaxLength(64);
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasIndex(x => new { x.UserId, x.Deleted, x.Date, x.Id });
-            entity.HasOne<IncomeCategory>().WithMany().HasForeignKey(x => x.CategoryId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<IncomeCategory>().WithMany().HasForeignKey(x => new { x.UserId, x.CategoryId })
+                .HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(t => t.HasCheckConstraint("positive_income_amount", "\"Amount\" > 0"));
+        });
+        model.Entity<PlannerItem>(entity =>
+        {
+            entity.HasKey(x => new { x.UserId, x.Id });
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId);
+            entity.Property(x => x.Title).HasMaxLength(120);
+            entity.Property(x => x.Notes).HasMaxLength(1000);
+            entity.Property(x => x.Priority).HasMaxLength(10);
+            entity.Property(x => x.NoticeState).HasMaxLength(12);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.HasIndex(x => x.NoticeAfter)
+                .HasFilter("\"Notify\" AND NOT \"Deleted\" AND \"CompletedAt\" IS NULL AND \"NoticeState\" IS NULL");
         });
         model.Entity<RecurringTask>(entity =>
         {

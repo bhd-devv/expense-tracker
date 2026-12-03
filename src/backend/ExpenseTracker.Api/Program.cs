@@ -12,6 +12,7 @@ using ExpenseTracker.Api.Features.ExpenseSharing;
 using ExpenseTracker.Api.Features.Users;
 using ExpenseTracker.Api.Features.Savings;
 using ExpenseTracker.Api.Features.Tasks;
+using ExpenseTracker.Api.Features.Planner;
 using ExpenseTracker.Api.Features.Incomes;
 using ExpenseTracker.Api.Infrastructure;
 using Microsoft.AspNetCore.Antiforgery;
@@ -62,6 +63,9 @@ try
     builder.Services.AddScoped<CatalogService>();
     builder.Services.AddScoped<SavingsService>();
     builder.Services.AddScoped<TaskService>();
+    builder.Services.AddScoped<PlannerService>();
+    builder.Services.AddScoped<PlannerDrafts>();
+    builder.Services.AddHostedService<PlannerNotifications>();
     builder.Services.AddScoped<IncomeService>();
     builder.Services.AddScoped<ExpenseService>();
     builder.Services.AddScoped<ExpenseSharingService>();
@@ -202,6 +206,7 @@ try
     app.MapAuth();
     var workspace = app.MapGroup("/api").RequireAuthorization("Browser").RequireRateLimiting("workspace");
     workspace.MapWorkspace();
+    workspace.MapPlanner();
     workspace.MapExpenseSharing();
     app.MapGroup("/api").RequireAuthorization("Browser").RequireRateLimiting("workspace").MapTasks();
     app.MapGroup("/api").RequireAuthorization("Browser").RequireRateLimiting("workspace").MapIncomes();

@@ -3,6 +3,14 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 072 — [Архівація спільних категорій](../.agents/changelog/072-shared-category-archive.md)
+- 071 — [Особисті доходи й категорії в партнерстві](../.agents/changelog/071-personal-income-ownership.md)
+- 070 — [Спільні ліміти категорій](../.agents/changelog/070-shared-category-limits.md)
+- 069 — [Вибір категорії й дати у фінансових формах](../.agents/changelog/069-finance-entry-fields.md)
+- 068 — [Деталі витрат за день](../.agents/changelog/068-expense-day-sheet.md)
+- 067 — [Статистика над списком доходів](../.agents/changelog/067-income-overview.md)
+- 066 — [Soft delete категорій, витрат і доходів](../.agents/changelog/066-finance-soft-delete.md)
+- 065 — [Планер разових справ у Telegram](../.agents/changelog/065-planner.md)
 - 064 — [Іконки завдань](../.agents/changelog/064-task-icons.md)
 - 063 — [Власний вибір завдання і паритет тем у трекері завдань](../.agents/changelog/063-task-picker-and-themes.md)
 - 062 — [Нижня навігація в трекері завдань і варіанти логотипів](../.agents/changelog/062-tasks-bottom-nav.md)

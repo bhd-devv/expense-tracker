@@ -12,60 +12,14 @@ import {
   Square,
 } from "lucide-react";
 import Money from "@/components/money";
-import DayList, { type DayRow } from "@/components/day-list";
-import Ribbon, { palette, ribbonSegments } from "@/components/ribbon";
-import { CategoryIcon } from "@/features/categories/category-icon";
+import DayList from "@/components/day-list";
+import { palette, RibbonButton, ribbonSegments } from "@/components/ribbon";
+import { expenseRows } from "@/features/expenses/expense-rows";
 import type { Expense, Item } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
-import { categoryName, records, type Copy, type Language } from "@/lib/i18n";
+import { records, type Copy, type Language } from "@/lib/i18n";
 
 type Report = components["schemas"]["ReportDto"];
-
-export function expenseRows({
-  items,
-  categories,
-  slots,
-  connected,
-  owners,
-  t,
-  onEdit,
-}: {
-  items: Expense[];
-  categories: Item[];
-  slots: Map<string, string>;
-  connected: boolean;
-  owners: { mine: string; partner: string };
-  t: Copy;
-  onEdit: (expense: Expense) => void;
-}): DayRow[] {
-  return items.map((expense) => {
-    const category = categories.find((c) => c.id === expense.categoryId);
-    return {
-      id: expense.id,
-      date: expense.date,
-      title: expense.description,
-      meta: (
-        <>
-          {category ? categoryName(category, t) : t.category}
-          {connected && (
-            <span
-              className="owner"
-              data-partner={expense.isPartner || undefined}
-            >
-              {expense.isPartner ? owners.partner : owners.mine}
-            </span>
-          )}
-        </>
-      ),
-      amount: expense.amount,
-      currency: expense.currency,
-      tile: <CategoryIcon icon={category?.icon} code={category?.code} />,
-      slot: slots.get(expense.categoryId),
-      openLabel: `${t.edit}: ${expense.description}`,
-      onOpen: expense.isPartner ? undefined : () => onEdit(expense),
-    };
-  });
-}
 
 function Composer({
   mode,
@@ -215,6 +169,7 @@ export default function Overview({
   onReports,
   onSavings,
   onAll,
+  onOpenDay,
   onEdit,
 }: {
   report: Report;
@@ -242,6 +197,7 @@ export default function Overview({
   onReports: () => void;
   onSavings: () => void;
   onAll: () => void;
+  onOpenDay: (date: string) => void;
   onEdit: (expense: Expense) => void;
 }) {
   const total = report.totals.find((row) => row.currency === currency) ??
@@ -275,20 +231,11 @@ export default function Overview({
                   lang={lang}
                 />
               </p>
-              {segments.length ? (
-                <button
-                  type="button"
-                  className="hero-breakdown"
-                  onClick={onReports}
-                  aria-label={`${t.reports}: ${segments
-                    .map((s) => `${s.name} ${Math.round(s.percent)}%`)
-                    .join(", ")}`}
-                >
-                  <Ribbon segments={segments} />
-                </button>
-              ) : (
-                <Ribbon segments={segments} />
-              )}
+              <RibbonButton
+                segments={segments}
+                label={t.reports}
+                onOpen={onReports}
+              />
             </>
           ) : (
             <div className="skeleton hero-skeleton" role="status">
@@ -368,6 +315,7 @@ export default function Overview({
             lang={lang}
             t={t}
             busy={busy}
+            onOpenDay={onOpenDay}
           />
         ) : (
           <div className="empty">

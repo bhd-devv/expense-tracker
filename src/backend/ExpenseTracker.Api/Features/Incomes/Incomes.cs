@@ -14,6 +14,7 @@ public sealed record IncomeInput(string Amount, Guid CategoryId, string Descript
 public sealed record CreateIncomeRequest(Guid RequestId, string Amount, Guid CategoryId, string Description, DateOnly? Date);
 public sealed record IncomeDto(Guid Id, string Amount, string Currency, Guid CategoryId, string Description, DateOnly Date, int Version, bool IsPartner = false);
 public sealed record IncomePage(IReadOnlyList<IncomeDto> Items, int Page, bool HasMore, string Total, string Currency, IReadOnlyList<ReportTotal>? Totals = null);
+// Keep ConnectionId so old clients attempting a shared write receive a conflict.
 public sealed record IncomeCategoryRequest(Guid RequestId, string Name, string Icon, int Version, Guid? ConnectionId = null);
 
 public sealed class IncomeService(Database db, TimeProvider clock, Partnerships partnerships)
@@ -23,11 +24,11 @@ public sealed class IncomeService(Database db, TimeProvider clock, Partnerships 
     private static IncomeDto View(Income x, User user, bool isPartner = false) =>
         new(x.Id, Rules.Money(x.Amount), user.Currency, x.CategoryId, x.Description, x.Date, x.Version, isPartner);
 
-    private static CatalogItemDto View(User user, IncomeCategory category, Guid? activeConnectionId)
+    private static CatalogItemDto View(User user, IncomeCategory category)
     {
-        var scope = Partnerships.CategoryScope(user.Id, category.UserId, category.ConnectionId, activeConnectionId);
-        return new(category.Id, category.Name, null, scope == "history", category.Version, category.Icon,
-            IsPartner: scope == "partner", Scope: scope);
+        var isPartner = category.UserId != user.Id;
+        return new(category.Id, category.Name, null, false, category.Version, category.Icon,
+            IsPartner: isPartner, Scope: isPartner ? "partner" : "mine");
     }
 
     public async Task<CatalogDto> Categories(User user, CancellationToken ct)
@@ -35,48 +36,43 @@ public sealed class IncomeService(Database db, TimeProvider clock, Partnerships 
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
         var connection = await partnerships.FindConnection(user, ct);
         var partnerId = connection?.Partner.Id;
-        var connectionId = connection?.Id;
-        var ownRecords = db.Incomes.Where(x => x.UserId == user.Id && !x.Deleted).Select(x => x.CategoryId);
-        var categories = await db.IncomeCategories.AsNoTracking().Where(x => !x.Deleted && (x.ConnectionId == null
-            ? x.UserId == user.Id || x.UserId == partnerId
-            : x.ConnectionId == connectionId || ownRecords.Contains(x.Id)))
+        var categories = await db.IncomeCategories.AsNoTracking()
+            .Where(x => !x.Deleted && (x.UserId == user.Id || x.UserId == partnerId))
             .OrderBy(x => x.Name).ThenBy(x => x.Id).ToArrayAsync(ct);
         await transaction.CommitAsync(ct);
-        return new(categories.Select(x => View(user, x, connectionId)).ToArray());
+        return new(categories.Select(x => View(user, x)).ToArray());
     }
 
-    private IQueryable<IncomeCategory> ManageableCategories(User user, Guid? connectionId) => db.IncomeCategories
-        .Where(x => x.ConnectionId == null ? x.UserId == user.Id : x.ConnectionId == connectionId);
+    private IQueryable<IncomeCategory> OwnedCategories(User user) => db.IncomeCategories.Where(x => x.UserId == user.Id);
 
     public async Task<CatalogItemDto> SaveCategory(User user, Guid? id, IncomeCategoryRequest input, CancellationToken ct)
     {
+        if (input.ConnectionId is not null) throw new ApiError("conflict", 409);
         var name = Rules.Text(input.Name, 60);
         if (!CategoryIcons.Contains(input.Icon)) throw new ApiError("invalid_icon");
-        var hash = input.ConnectionId is { } requestedConnection ? Hash(name, input.Icon, requestedConnection) : Hash(name, input.Icon);
-        var (locked, connection) = await partnerships.LockConnection(user, ct);
-        await using var transaction = locked;
+        var hash = Hash(name, input.Icon);
+        await using var transaction = await db.LockUser(user, ct);
         IncomeCategory category;
         if (id is null)
         {
-            if (input.ConnectionId is not null && input.ConnectionId != connection?.Id) throw new ApiError("conflict", 409);
             if (input.RequestId == Guid.Empty) throw new ApiError("invalid_request_id");
             var previous = await db.IncomeCategories.SingleOrDefaultAsync(x => x.Id == input.RequestId, ct);
             if (previous is not null)
             {
                 if (previous.UserId != user.Id || previous.Deleted || previous.CreateHash != hash) throw new ApiError("conflict", 409);
-                return View(user, previous, connection?.Id);
+                return View(user, previous);
             }
-            if (await ManageableCategories(user, connection?.Id).CountAsync(x => x.ConnectionId == input.ConnectionId && !x.Deleted, ct) >= 50) throw new ApiError("catalog_limit");
-            category = new() { Id = input.RequestId, UserId = user.Id, ConnectionId = input.ConnectionId, CreateHash = hash };
+            if (await OwnedCategories(user).CountAsync(x => !x.Deleted, ct) >= 50) throw new ApiError("catalog_limit");
+            category = new() { Id = input.RequestId, UserId = user.Id, CreateHash = hash };
             db.Add(category);
         }
         else
         {
-            category = await ManageableCategories(user, connection?.Id).SingleOrDefaultAsync(x => x.Id == id && !x.Deleted, ct)
+            category = await OwnedCategories(user).SingleOrDefaultAsync(x => x.Id == id && !x.Deleted, ct)
                 ?? throw new ApiError("not_found", 404);
             if (category.Version != input.Version)
             {
-                if (category.Version == input.Version + 1 && category.Name == name && category.Icon == input.Icon) return View(user, category, connection?.Id);
+                if (category.Version == input.Version + 1 && category.Name == name && category.Icon == input.Icon) return View(user, category);
                 throw new ApiError("conflict", 409);
             }
             category.Version++;
@@ -85,18 +81,18 @@ public sealed class IncomeService(Database db, TimeProvider clock, Partnerships 
         category.Icon = input.Icon;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return View(user, category, connection?.Id);
+        return View(user, category);
     }
 
     public async Task DeleteCategory(User user, Guid id, int version, CancellationToken ct)
     {
-        var (locked, connection) = await partnerships.LockConnection(user, ct);
-        await using var transaction = locked;
-        var category = await ManageableCategories(user, connection?.Id).SingleOrDefaultAsync(x => x.Id == id, ct)
+        await using var transaction = await db.LockUser(user, ct);
+        var category = await OwnedCategories(user).SingleOrDefaultAsync(x => x.Id == id, ct)
             ?? throw new ApiError("not_found", 404);
         if (category.Deleted && category.Version == version + 1) return;
         if (category.Deleted || category.Version != version) throw new ApiError("conflict", 409);
-        if (await db.Incomes.AnyAsync(x => x.CategoryId == id && !x.Deleted, ct)) throw new ApiError("income_category_in_use");
+        await db.Incomes.Where(x => x.UserId == user.Id && x.CategoryId == id && !x.Deleted)
+            .ExecuteUpdateAsync(set => set.SetProperty(x => x.Deleted, true).SetProperty(x => x.Version, x => x.Version + 1), ct);
         category.Deleted = true;
         category.Version++;
         await db.SaveChangesAsync(ct);
@@ -108,60 +104,46 @@ public sealed class IncomeService(Database db, TimeProvider clock, Partnerships 
     {
         if (page is < 0 or > 100000 || from > to) throw new ApiError("invalid_filter");
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
-        var sharing = await Sharing(user, scope, ct);
-        var query = Filter(user, from, to, categoryId, sharing);
-        var rows = await query.GroupBy(x => x.UserId).Select(g => new { UserId = g.Key, Amount = g.Sum(x => x.Amount), Count = g.Count() }).ToArrayAsync(ct);
-        var totals = rows.GroupBy(x => Currency(user, sharing, x.UserId)).OrderBy(x => x.Key != user.Currency).ThenBy(x => x.Key)
-            .Select(g => new ReportTotal(g.Key, Rules.Money(g.Sum(x => x.Amount)), g.Sum(x => x.Count))).ToArray();
+        var owner = await ReadOwner(user, scope, ct);
+        var query = Filter(user, owner.Id, from, to, categoryId);
+        var summary = await query.GroupBy(x => x.UserId)
+            .Select(g => new { Amount = g.Sum(x => x.Amount), Count = g.Count() }).SingleOrDefaultAsync(ct);
+        var total = Rules.Money(summary?.Amount ?? 0);
+        ReportTotal[] totals = summary is null ? [] : [new(owner.Currency, total, summary.Count)];
         var items = await query.OrderByDescending(x => x.Date).ThenByDescending(x => x.CreatedAt).ThenBy(x => x.Id)
             .Skip(page * 20).Take(21).ToArrayAsync(ct);
         await transaction.CommitAsync(ct);
-        return new(items.Take(20).Select(x => sharing is not null && x.UserId == sharing.Partner.Id
-            ? View(x, sharing.Partner, true) : View(x, user)).ToArray(), page, items.Length > 20,
-            totals.FirstOrDefault()?.Amount ?? Rules.Money(0), totals.FirstOrDefault()?.Currency ?? user.Currency, totals);
+        return new(items.Take(20).Select(x => View(x, owner, owner.Id != user.Id)).ToArray(),
+            page, items.Length > 20, total, owner.Currency, totals);
     }
 
-    private async Task<FinanceSharingFilter?> Sharing(User user, string? scope, CancellationToken ct)
+    private async Task<User> ReadOwner(User user, string? scope, CancellationToken ct)
     {
-        if (scope is not (null or "mine" or "partner" or "both")) throw new ApiError("invalid_filter");
-        if (scope is null or "mine") return null;
-        var connection = await partnerships.FindConnection(user, ct);
-        if (scope == "partner" && connection is null) throw new ApiError("not_found", 404);
-        return connection is null ? null : new(connection, scope == "both");
+        if (scope is null or "mine") return user;
+        if (scope != "partner") throw new ApiError("invalid_filter");
+        return (await partnerships.FindConnection(user, ct))?.Partner ?? throw new ApiError("not_found", 404);
     }
 
-    private IQueryable<Income> Filter(User user, DateOnly? from, DateOnly? to, Guid? categoryId, FinanceSharingFilter? sharing)
+    private IQueryable<Income> Filter(User user, Guid ownerId, DateOnly? from, DateOnly? to, Guid? categoryId)
     {
         var (monthFrom, monthTo) = Rules.MonthBounds(Rules.Today(user, clock));
-        var incomes = db.Incomes.AsNoTracking().Where(x => !x.Deleted && x.Date >= monthFrom && x.Date <= monthTo
+        return db.Incomes.AsNoTracking().Where(x => x.UserId == ownerId && !x.Deleted && x.Date >= monthFrom && x.Date <= monthTo
             && (from == null || x.Date >= from) && (to == null || x.Date <= to) && (categoryId == null || x.CategoryId == categoryId));
-        if (sharing is null) return incomes.Where(x => x.UserId == user.Id);
-
-        var partnerId = sharing.Partner.Id;
-        var includeOwn = sharing.IncludeOwn;
-        var activeConnectionId = sharing.Connection.Id;
-        var visibleCategories = db.IncomeCategories.Where(x => x.ConnectionId == null || x.ConnectionId == activeConnectionId).Select(x => x.Id);
-        return incomes.Where(x => (includeOwn && x.UserId == user.Id)
-            || (x.UserId == partnerId && visibleCategories.Contains(x.CategoryId)));
     }
-
-    private static string Currency(User user, FinanceSharingFilter? sharing, Guid ownerId) =>
-        sharing is not null && ownerId == sharing.Partner.Id ? sharing.Partner.Currency : user.Currency;
 
     public async Task<ReportDto> Report(User user, DateOnly? from, DateOnly? to, Guid? categoryId, CancellationToken ct, string? scope = null)
     {
         if (from > to) throw new ApiError("invalid_filter");
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.RepeatableRead, ct);
-        var sharing = await Sharing(user, scope, ct);
-        var rows = await Filter(user, from, to, categoryId, sharing).GroupBy(x => new { x.UserId, x.CategoryId })
-            .Select(g => new { g.Key.UserId, g.Key.CategoryId, Amount = g.Sum(x => x.Amount), Count = g.Count() }).ToArrayAsync(ct);
+        var owner = await ReadOwner(user, scope, ct);
+        var rows = await Filter(user, owner.Id, from, to, categoryId).GroupBy(x => x.CategoryId)
+            .Select(g => new { CategoryId = g.Key, Amount = g.Sum(x => x.Amount), Count = g.Count() })
+            .OrderByDescending(x => x.Amount).ThenBy(x => x.CategoryId).ToArrayAsync(ct);
         await transaction.CommitAsync(ct);
-        var grouped = rows.GroupBy(x => Currency(user, sharing, x.UserId)).OrderBy(x => x.Key != user.Currency).ThenBy(x => x.Key).ToArray();
-        return new(grouped.Select(g => new ReportTotal(g.Key, Rules.Money(g.Sum(x => x.Amount)), g.Sum(x => x.Count))).ToArray(),
-            grouped.SelectMany(g => g.GroupBy(x => x.CategoryId)
-                .Select(category => new { category.Key, Amount = category.Sum(x => x.Amount), Count = category.Sum(x => x.Count) })
-                .OrderByDescending(x => x.Amount).ThenBy(x => x.Key)
-                .Select(x => new ReportRow(g.Key, x.Key, Rules.Money(x.Amount), x.Count))).ToArray());
+        if (rows.Length == 0) return new([], []);
+        var currency = owner.Currency;
+        return new([new(currency, Rules.Money(rows.Sum(x => x.Amount)), rows.Sum(x => x.Count))],
+            rows.Select(x => new ReportRow(currency, x.CategoryId, Rules.Money(x.Amount), x.Count)).ToArray());
     }
 
     public async Task<IncomeDto> Create(User user, CreateIncomeRequest input, CancellationToken ct)
@@ -236,9 +218,7 @@ public sealed class IncomeService(Database db, TimeProvider clock, Partnerships 
 
     private async Task RequireCategory(User user, Guid id, CancellationToken ct)
     {
-        var activeConnection = partnerships.ActiveConnection(user.Id);
-        if (!await db.IncomeCategories.AnyAsync(x => x.Id == id && !x.Deleted && (x.ConnectionId == null
-            ? x.UserId == user.Id : activeConnection.Contains(x.ConnectionId.Value)), ct)) throw new ApiError("invalid_category");
+        if (!await OwnedCategories(user).AnyAsync(x => x.Id == id && !x.Deleted, ct)) throw new ApiError("invalid_category");
     }
 }
 
@@ -258,9 +238,11 @@ public static class IncomeEndpoints
             return Results.NoContent();
         });
         group.MapGet("/incomes", async (DateOnly? from, DateOnly? to, Guid? categoryId, int? page, string? scope, HttpContext context, UserService users, IncomeService incomes, CancellationToken ct) =>
-            await incomes.List(await users.Current(context, ct), from, to, categoryId, page ?? 0, ct, scope));
+            await incomes.List(await users.Current(context, ct), from, to, categoryId, page ?? 0, ct, scope))
+            .WithDescription("Lists personal income for scope mine (default) or partner (active connection required).");
         group.MapGet("/income-reports", async (DateOnly? from, DateOnly? to, Guid? categoryId, string? scope, HttpContext context, UserService users, IncomeService incomes, CancellationToken ct) =>
-            await incomes.Report(await users.Current(context, ct), from, to, categoryId, ct, scope));
+            await incomes.Report(await users.Current(context, ct), from, to, categoryId, ct, scope))
+            .WithDescription("Reports income for scope mine (default) or partner (active connection required).");
         group.MapPost("/incomes", async (CreateIncomeRequest input, HttpContext context, UserService users, IncomeService incomes, CancellationToken ct) =>
             await incomes.Create(await users.Current(context, ct), input, ct));
         group.MapPut("/incomes/{id:guid}", async (Guid id, IncomeInput input, HttpContext context, UserService users, IncomeService incomes, CancellationToken ct) =>

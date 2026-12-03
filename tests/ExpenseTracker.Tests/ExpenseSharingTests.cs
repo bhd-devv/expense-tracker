@@ -5,6 +5,7 @@ using ExpenseTracker.Api.Features.Expenses;
 using ExpenseTracker.Api.Features.ExpenseSharing;
 using ExpenseTracker.Api.Features.Users;
 using ExpenseTracker.Api.Features.Incomes;
+using ExpenseTracker.Api.Features.Reports;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -12,6 +13,61 @@ namespace ExpenseTracker.Tests;
 
 public sealed partial class PostgresTests
 {
+    [PostgresFact]
+    public async Task SharedCategoryLimitCanBeManagedByEitherPartnerAndCountsBothContributions()
+    {
+        await using var factory = await Factory();
+        var id = Random.Shared.NextInt64(10_000_000_000, 90_000_000_000);
+        using var first = await Browser(factory, id);
+        using var second = await Browser(factory, id + 1);
+        using var stranger = await Browser(factory, id + 2);
+        var invite = await NewSharingInvite(first);
+        var accepted = await second.PostAsJsonAsync("/api/expense-sharing/accept", new AcceptSharingInvitation(invite.Code));
+        accepted.EnsureSuccessStatusCode();
+        var connection = (await accepted.Content.ReadFromJsonAsync<SharingStatus>())?.ConnectionId ?? throw new InvalidOperationException();
+        var personal = await CreateSharedTestCategory(first, "Personal budget", "tags");
+        var shared = await CreateSharedTestCategory(first, "Joint budget", "tags", connection);
+        var path = $"/api/categories/{shared.Id}/limit";
+        var create = new CategoryLimitRequest("30", "UAH", shared.Version);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await second.PutAsJsonAsync($"/api/categories/{personal.Id}/limit", create)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.PutAsJsonAsync(path, create)).StatusCode);
+        var set = await second.PutAsJsonAsync(path, create);
+        set.EnsureSuccessStatusCode();
+        shared = await set.Content.ReadFromJsonAsync<CatalogItemDto>() ?? throw new InvalidOperationException();
+        Assert.Equal("shared", shared.Scope);
+        Assert.Equal("30", shared.Limit?.Amount);
+        Assert.Equal(HttpStatusCode.Conflict, (await first.PutAsJsonAsync(path, create)).StatusCode);
+
+        await SharedTestExpense(first, "First partner", shared.Id);
+        await SharedTestExpense(second, "Second partner", shared.Id);
+        foreach (var browser in new[] { first, second })
+        {
+            var view = await ReadExpenseView(browser);
+            var limit = Assert.Single(view.Catalog.Categories, x => x.Id == shared.Id).Limit ?? throw new InvalidOperationException();
+            Assert.Equal("25", limit.Spent);
+            Assert.Equal(83.3m, limit.UsedPercent);
+            Assert.False(limit.Exceeded);
+        }
+
+        var changed = await first.PutAsJsonAsync(path, new CategoryLimitRequest("20", "UAH", shared.Version));
+        changed.EnsureSuccessStatusCode();
+        shared = await changed.Content.ReadFromJsonAsync<CatalogItemDto>() ?? throw new InvalidOperationException();
+        Assert.Equal("25", shared.Limit?.Spent);
+        Assert.True(shared.Limit?.Exceeded);
+        var removed = await second.PutAsJsonAsync(path, new CategoryLimitRequest(null, null, shared.Version));
+        removed.EnsureSuccessStatusCode();
+        shared = await removed.Content.ReadFromJsonAsync<CatalogItemDto>() ?? throw new InvalidOperationException();
+        Assert.Null(shared.Limit);
+        Assert.Null(Assert.Single((await ReadExpenseView(first)).Catalog.Categories, x => x.Id == shared.Id).Limit);
+
+        (await first.DeleteAsync($"/api/expense-sharing/connection/{connection}")).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.NotFound, (await second.PutAsJsonAsync(path,
+            new CategoryLimitRequest("50", "UAH", shared.Version))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await first.PutAsJsonAsync(path,
+            new CategoryLimitRequest("50", "UAH", shared.Version))).StatusCode);
+    }
+
     [PostgresFact]
     public async Task PartnershipKeepsPersonalCategoriesSeparateAndAttributesSharedExpenses()
     {
@@ -53,8 +109,8 @@ public sealed partial class PostgresTests
         Assert.Equal("mine", Assert.Single(combined.Catalog.Categories, x => x.Id == unique.Id).Scope);
         Assert.Equal("partner", Assert.Single(combined.Catalog.Categories, x => x.Id == partnerOnly.Id).Scope);
         var partnerCatalog = await partner.GetFromJsonAsync<CatalogDto>("/api/catalog") ?? throw new InvalidOperationException();
-        Assert.Equal(2, partnerCatalog.Categories.Count);
-        Assert.DoesNotContain(partnerCatalog.Categories, x => x.Name == unique.Name);
+        Assert.Equal(4, partnerCatalog.Categories.Count);
+        Assert.Equal("partner", Assert.Single(partnerCatalog.Categories, x => x.Id == unique.Id).Scope);
         Assert.Equal(own.Id, Assert.Single((await ReadExpenseView(partner, "?scope=partner")).Page.Items).Id);
         Assert.Equal(other.Id, Assert.Single((await ReadExpenseView(partner, "?scope=mine")).Page.Items).Id);
         Assert.Equal(own.Id, Assert.Single((await ReadExpenseView(issuer, $"?categoryId={own.CategoryId}")).Page.Items).Id);
@@ -81,7 +137,44 @@ public sealed partial class PostgresTests
         Assert.Equal(firstShared.Id, Assert.Single(sharedView.Page.Items, x => !x.IsPartner).Id);
         Assert.Equal(secondShared.Id, Assert.Single(sharedView.Page.Items, x => x.IsPartner).Id);
         Assert.All(sharedView.Report.Categories, row => Assert.Equal(shared.Id, row.CategoryId));
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await partner.DeleteAsync($"/api/categories/{shared.Id}?version={shared.Version}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.PutAsJsonAsync($"/api/categories/{shared.Id}",
+            new CatalogRequest("Outsider", false, shared.Version))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.DeleteAsync($"/api/categories/{shared.Id}?version={shared.Version}")).StatusCode);
+        var renamed = await issuer.PutAsJsonAsync($"/api/categories/{shared.Id}",
+            new CatalogRequest("Household", false, shared.Version, shared.Icon));
+        renamed.EnsureSuccessStatusCode();
+        shared = await renamed.Content.ReadFromJsonAsync<CatalogItemDto>() ?? throw new InvalidOperationException();
+        Assert.Equal("Household", Assert.Single((await ReadExpenseView(partner)).Catalog.Categories, x => x.Id == shared.Id).Name);
+        var limited = await issuer.PutAsJsonAsync($"/api/categories/{shared.Id}/limit",
+            new CategoryLimitRequest("50", "UAH", shared.Version));
+        limited.EnsureSuccessStatusCode();
+        shared = await limited.Content.ReadFromJsonAsync<CatalogItemDto>() ?? throw new InvalidOperationException();
+
+        var archivePath = $"/api/categories/{shared.Id}?version={shared.Version}";
+        (await partner.DeleteAsync(archivePath)).EnsureSuccessStatusCode();
+        (await partner.DeleteAsync(archivePath)).EnsureSuccessStatusCode();
+        var archived = Assert.Single((await ReadExpenseView(issuer)).Catalog.Categories, x => x.Id == shared.Id);
+        Assert.True(archived.Archived);
+        Assert.Equal(shared.Version + 1, archived.Version);
+        Assert.Equal("50", archived.Limit?.Amount);
+        Assert.Equal("25", archived.Limit?.Spent);
+        foreach (var browser in new[] { issuer, partner })
+        {
+            var history = await ReadExpenseView(browser, $"?categoryId={shared.Id}");
+            Assert.True(Assert.Single(history.Catalog.Categories, x => x.Id == shared.Id).Archived);
+            Assert.Equal(2, history.Page.Items.Count);
+            await CannotConfirmExpense(browser, shared.Id);
+        }
+        var restored = await issuer.PutAsJsonAsync($"/api/categories/{shared.Id}",
+            new CatalogRequest(archived.Name, false, archived.Version, archived.Icon));
+        restored.EnsureSuccessStatusCode();
+        shared = await restored.Content.ReadFromJsonAsync<CatalogItemDto>() ?? throw new InvalidOperationException();
+        Assert.False(shared.Archived);
+        Assert.Equal("50", shared.Limit?.Amount);
+        Assert.False(Assert.Single((await ReadExpenseView(partner)).Catalog.Categories, x => x.Id == shared.Id).Archived);
+        var afterRestore = await SharedTestExpense(partner, "After restore", shared.Id);
+        Assert.Contains((await ReadExpenseView(issuer, $"?categoryId={shared.Id}")).Page.Items,
+            x => x.Id == afterRestore.Id);
 
         (await stranger.DeleteAsync($"/api/expense-sharing/connection/{connection}")).EnsureSuccessStatusCode();
         Assert.Equal(connection, (await ReadExpenseView(issuer)).ConnectionId);
@@ -98,7 +191,7 @@ public sealed partial class PostgresTests
     }
 
     [PostgresFact]
-    public async Task PartnershipIncomeCategoriesAreReadableAndSharedContributionsRemainOwned()
+    public async Task PartnershipIncomeAndCategoriesAreSeparatedByOwner()
     {
         await using var factory = await Factory();
         var id = Random.Shared.NextInt64(10_000_000_000, 90_000_000_000);
@@ -108,34 +201,50 @@ public sealed partial class PostgresTests
         var accepted = await second.PostAsJsonAsync("/api/expense-sharing/accept", new AcceptSharingInvitation(invite.Code));
         accepted.EnsureSuccessStatusCode();
         var connection = (await accepted.Content.ReadFromJsonAsync<SharingStatus>())?.ConnectionId ?? throw new InvalidOperationException();
+        var profile = await second.GetFromJsonAsync<ProfileDto>("/api/profile") ?? throw new InvalidOperationException();
+        (await second.PutAsJsonAsync("/api/profile", new PreferencesRequest(profile.Language, profile.Theme, profile.TimeZone,
+            "EUR", profile.AiConsent, profile.Version))).EnsureSuccessStatusCode();
         var personalCatalog = await first.GetFromJsonAsync<CatalogDto>("/api/income-categories") ?? throw new InvalidOperationException();
         var partnerCategory = Assert.Single(personalCatalog.Categories, x => x.Scope == "partner");
-        Assert.Single(personalCatalog.Categories, x => x.Scope == "mine");
-        var partnerPage = await first.GetFromJsonAsync<IncomePage>($"/api/incomes?categoryId={partnerCategory.Id}&scope=partner")
+        var ownCategory = Assert.Single(personalCatalog.Categories, x => x.Scope == "mine");
+        Assert.Equal(2, personalCatalog.Categories.Count);
+        var partnerPage = await first.GetFromJsonAsync<IncomePage>("/api/incomes?scope=partner")
             ?? throw new InvalidOperationException();
-        Assert.True(Assert.Single(partnerPage.Items).IsPartner);
+        var partnerIncome = Assert.Single(partnerPage.Items);
+        Assert.True(partnerIncome.IsPartner);
+        Assert.Equal(partnerCategory.Id, partnerIncome.CategoryId);
+        Assert.Equal("EUR", partnerPage.Currency);
+        var ownPage = await first.GetFromJsonAsync<IncomePage>("/api/incomes?scope=mine") ?? throw new InvalidOperationException();
+        Assert.Equal(ownCategory.Id, Assert.Single(ownPage.Items).CategoryId);
+        Assert.Equal("UAH", ownPage.Currency);
+        Assert.False(Assert.Single(ownPage.Items).IsPartner);
+        var report = await first.GetFromJsonAsync<ReportDto>($"/api/income-reports?scope=partner&categoryId={partnerCategory.Id}")
+            ?? throw new InvalidOperationException();
+        Assert.Equal(new ReportTotal("EUR", partnerPage.Total, 1), Assert.Single(report.Totals));
+        Assert.Equal(partnerCategory.Id, Assert.Single(report.Categories).CategoryId);
+        var ownReport = await first.GetFromJsonAsync<ReportDto>($"/api/income-reports?categoryId={partnerCategory.Id}")
+            ?? throw new InvalidOperationException();
+        Assert.Empty(ownReport.Categories);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await first.GetAsync("/api/incomes?scope=both")).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await first.GetAsync("/api/income-reports?scope=both")).StatusCode);
+
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await first.PostAsJsonAsync("/api/incomes",
             new CreateIncomeRequest(Guid.NewGuid(), "10", partnerCategory.Id, "Forbidden", null))).StatusCode);
-
-        var category = new IncomeCategoryRequest(Guid.NewGuid(), "Shared income", "tags", 0, connection);
-        (await first.PostAsJsonAsync("/api/income-categories", category)).EnsureSuccessStatusCode();
-        (await first.PostAsJsonAsync("/api/incomes", new CreateIncomeRequest(Guid.NewGuid(), "10", category.RequestId, "First", null))).EnsureSuccessStatusCode();
-        (await second.PostAsJsonAsync("/api/incomes", new CreateIncomeRequest(Guid.NewGuid(), "15", category.RequestId, "Second", null))).EnsureSuccessStatusCode();
-        var shared = await first.GetFromJsonAsync<IncomePage>($"/api/incomes?scope=both&categoryId={category.RequestId}")
-            ?? throw new InvalidOperationException();
-        Assert.Equal("25", shared.Total);
-        Assert.Equal("First", Assert.Single(shared.Items, x => !x.IsPartner).Description);
-        var other = Assert.Single(shared.Items, x => x.IsPartner);
-        Assert.Equal("Second", other.Description);
-        Assert.Equal(HttpStatusCode.NotFound, (await first.DeleteAsync($"/api/incomes/{other.Id}?version={other.Version}")).StatusCode);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await first.DeleteAsync($"/api/income-categories/{category.RequestId}?version=1")).StatusCode);
+        var sharedCategory = new IncomeCategoryRequest(Guid.NewGuid(), "Shared income", "tags", 0, connection);
+        Assert.Equal(HttpStatusCode.Conflict, (await first.PostAsJsonAsync("/api/income-categories", sharedCategory)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await first.PutAsJsonAsync($"/api/income-categories/{partnerCategory.Id}",
+            new IncomeCategoryRequest(partnerCategory.Id, "Changed", "tags", partnerCategory.Version))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await first.DeleteAsync($"/api/income-categories/{partnerCategory.Id}?version={partnerCategory.Version}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await first.DeleteAsync($"/api/incomes/{partnerIncome.Id}?version={partnerIncome.Version}")).StatusCode);
 
         (await second.DeleteAsync($"/api/expense-sharing/connection/{connection}")).EnsureSuccessStatusCode();
-        var history = await second.GetFromJsonAsync<IncomePage>($"/api/incomes?scope=both&categoryId={category.RequestId}")
+        Assert.Equal(HttpStatusCode.NotFound, (await first.GetAsync("/api/incomes?scope=partner")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await first.GetAsync("/api/income-reports?scope=partner")).StatusCode);
+        var catalogAfterDisconnect = await first.GetFromJsonAsync<CatalogDto>("/api/income-categories") ?? throw new InvalidOperationException();
+        Assert.Equal(ownCategory.Id, Assert.Single(catalogAfterDisconnect.Categories).Id);
+        var history = await second.GetFromJsonAsync<IncomePage>("/api/incomes")
             ?? throw new InvalidOperationException();
-        Assert.Equal(other.Id, Assert.Single(history.Items).Id);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await second.PostAsJsonAsync("/api/incomes",
-            new CreateIncomeRequest(Guid.NewGuid(), "10", category.RequestId, "Former partnership", null))).StatusCode);
+        Assert.Equal(partnerIncome.Id, Assert.Single(history.Items).Id);
     }
 
     [PostgresFact]

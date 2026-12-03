@@ -13,7 +13,7 @@ public sealed record ExpenseDto(Guid Id, string Amount, string Currency, string 
     Guid CategoryId, string Source, int Version, bool IsPartner = false);
 public sealed record ExpensePage(IReadOnlyList<ExpenseDto> Items, int Page, bool HasMore);
 public sealed record DraftDto(Guid Id, string Status, string? Amount, string Currency, string Description, string Transcript,
-    DateOnly Date, Guid? CategoryId, string? ErrorCode, int Version, Guid? ExpenseId);
+    DateOnly Date, Guid? CategoryId, string? ErrorCode, int Version, Guid? ExpenseId, string InputKind = "text");
 public sealed record CreateDraftRequest(Guid RequestId, string Text, string? Mode = null);
 public sealed record VersionRequest(int Version);
 public sealed record DraftEditRequest(string? Amount, string Currency, string Description, Guid? CategoryId, DateOnly Date, int Version);
@@ -25,7 +25,7 @@ public sealed class ExpenseService(Database db, TimeProvider clock, OpenRouter a
 
     public static DraftDto ViewDraft(Draft x, User user) => new(
         x.Id, x.Status, x.Amount is { } amount ? Rules.Money(amount) : null, user.Currency, x.Description,
-        x.Transcript, x.Date, x.CategoryId, x.ErrorCode, x.Version, x.ExpenseId);
+        x.Transcript, x.Date, x.CategoryId, x.ErrorCode, x.Version, x.ExpenseId, x.InputKind);
 
     public async Task<ExpensePage> List(User user, DateOnly? from, DateOnly? to, Guid? categoryId, int page, CancellationToken ct,
         FinanceSharingFilter? sharing = null, DateOnly? today = null)
@@ -42,14 +42,14 @@ public sealed class ExpenseService(Database db, TimeProvider clock, OpenRouter a
     private IQueryable<Expense> Filter(Guid userId, DateOnly today, DateOnly? from, DateOnly? to, Guid? categoryId, FinanceSharingFilter? sharing)
     {
         var (monthFrom, monthTo) = Rules.MonthBounds(today);
-        var expenses = db.Expenses.AsNoTracking().Where(x => x.Date >= monthFrom && x.Date <= monthTo
+        var expenses = db.Expenses.AsNoTracking().Where(x => !x.Deleted && x.Date >= monthFrom && x.Date <= monthTo
             && (from == null || x.Date >= from) && (to == null || x.Date <= to) && (categoryId == null || x.CategoryId == categoryId));
         if (sharing is null) return expenses.Where(x => x.UserId == userId);
 
         var partnerId = sharing.Partner.Id;
         var includeOwn = sharing.IncludeOwn;
         var activeConnectionId = sharing.Connection.Id;
-        var visibleCategories = db.Categories.Where(x => x.ConnectionId == null || x.ConnectionId == activeConnectionId).Select(x => x.Id);
+        var visibleCategories = db.Categories.Where(x => !x.Deleted && (x.ConnectionId == null || x.ConnectionId == activeConnectionId)).Select(x => x.Id);
         return expenses.Where(x => (includeOwn && x.UserId == userId)
             || (x.UserId == partnerId && visibleCategories.Contains(x.CategoryId)));
     }
@@ -74,7 +74,7 @@ public sealed class ExpenseService(Database db, TimeProvider clock, OpenRouter a
     }
 
     public async Task<Expense> Find(User user, Guid id, CancellationToken ct) =>
-        await db.Expenses.SingleOrDefaultAsync(x => x.UserId == user.Id && x.Id == id, ct) ?? throw new ApiError("not_found", 404);
+        await db.Expenses.SingleOrDefaultAsync(x => x.UserId == user.Id && x.Id == id && !x.Deleted, ct) ?? throw new ApiError("not_found", 404);
 
     public async Task<Draft> FindDraft(User user, Guid id, CancellationToken ct) =>
         await db.Drafts.SingleOrDefaultAsync(x => x.UserId == user.Id && x.Id == id, ct) ?? throw new ApiError("not_found", 404);
@@ -130,7 +130,7 @@ public sealed class ExpenseService(Database db, TimeProvider clock, OpenRouter a
             draft.Transcript = audio is null ? text : Rules.Text(result.Transcript, 2000);
             draft.Description = string.IsNullOrWhiteSpace(result.Description) ? draft.Transcript : Rules.Text(result.Description);
             draft.Amount = result.Amount is null ? null : Rules.Amount(result.Amount, currency);
-            draft.CategoryId = Guid.TryParse(result.CategoryId, out var category) && categories.Any(x => x.Id == category) ? category : null;
+            draft.CategoryId = result.CategoryId is { } categoryId && Guid.TryParse(categoryId, out var category) ? category : null;
             var unclearDate = result.DateNeedsClarification;
             if (result.Date is not null)
             {
@@ -151,8 +151,19 @@ public sealed class ExpenseService(Database db, TimeProvider clock, OpenRouter a
             logger?.LogWarning("Draft processing failed draftId={DraftId} code={Code} failure={Failure}",
                 draft.Id, draft.ErrorCode, JsonSerializer.Serialize(SafeError.Describe(error)));
         }
+        await using var resultTransaction = await db.LockUser(user, ct);
+        if (draft.CategoryId is { } suggested
+            && !await WritableCategories(user).AnyAsync(x => x.Id == suggested && !x.Archived, ct))
+        {
+            draft.CategoryId = null;
+            draft.ErrorCode ??= "needs_clarification";
+        }
         draft.Version++;
-        try { await db.SaveChangesAsync(ct); }
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            await resultTransaction.CommitAsync(ct);
+        }
         catch (DbUpdateConcurrencyException)
         {
             logger?.LogWarning("Draft processing result superseded draftId={DraftId}", draft.Id);
@@ -194,7 +205,8 @@ public sealed class ExpenseService(Database db, TimeProvider clock, OpenRouter a
     private IQueryable<Category> WritableCategories(User user)
     {
         var activeConnection = partnerships.ActiveConnection(user.Id);
-        return db.Categories.Where(x => x.ConnectionId == null ? x.UserId == user.Id : activeConnection.Contains(x.ConnectionId.Value));
+        return db.Categories.Where(x => !x.Deleted && (x.ConnectionId == null
+            ? x.UserId == user.Id : activeConnection.Contains(x.ConnectionId.Value)));
     }
 
     internal async Task Apply(User user, Expense expense, ExpenseInput input, CancellationToken ct)
@@ -229,9 +241,12 @@ public sealed class ExpenseService(Database db, TimeProvider clock, OpenRouter a
     public async Task Delete(User user, Guid id, int version, CancellationToken ct)
     {
         await using var transaction = await db.LockUser(user, ct);
-        var expense = await Find(user, id, ct);
-        if (expense.Version != version) throw new ApiError("conflict", 409);
-        db.Remove(expense);
+        var expense = await db.Expenses.SingleOrDefaultAsync(x => x.UserId == user.Id && x.Id == id, ct)
+            ?? throw new ApiError("not_found", 404);
+        if (expense.Deleted && expense.Version == version + 1) return;
+        if (expense.Deleted || expense.Version != version) throw new ApiError("conflict", 409);
+        expense.Deleted = true;
+        expense.Version++;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         logger?.LogInformation("Expense deleted expenseId={ExpenseId} userId={UserId}", id, user.Id);

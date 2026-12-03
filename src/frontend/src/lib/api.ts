@@ -123,6 +123,7 @@ export const draftSchema: z.ZodType<components["schemas"]["DraftDto"]> =
     errorCode: z.string().nullable(),
     version: z.number().int(),
     expenseId: id.nullable(),
+    inputKind: z.enum(["manual", "text", "voice"]).default("text"),
   });
 export const reportSchema: z.ZodType<components["schemas"]["ReportDto"]> =
   z.object({

@@ -82,6 +82,66 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                     b.ToTable("ExpenseSharingMembers");
                 });
 
+            modelBuilder.Entity("ExpenseTracker.Api.Features.Planner.PlannerItem", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("Deleted")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("DueAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<DateTimeOffset?>("NoticeAfter")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("NoticeAttempt")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("NoticeState")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
+
+                    b.Property<bool>("Notify")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer");
+
+                    b.HasKey("UserId", "Id");
+
+                    b.HasIndex("NoticeAfter")
+                        .HasFilter("\"Notify\" AND NOT \"Deleted\" AND \"CompletedAt\" IS NULL AND \"NoticeState\" IS NULL");
+
+                    b.ToTable("PlannerItems");
+                });
+
             modelBuilder.Entity("ExpenseTracker.Api.Infrastructure.AuthProof", b =>
                 {
                     b.Property<string>("Id")
@@ -109,6 +169,9 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
 
                     b.Property<Guid?>("ConnectionId")
                         .HasColumnType("uuid");
+
+                    b.Property<bool>("Deleted")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Icon")
                         .HasColumnType("text");
@@ -326,6 +389,9 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date");
 
+                    b.Property<bool>("Deleted")
+                        .HasColumnType("boolean");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasColumnType("text");
@@ -394,7 +460,7 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("CategoryId");
+                    b.HasIndex("UserId", "CategoryId");
 
                     b.HasIndex("UserId", "Deleted", "Date", "Id");
 
@@ -408,9 +474,6 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<Guid?>("ConnectionId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("CreateHash")
@@ -439,10 +502,6 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("Id");
-
-                    b.HasIndex("ConnectionId");
-
-                    b.HasIndex("UserId");
 
                     b.ToTable("IncomeCategories");
                 });
@@ -687,6 +746,15 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ExpenseTracker.Api.Features.Planner.PlannerItem", b =>
+                {
+                    b.HasOne("ExpenseTracker.Api.Infrastructure.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ExpenseTracker.Api.Infrastructure.Category", b =>
                 {
                     b.HasOne("ExpenseTracker.Api.Infrastructure.User", null)
@@ -740,15 +808,16 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
 
             modelBuilder.Entity("ExpenseTracker.Api.Infrastructure.Income", b =>
                 {
-                    b.HasOne("ExpenseTracker.Api.Infrastructure.IncomeCategory", null)
-                        .WithMany()
-                        .HasForeignKey("CategoryId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
-
                     b.HasOne("ExpenseTracker.Api.Infrastructure.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ExpenseTracker.Api.Infrastructure.IncomeCategory", null)
+                        .WithMany()
+                        .HasForeignKey("UserId", "CategoryId")
+                        .HasPrincipalKey("UserId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

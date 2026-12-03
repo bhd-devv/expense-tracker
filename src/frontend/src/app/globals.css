@@ -848,7 +848,7 @@ fieldset {
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-columns: repeat(4, var(--item));
+  grid-template-columns: repeat(var(--nav-slots, 4), var(--item));
   padding: 6px;
   border-radius: 999px;
   background: var(--glass-fill);
@@ -1201,21 +1201,57 @@ fieldset {
   font-size: 0.8125rem;
   font-weight: 500;
 }
-.day-head h3::first-letter {
+.day-head h3::first-letter,
+.day-trigger time::first-letter,
+.editor-dialog-bottom .dialog-top time::first-letter {
   text-transform: uppercase;
 }
 .day-head .money-currency {
   font-size: inherit;
 }
-.day ul {
+.day-trigger {
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 0;
+  background: transparent;
+  color: var(--secondary-text);
+  font-weight: 600;
+  text-align: start;
+}
+.day-trigger time,
+.editor-dialog-bottom .dialog-top time {
+  display: block;
+}
+.day-trigger-end {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.day-trigger-end svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.day-trigger:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.day-trigger:active:not(:disabled) {
+  background: var(--surface-active);
+}
+.day-trigger:focus-visible,
+.day-rows .row:focus-visible {
+  outline-offset: -2px;
+}
+.day-rows {
   margin: 0;
   padding: 0 0 4px;
   list-style: none;
 }
-.day li {
+.day-rows li {
   position: relative;
 }
-.day li + li::before {
+.day-rows li + li::before {
   content: "";
   position: absolute;
   inset: 0 0 auto 68px;
@@ -1919,6 +1955,88 @@ button.catalog-name.category-open {
   background: var(--panel);
 }
 
+.editor-dialog-bottom .editor-dialog-content {
+  max-height: min(
+    78dvh,
+    calc(
+      100dvh - 24px - env(safe-area-inset-top, 0px) -
+        env(safe-area-inset-bottom, 0px)
+    )
+  );
+}
+.editor-dialog-bottom .dialog-top {
+  padding-bottom: 8px;
+}
+.editor-dialog-bottom .editor-fields {
+  display: block;
+  padding-top: 0;
+}
+.editor-dialog-bottom .day-rows {
+  margin-inline: -8px;
+  padding-bottom: 0;
+}
+.editor-dialog-bottom .row {
+  padding-inline: 8px;
+  border-radius: var(--radius-control);
+}
+.editor-dialog-bottom .day-rows li + li::before {
+  inset-inline: 60px 8px;
+  pointer-events: none;
+}
+.editor-dialog-bottom .row-title {
+  display: block;
+  white-space: pre-wrap;
+}
+.editor-dialog-bottom .row-meta {
+  flex-wrap: wrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.expense-day-summary {
+  display: grid;
+  gap: 4px;
+  margin-bottom: 8px;
+  padding: 12px 14px;
+  border-radius: var(--radius-control);
+  background: var(--accent-soft);
+}
+.expense-day-summary-meta,
+.expense-day-totals {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 16px;
+  row-gap: 4px;
+}
+.expense-day-summary-meta {
+  justify-content: space-between;
+  color: var(--secondary-text);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.expense-day-totals {
+  font-size: 1.625rem;
+  font-weight: 650;
+  letter-spacing: -0.035em;
+}
+.expense-day-totals .money {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.expense-day-status {
+  padding-block: 12px;
+}
+.expense-day-more {
+  width: 100%;
+  margin-top: 8px;
+}
+.expense-day-more[aria-disabled="true"] {
+  cursor: wait;
+}
+html:has(.editor-dialog-bottom[open]) {
+  overflow: hidden;
+}
+
 /* ── Incomes & savings ──────────────────────────────────── */
 .income-workspace,
 .savings-page {
@@ -2349,7 +2467,7 @@ button.catalog-name.category-open {
   .filters {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .editor-dialog,
+  .editor-dialog:not(.editor-dialog-bottom),
   .icon-picker {
     width: calc(100% - 32px);
     max-width: 480px;
@@ -2360,6 +2478,11 @@ button.catalog-name.category-open {
   .icon-picker {
     max-width: 640px;
     padding-bottom: 16px;
+  }
+  .editor-dialog-bottom {
+    width: calc(100% - 32px);
+    max-width: 560px;
+    margin-inline: auto;
   }
 }
 @media (min-width: 900px) {
@@ -2738,11 +2861,11 @@ input[type="checkbox"][role="switch"]:checked:active::before {
   }
 }
 @media (min-width: 600px) {
-  .editor-dialog[open],
+  .editor-dialog:not(.editor-dialog-bottom)[open],
   .icon-picker[open] {
     animation: sheet-pop 520ms var(--spring) both;
   }
-  .editor-dialog[data-closing] {
+  .editor-dialog:not(.editor-dialog-bottom)[data-closing] {
     animation: sheet-drop 240ms var(--ease-exit) both;
   }
   @keyframes sheet-pop {

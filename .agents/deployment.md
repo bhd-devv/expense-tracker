@@ -16,8 +16,8 @@ Compose Location — `/deploy/compose.yaml`. Перевір реальний bui
 | Сервіс | Призначення | Доступ |
 | --- | --- | --- |
 | `frontend` | Next.js production server, standalone output | Публічний HTTPS через proxy |
-| `backend` | ASP.NET Core API, бізнес-сценарії, persistence та приватний bot API | Лише `/api/*` через proxy; `/internal/bot/*` приватно |
-| `bot` | Python / aiogram, webhook і один inbox worker для двох launch-кнопок | Лише webhook через proxy; backend доступний у Docker network |
+| `backend` | ASP.NET Core API, нагадування Планера, persistence та приватний bot API | Лише `/api/*` через proxy; `/internal/bot/*` приватно |
+| `bot` | Python / aiogram, webhook і один inbox worker для трьох launch-кнопок | Лише webhook через proxy; backend доступний у Docker network |
 | `postgres` | Дані, сесії, inbox | Лише приватна Docker network |
 | `migrate` | Одноразові EF Core migrations | Deployment job, без публічного порту |
 
@@ -79,7 +79,7 @@ Python — із вибраною aiogram 3.x. Lockfiles обов'язкові: f
    Не викликай `setWebhook` на старті кожної replica. Реєстрація не повинна
    неявно очищати pending updates.
    Реєстрація також прибирає старі command menus і додатковий menu Web App.
-6. Перевір обидві inline launch-кнопки, Telegram-вхід і сценарії Web Apps.
+6. Перевір усі три inline launch-кнопки, Telegram-вхід і сценарії Web Apps.
 
 Не виконуй `Database.Migrate()` конкурентно при старті всіх replicas.
 Не покладайся лише на Compose `depends_on` як на перевірку готовності БД.

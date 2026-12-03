@@ -11,6 +11,9 @@
     <EmbeddedResource Include="Features/Tasks/task-icons.json" LogicalName="TaskIcons.json" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="ExpenseTracker.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.12" />
     <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.12" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.12" />

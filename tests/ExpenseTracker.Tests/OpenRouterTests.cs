@@ -60,7 +60,7 @@ public sealed class OpenRouterTests
                 Assert.Equal("none", root.GetProperty("reasoning").GetProperty("effort").GetString());
                 Assert.Equal(transcript, root.GetProperty("messages")[1].GetProperty("content").GetString());
                 Assert.Contains(categoryId.ToString(), root.GetProperty("messages")[0].GetProperty("content").GetString());
-                content = JsonSerializer.Serialize(new { amount = "85.20", currency = "UAH", categoryId = categoryId.ToString(), description = "Кава", transcript = "must not replace STT output", date = (string?)null, dateNeedsClarification = false });
+                content = JsonSerializer.Serialize(new { amount = "85.20", currency = "UAH", categoryId = categoryId.ToString(), categoryScope = "mine", description = "Кава", transcript = "must not replace STT output", date = (string?)null, dateNeedsClarification = false });
             }
             return new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new { choices = new[] { new { message = new { content } } } }), Encoding.UTF8, "application/json") };
         });
@@ -81,7 +81,7 @@ public sealed class OpenRouterTests
             using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
             Assert.Equal("synthetic-text", body.RootElement.GetProperty("model").GetString());
             Assert.Equal("Кава 85 грн", body.RootElement.GetProperty("messages")[1].GetProperty("content").GetString());
-            var content = JsonSerializer.Serialize(new { amount = "85", currency = "UAH", categoryId = (string?)null, description = "Кава", transcript = "rewritten text", date = (string?)null, dateNeedsClarification = false });
+            var content = JsonSerializer.Serialize(new { amount = "85", currency = "UAH", categoryId = (string?)null, categoryScope = "mine", description = "Кава", transcript = "rewritten text", date = (string?)null, dateNeedsClarification = false });
             return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { choices = new[] { new { message = new { content } } } }) };
         });
         var result = await ai.Parse("Кава 85 грн", null, [], "UAH", new DateOnly(2026, 11, 2), default);
@@ -106,13 +106,52 @@ public sealed class OpenRouterTests
             Assert.Equal(text, root.GetProperty("messages")[1].GetProperty("content").GetString());
             var required = root.GetProperty("response_format").GetProperty("json_schema").GetProperty("schema").GetProperty("required");
             Assert.Contains(required.EnumerateArray(), field => field.GetString() == "date");
-            var content = JsonSerializer.Serialize(new { amount = "85", currency = "UAH", categoryId = (string?)null,
+            var content = JsonSerializer.Serialize(new { amount = "85", currency = "UAH", categoryId = (string?)null, categoryScope = "mine",
                 description = "Coffee", transcript = "rewritten", date, dateNeedsClarification = false });
             return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { choices = new[] { new { message = new { content } } } }) };
         });
         var result = await ai.Parse(text, null, [], "UAH", new DateOnly(2026, 11, 2), default);
         Assert.Equal(date, result.Date);
         Assert.Equal(text, result.Transcript);
+    }
+
+    [Theory]
+    [InlineData("Кава 85", "mine", false, true)]
+    [InlineData("85 за каву для нас обох", "shared", true, true)]
+    [InlineData("85 for our shared coffee", "shared", false, false)]
+    [InlineData("85 for coffee", "unclear", true, false)]
+    public async Task ExpenseCategoryMustMatchTheProposedScope(string text, string scope, bool shared, bool accepted)
+    {
+        var personal = new Category { Name = "Кава" };
+        var joint = new Category { Name = "Кава", ConnectionId = Guid.NewGuid() };
+        var proposed = shared ? joint.Id : personal.Id;
+        var ai = Client(async request =>
+        {
+            using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
+            var messages = body.RootElement.GetProperty("messages");
+            var prompt = messages[0].GetProperty("content").GetString()!;
+            Assert.Contains($"\"id\":\"{personal.Id}\",", prompt);
+            Assert.Contains("\"scope\":\"mine\"", prompt);
+            Assert.Contains($"\"id\":\"{joint.Id}\",", prompt);
+            Assert.Contains("\"scope\":\"shared\"", prompt);
+            Assert.DoesNotContain(joint.ConnectionId!.Value.ToString(), prompt);
+            Assert.Equal(text, messages[1].GetProperty("content").GetString());
+            var content = JsonSerializer.Serialize(new
+            {
+                amount = "85",
+                currency = "UAH",
+                categoryId = proposed.ToString(),
+                categoryScope = scope,
+                description = "Кава",
+                transcript = text,
+                date = (string?)null,
+                dateNeedsClarification = false
+            });
+            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { choices = new[] { new { message = new { content } } } }) };
+        });
+
+        var result = await ai.Parse(text, null, [personal, joint], "UAH", new DateOnly(2026, 12, 3), default);
+        Assert.Equal(accepted ? proposed.ToString() : null, result.CategoryId);
     }
 
     [Theory]

@@ -1,0 +1,100 @@
+.entry-select,
+.entry-category {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+}
+.entry-category {
+  gap: 9px;
+}
+.entry-category-scope {
+  width: 100%;
+}
+.entry-select-label {
+  color: var(--secondary-text);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.entry-select-trigger,
+.entry-select-options > li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 46px;
+  padding: 8px 13px;
+  color: var(--text);
+  text-align: start;
+}
+.entry-select-trigger {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+}
+.entry-select-trigger[aria-expanded="true"] {
+  border-color: var(--focus);
+}
+.entry-select-trigger:disabled {
+  color: var(--disabled-text);
+  background: var(--disabled-bg);
+}
+.entry-select-trigger > svg,
+.entry-select-options svg {
+  flex-shrink: 0;
+}
+.entry-select-chevron {
+  color: var(--secondary-text);
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+.entry-select-trigger[aria-expanded="true"] .entry-select-chevron {
+  transform: rotate(180deg);
+}
+.entry-select-text {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.entry-select-options {
+  max-height: min(230px, 30dvh);
+  margin: 0;
+  padding: 4px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--panel);
+}
+.entry-select-options > li {
+  border-radius: calc(var(--radius-control) - 4px);
+  cursor: pointer;
+}
+.entry-select-options > li[data-active="true"],
+.entry-select-options > li:hover {
+  background: var(--surface-hover);
+}
+.entry-select-options > li[aria-selected="true"] {
+  color: var(--text);
+  font-weight: 650;
+}
+.entry-select-options > li[aria-selected="true"] > svg {
+  color: var(--focus);
+}
+.entry-category-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 24px;
+  height: 24px;
+  color: var(--focus);
+}
+.entry-category-icon svg {
+  width: 20px;
+  height: 20px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .entry-select-chevron {
+    transition: none;
+  }
+}

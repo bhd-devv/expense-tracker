@@ -71,10 +71,11 @@ async def test_every_message_only_shows_two_inline_web_apps(language: str, entry
     assert isinstance(launch.reply_markup, InlineKeyboardMarkup)
     buttons = [button for row in launch.reply_markup.inline_keyboard for button in row]
     t = COPY["en" if language.startswith("en") else "uk"]
-    assert [button.text for button in buttons] == [t["expenses"], t["tasks"]]
+    assert [button.text for button in buttons] == [t["expenses"], t["tasks"], t["planner"]]
     assert [button.web_app.url for button in buttons if button.web_app] == [
         "https://example.com",
         "https://example.com/tasks",
+        "https://example.com/planner",
     ]
     assert all(button.callback_data is None for button in buttons)
     await bot.session.close()

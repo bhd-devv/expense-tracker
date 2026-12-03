@@ -6,7 +6,7 @@
   },
   "servers": [
     {
-      "url": "http://127.0.0.1:5187/"
+      "url": "http://127.0.0.1:5267/"
     }
   ],
   "paths": {
@@ -959,6 +959,235 @@
         }
       }
     },
+    "/api/planner": {
+      "get": {
+        "tags": [
+          "ExpenseTracker.Api"
+        ],
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/planner/{id}": {
+      "get": {
+        "tags": [
+          "ExpenseTracker.Api"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerItemDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "ExpenseTracker.Api"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlannerInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerItemDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "ExpenseTracker.Api"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "version",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/planner/{id}/completion": {
+      "put": {
+        "tags": [
+          "ExpenseTracker.Api"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlannerCompletion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerItemDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/planner/draft": {
+      "post": {
+        "tags": [
+          "ExpenseTracker.Api"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlannerDraftRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerDraftDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/planner/draft/audio": {
+      "post": {
+        "tags": [
+          "ExpenseTracker.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlannerDraftDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/expense-view": {
       "get": {
         "tags": [
@@ -1469,6 +1698,7 @@
         "tags": [
           "ExpenseTracker.Api"
         ],
+        "description": "Lists personal income for scope mine (default) or partner (active connection required).",
         "parameters": [
           {
             "name": "from",
@@ -1556,6 +1786,7 @@
         "tags": [
           "ExpenseTracker.Api"
         ],
+        "description": "Reports income for scope mine (default) or partner (active connection required).",
         "parameters": [
           {
             "name": "from",
@@ -2187,6 +2418,10 @@
               "string"
             ],
             "format": "uuid"
+          },
+          "inputKind": {
+            "type": "string",
+            "default": "text"
           }
         }
       },
@@ -2573,6 +2808,229 @@
         "properties": {
           "initData": {
             "type": "string"
+          }
+        }
+      },
+      "PlannerCompletion": {
+        "required": [
+          "done",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "done": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PlannerCounts": {
+        "required": [
+          "today",
+          "overdue",
+          "done"
+        ],
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "overdue": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "done": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PlannerDraftDto": {
+        "required": [
+          "title",
+          "notes",
+          "priority",
+          "dueDate",
+          "dueTime",
+          "needsClarification",
+          "transcript"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "dueTime": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "time"
+          },
+          "needsClarification": {
+            "type": "boolean"
+          },
+          "transcript": {
+            "type": "string"
+          }
+        }
+      },
+      "PlannerDraftRequest": {
+        "required": [
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          }
+        }
+      },
+      "PlannerDto": {
+        "required": [
+          "today",
+          "items",
+          "counts",
+          "hasMore"
+        ],
+        "type": "object",
+        "properties": {
+          "today": {
+            "type": "string",
+            "format": "date"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannerItemDto"
+            }
+          },
+          "counts": {
+            "$ref": "#/components/schemas/PlannerCounts"
+          },
+          "hasMore": {
+            "type": "boolean"
+          }
+        }
+      },
+      "PlannerInput": {
+        "required": [
+          "title",
+          "notes",
+          "priority",
+          "dueDate",
+          "dueTime",
+          "notify",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "dueTime": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "time"
+          },
+          "notify": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "PlannerItemDto": {
+        "required": [
+          "id",
+          "title",
+          "notes",
+          "priority",
+          "dueDate",
+          "dueTime",
+          "notify",
+          "noticeState",
+          "status",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "title": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "priority": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "dueTime": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "time"
+          },
+          "notify": {
+            "type": "boolean"
+          },
+          "noticeState": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

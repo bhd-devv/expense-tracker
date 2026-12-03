@@ -238,7 +238,7 @@ public sealed partial class PostgresTests
     }
 
     [PostgresFact]
-    public async Task CategoryDeletionChecksOwnershipVersionAndReferencesWithoutChangingExpenses()
+    public async Task ExpenseCategoryDeletionSoftDeletesRecordsAndClearsActiveDraftSelection()
     {
         await using var factory = await Factory();
         var telegramId = Random.Shared.NextInt64(1_000_000, 9_000_000_000);
@@ -249,34 +249,40 @@ public sealed partial class PostgresTests
         Assert.Equal(HttpStatusCode.NotFound, (await stranger.DeleteAsync($"{path}?version={category.Version}")).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await browser.DeleteAsync($"{path}?version={category.Version - 1}")).StatusCode);
 
+        var expense = await SharedTestExpense(browser, "Lunch", category.Id);
+        var single = await SharedTestExpense(browser, "Single deletion", category.Id);
+        var singleUrl = $"/api/expenses/{single.Id}?version={single.Version}";
+        Assert.Equal(HttpStatusCode.NoContent, (await browser.DeleteAsync(singleUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await browser.DeleteAsync(singleUrl)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync($"/api/expenses/{single.Id}")).StatusCode);
+        Assert.Equal(expense.Id, Assert.Single((await browser.GetFromJsonAsync<ExpensePage>($"/api/expenses?categoryId={category.Id}"))!.Items).Id);
+
         var created = await browser.PostAsJsonAsync("/api/drafts", new CreateDraftRequest(Guid.NewGuid(), "", "manual"));
         created.EnsureSuccessStatusCode();
-        var draft = await created.Content.ReadFromJsonAsync<DraftDto>() ?? throw new InvalidOperationException();
+        var draft = (await created.Content.ReadFromJsonAsync<DraftDto>())!;
         var edited = await browser.PutAsJsonAsync($"/api/drafts/{draft.Id}",
-            new DraftEditRequest("12.50", "UAH", "Lunch", category.Id, draft.Date, draft.Version));
+            new DraftEditRequest("12.50", "UAH", "Dinner", category.Id, draft.Date, draft.Version));
         edited.EnsureSuccessStatusCode();
-        draft = await edited.Content.ReadFromJsonAsync<DraftDto>() ?? throw new InvalidOperationException();
-        var blocked = await browser.DeleteAsync($"{path}?version={category.Version}");
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, blocked.StatusCode);
-        Assert.Contains("category_in_use", await blocked.Content.ReadAsStringAsync());
+        draft = (await edited.Content.ReadFromJsonAsync<DraftDto>())!;
 
-        var saved = await browser.PostAsJsonAsync($"/api/drafts/{draft.Id}/confirm",
-            new ExpenseInput("12.50", "UAH", category.Id, "Lunch", draft.Date, draft.Version));
-        saved.EnsureSuccessStatusCode();
-        var expense = await saved.Content.ReadFromJsonAsync<ExpenseDto>() ?? throw new InvalidOperationException();
-        var report = await browser.GetStringAsync("/api/reports");
-        blocked = await browser.DeleteAsync($"{path}?version={category.Version}");
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, blocked.StatusCode);
-        Assert.Contains("category_in_use", await blocked.Content.ReadAsStringAsync());
-        Assert.Equal(expense, await browser.GetFromJsonAsync<ExpenseDto>($"/api/expenses/{expense.Id}"));
-        Assert.Equal(report, await browser.GetStringAsync("/api/reports"));
-
-        (await browser.DeleteAsync($"/api/expenses/{expense.Id}?version={expense.Version}")).EnsureSuccessStatusCode();
         using var secondSession = await Browser(factory, telegramId);
-        Assert.Equal(HttpStatusCode.NoContent, (await secondSession.DeleteAsync($"/api/categories/{category.Id}?version={category.Version}")).StatusCode);
-        var catalog = await browser.GetFromJsonAsync<CatalogDto>("/api/catalog") ?? throw new InvalidOperationException();
-        Assert.DoesNotContain(catalog.Categories, item => item.Id == category.Id);
-        Assert.Equal(HttpStatusCode.NotFound, (await browser.DeleteAsync($"{path}?version={category.Version}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await secondSession.DeleteAsync($"{path}?version={category.Version}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await browser.DeleteAsync($"{path}?version={category.Version}")).StatusCode);
+        Assert.DoesNotContain((await browser.GetFromJsonAsync<CatalogDto>("/api/catalog"))!.Categories, item => item.Id == category.Id);
+        Assert.Empty((await browser.GetFromJsonAsync<ExpensePage>($"/api/expenses?categoryId={category.Id}"))!.Items);
+        Assert.Empty((await browser.GetFromJsonAsync<ReportDto>($"/api/reports?categoryId={category.Id}"))!.Categories);
+        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync($"/api/expenses/{expense.Id}")).StatusCode);
+        var cleared = (await browser.GetFromJsonAsync<DraftDto>($"/api/drafts/{draft.Id}"))!;
+        Assert.Null(cleared.CategoryId);
+        Assert.Equal("Dinner", cleared.Description);
+        Assert.Equal(draft.Version + 1, cleared.Version);
+        await CannotConfirmExpense(browser, category.Id);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<Database>();
+        Assert.True((await db.Categories.SingleAsync(x => x.Id == category.Id)).Deleted);
+        Assert.True((await db.Expenses.SingleAsync(x => x.Id == expense.Id)).Deleted);
+        Assert.True((await db.Expenses.SingleAsync(x => x.Id == single.Id)).Deleted);
     }
 
     [PostgresFact]
@@ -625,7 +631,7 @@ public sealed partial class PostgresTests
             {
                 calls++;
                 clock.Now = clock.Now.AddSeconds(2);
-                var content = System.Text.Json.JsonSerializer.Serialize(new { amount = "85.20", currency = "EUR", categoryId = category.ToString(), description = "Кава", transcript = "Кава 85 євро 20 центів", date = (string?)null, dateNeedsClarification = false });
+                var content = System.Text.Json.JsonSerializer.Serialize(new { amount = "85.20", currency = "EUR", categoryId = category.ToString(), categoryScope = "mine", description = "Кава", transcript = "Кава 85 євро 20 центів", date = (string?)null, dateNeedsClarification = false });
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(new { choices = new[] { new { message = new { content } } } }) });
             }));
         });
@@ -669,7 +675,7 @@ public sealed partial class PostgresTests
                 Assert.Contains("2026-11-01", body.RootElement.GetProperty("messages")[0].GetProperty("content").GetString());
                 clock.Now = clock.Now.AddSeconds(2);
                 var content = System.Text.Json.JsonSerializer.Serialize(new { amount = "85", currency = "UAH",
-                    categoryId = category.ToString(), description = "Кава", transcript = "Кава", date = proposedDate,
+                    categoryId = category.ToString(), categoryScope = "mine", description = "Кава", transcript = "Кава", date = proposedDate,
                     dateNeedsClarification = unclear });
                 return new(HttpStatusCode.OK) { Content = JsonContent.Create(new { choices = new[] { new { message = new { content } } } }) };
             }));

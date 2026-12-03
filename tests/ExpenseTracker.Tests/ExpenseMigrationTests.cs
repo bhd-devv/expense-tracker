@@ -10,6 +10,81 @@ namespace ExpenseTracker.Tests;
 public sealed class ExpenseMigrationTests
 {
     [PostgresFact]
+    public async Task PersonalIncomeCategoriesPreserveEachAuthorsRecordsAndTombstones()
+    {
+        var connection = Environment.GetEnvironmentVariable("EXPENSE_TEST_DATABASE") ?? throw new InvalidOperationException();
+        var settings = new NpgsqlConnectionStringBuilder(connection);
+        if (!(settings.Database ?? "").EndsWith("_test", StringComparison.Ordinal))
+            throw new InvalidOperationException("Migration tests require a database ending in _test");
+        var schema = "migration_" + Guid.NewGuid().ToString("N");
+        await using var admin = new NpgsqlConnection(connection);
+        await admin.OpenAsync();
+        await using (var create = new NpgsqlCommand($"CREATE SCHEMA \"{schema}\"", admin))
+            await create.ExecuteNonQueryAsync();
+        try
+        {
+            settings.SearchPath = schema;
+            await using var db = new Database(new DbContextOptionsBuilder<Database>().UseNpgsql(settings.ConnectionString).Options);
+            var migrator = db.GetService<IMigrator>();
+            await migrator.MigrateAsync("20261203183854_SoftDeleteExpenseRecords");
+            var owner = new User { Id = Guid.NewGuid(), TelegramId = 42 };
+            var contributor = new User { Id = Guid.NewGuid(), TelegramId = 43 };
+            db.Users.AddRange(owner, contributor);
+            await db.SaveChangesAsync();
+            var connectionId = Guid.NewGuid();
+            var categoryId = Guid.NewGuid();
+            var personalId = Guid.NewGuid();
+            var ownedId = Guid.NewGuid();
+            var contributionId = Guid.NewGuid();
+            var deletedId = Guid.NewGuid();
+            var date = new DateOnly(2026, 12, 3);
+            var now = DateTimeOffset.UtcNow;
+            var fingerprint = new string('a', 64);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "IncomeCategories" ("Id", "UserId", "ConnectionId", "Name", "Icon", "CreateHash", "Deleted", "Version")
+                VALUES ({categoryId}, {owner.Id}, {connectionId}, 'Former shared income', 'tags', {fingerprint}, false, 3),
+                       ({personalId}, {contributor.Id}, NULL, 'Personal income', 'tags', '', false, 1);
+                INSERT INTO "Incomes" ("Id", "UserId", "CategoryId", "Amount", "Description", "Date", "CreatedAt", "CreateHash", "Deleted", "Version")
+                VALUES ({ownedId}, {owner.Id}, {categoryId}, 1.25, 'Owned', {date}, {now}, '', false, 1),
+                       ({contributionId}, {contributor.Id}, {categoryId}, 2.50, 'Contribution', {date}, {now}, {fingerprint}, false, 2),
+                       ({deletedId}, {contributor.Id}, {categoryId}, 3.75, 'Deleted', {date}, {now}, '', true, 4);
+                """);
+
+            await migrator.MigrateAsync();
+
+            var categories = await db.IncomeCategories.ToListAsync();
+            Assert.Equal(3, categories.Count);
+            var original = Assert.Single(categories, x => x.Id == categoryId);
+            Assert.Equal(owner.Id, original.UserId);
+            Assert.Equal(3, original.Version);
+            var copy = Assert.Single(categories, x => x.UserId == contributor.Id && x.Id != personalId);
+            Assert.Equal(original.Name, copy.Name);
+            Assert.Equal(original.Icon, copy.Icon);
+            var incomes = await db.Incomes.ToDictionaryAsync(x => x.Id);
+            Assert.Equal(categoryId, incomes[ownedId].CategoryId);
+            Assert.Equal(copy.Id, incomes[contributionId].CategoryId);
+            Assert.Equal(contributor.Id, incomes[contributionId].UserId);
+            Assert.Equal(2.50m, incomes[contributionId].Amount);
+            Assert.Equal(date, incomes[contributionId].Date);
+            Assert.Equal(fingerprint, incomes[contributionId].CreateHash);
+            Assert.Equal(2, incomes[contributionId].Version);
+            Assert.Equal(copy.Id, incomes[deletedId].CategoryId);
+            Assert.True(incomes[deletedId].Deleted);
+            Assert.Equal(4, incomes[deletedId].Version);
+
+            var error = await Assert.ThrowsAsync<PostgresException>(() => db.Database.ExecuteSqlInterpolatedAsync($"""
+                UPDATE "Incomes" SET "CategoryId" = {original.Id} WHERE "Id" = {contributionId}
+                """));
+            Assert.Equal(PostgresErrorCodes.ForeignKeyViolation, error.SqlState);
+        }
+        finally
+        {
+            await using var drop = new NpgsqlCommand($"DROP SCHEMA \"{schema}\" CASCADE", admin);
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [PostgresFact]
     public async Task RemovingFinancialAccountsPreservesExpensesDraftCurrenciesAndSeedReceipts()
     {
         var connection = Environment.GetEnvironmentVariable("EXPENSE_TEST_DATABASE") ?? throw new InvalidOperationException();

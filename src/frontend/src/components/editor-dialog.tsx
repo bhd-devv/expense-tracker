@@ -15,14 +15,18 @@ export default function EditorDialog({
   onClose,
   onSubmit,
   actions,
+  headerActions,
+  bottomSheet = false,
   children,
 }: {
-  title: string;
+  title: ReactNode;
   closeLabel: string;
   busy: boolean;
   onClose: () => void;
   onSubmit?: () => void;
   actions?: ReactNode;
+  headerActions?: ReactNode;
+  bottomSheet?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -56,7 +60,9 @@ export default function EditorDialog({
   return (
     <dialog
       ref={ref}
-      className="editor-dialog"
+      className={
+        bottomSheet ? "editor-dialog editor-dialog-bottom" : "editor-dialog"
+      }
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
@@ -75,15 +81,18 @@ export default function EditorDialog({
       >
         <header className="dialog-top">
           <h2 id={titleId}>{title}</h2>
-          <button
-            type="button"
-            className="icon-button"
-            aria-label={closeLabel}
-            disabled={busy}
-            onClick={close}
-          >
-            <X size={21} aria-hidden="true" />
-          </button>
+          <div className="dialog-top-actions">
+            {headerActions}
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={closeLabel}
+              disabled={busy}
+              onClick={close}
+            >
+              <X size={21} aria-hidden="true" />
+            </button>
+          </div>
         </header>
         <div className="editor-fields">{children}</div>
         {actions && <div className="dialog-actions">{actions}</div>}

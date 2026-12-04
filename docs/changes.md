@@ -3,6 +3,7 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 082 — [Три іконки Lime на початковому екрані iPhone](../.agents/changelog/082-iphone-web-app-icons.md)
 - 076 — [Мобільна навігація Планера й Завдань](../.agents/changelog/076-todo-mobile.md)
 - 075 — [Центровані діалоги Mini App](../.agents/changelog/075-centered-modal-dialogs.md)
 - 074 — [Особисті накопичення поза партнерством](../.agents/changelog/074-personal-savings.md)

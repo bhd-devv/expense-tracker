@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -18,6 +18,8 @@ import { webAppCopy } from "./copy";
 import SafariSteps from "./safari-steps";
 
 type LoginCode = components["schemas"]["WebAppLoginCodeDto"];
+
+const appPaths = ["/", "/tasks", "/planner"] as const;
 
 const loginCodeSchema: z.ZodType<LoginCode> = z.object({
   code: z.string().regex(/^[\da-f]{32}$/i),
@@ -62,7 +64,9 @@ function InstallGuide({
 }) {
   const copy = webAppCopy[lang];
   const t = dictionaries[lang];
+  const appSelectId = useId();
   const [step, setStep] = useState<"install" | "signIn">("install");
+  const [appPath, setAppPath] = useState<(typeof appPaths)[number]>("/");
   const [issued, setIssued] = useState<LoginCode>();
   const [expired, setExpired] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -71,7 +75,7 @@ function InstallGuide({
   const addressField = useRef<HTMLInputElement>(null);
   const codeField = useRef<HTMLTextAreaElement>(null);
   const stepContent = useRef<HTMLDivElement>(null);
-  const address = new URL("/", window.location.origin).href;
+  const address = new URL(appPath, window.location.origin).href;
 
   useEffect(() => {
     if (!issued) return;
@@ -213,6 +217,30 @@ function InstallGuide({
       >
         {step === "install" ? (
           <>
+            <div className="field">
+              <label htmlFor={appSelectId}>{copy.chooseApp}</label>
+              <select
+                id={appSelectId}
+                value={appPath}
+                onChange={(event) => {
+                  const path = appPaths.find(
+                    (path) => path === event.currentTarget.value,
+                  );
+                  if (!path) return;
+                  setAppPath(path);
+                  setIssued(undefined);
+                  setExpired(false);
+                  setError("");
+                  setNotice("");
+                }}
+              >
+                {appPaths.map((path) => (
+                  <option value={path} key={path}>
+                    {copy.apps[path]}
+                  </option>
+                ))}
+              </select>
+            </div>
             <p>{copy.openSafari}</p>
             <div className="web-app-value-row">
               <input

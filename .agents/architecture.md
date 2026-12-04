@@ -109,10 +109,11 @@ MediatR, Redis або message broker без підтвердженої потр�
 
 ## Встановлений вебзастосунок
 
-Next.js віддає маніфест `standalone` і Apple touch icon для публічного
-HTTPS origin. Дані читаються через той самий `/api/*`. Backend зберігає
-короткочасний хеш коду у `WebAppLoginCodes` і створює сесію через спільний
-ASP.NET Core cookie handler. Telegram identity та існуючий `User.Id`
+Next.js віддає окремий маніфест `standalone` і Apple touch icon для кожного
+з маршрутів `/`, `/tasks` і `/planner` на одному публічному HTTPS origin.
+Кожна іконка запускає свій маршрут. Дані читаються через той самий `/api/*`.
+Backend зберігає короткочасний хеш коду у `WebAppLoginCodes` і створює
+сесію через спільний ASP.NET Core cookie handler. Telegram identity та `User.Id`
 визначають власника даних у кожній сесії. Протокол описано в
 [правилах безпеки](security.md).
 

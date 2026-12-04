@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Lime expense tracker">
+  <!-- H for the expense tracker: the lime crossbar is the main budget line and two shorter bars
+       hang under it like spending items, in the app's category colours. Chosen expense tracker icon. -->
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f9ea"/><stop offset="1" stop-color="#e2edcf"/></linearGradient></defs>
+  <rect width="1024" height="1024" rx="232" fill="url(#bg)"/>
+  <path d="M330 284V740M694 284V740" stroke="#18260a" stroke-width="152" stroke-linecap="round" fill="none"/>
+  <rect x="236" y="396" width="552" height="100" rx="50" fill="#b4e05a"/>
+  <rect x="330" y="530" width="258" height="64" rx="32" fill="#ffb547"/>
+  <rect x="330" y="626" width="170" height="64" rx="32" fill="#ff7a59"/>
+  <path d="M330 284V740" stroke="#18260a" stroke-width="152" stroke-linecap="round"/>
+</svg>

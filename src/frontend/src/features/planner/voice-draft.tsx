@@ -1,4 +1,5 @@
-import { Keyboard, Mic, Square } from "lucide-react";
+import { Mic, Square } from "lucide-react";
+import AddButton from "@/components/add-button";
 import { useEffect, useRef, useState } from "react";
 import EditorDialog from "@/components/editor-dialog";
 import { dictionaries, type Language } from "@/lib/i18n";
@@ -131,14 +132,12 @@ export default function VoiceDraft({
       }}
       actions={
         <>
-          <button
-            type="button"
+          <AddButton
+            label={t.add}
             className="button secondary"
             onClick={manual}
             disabled={phase !== "idle"}
-          >
-            <Keyboard size={18} aria-hidden="true" /> {t.add}
-          </button>
+          />
           <button
             className="button primary"
             disabled={phase !== "idle" || !text.trim()}

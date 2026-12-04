@@ -103,7 +103,7 @@ export default function ItemEditor({
 
   return (
     <EditorDialog
-      title={item ? t.edit : t.add}
+      title={item ? t.edit : draft ? t.reviewDraft : t.add}
       closeLabel={common.close}
       busy={locked}
       onClose={onClose}

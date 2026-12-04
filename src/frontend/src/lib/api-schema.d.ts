@@ -391,7 +391,32 @@ export interface paths {
       cookie?: never;
     };
     get?: never;
-    put?: never;
+    put: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["UpdateSavingsRequest"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["SavingsAccountDto"];
+          };
+        };
+      };
+    };
     post?: never;
     delete: {
       parameters: {
@@ -2613,6 +2638,8 @@ export interface components {
       spent: string;
       /** Format: int32 */
       version: number;
+      icon: null | string;
+      balanceLimit: null | string;
     };
     SavingsAccountsDto: {
       items: components["schemas"]["SavingsAccountDto"][];
@@ -2726,6 +2753,13 @@ export interface components {
       scheduled: number;
       /** Format: int32 */
       completed: number;
+    };
+    UpdateSavingsRequest: {
+      name: string;
+      icon: null | string;
+      balanceLimit: null | string;
+      /** Format: int32 */
+      version: number;
     };
     VersionRequest: {
       /** Format: int32 */

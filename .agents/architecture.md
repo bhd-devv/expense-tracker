@@ -172,7 +172,7 @@ Idempotency key не є дозволом на прихований retry. Піс
 ## Окремий журнал накопичень
 
 Feature `Savings` на .NET обслуговує `/api/savings`: GET списку, POST
-створення, DELETE `/{id}?version=...` та GET/POST `/{id}/entries`.
+створення, PUT `/{id}` налаштувань, DELETE `/{id}?version=...` та GET/POST `/{id}/entries`.
 Усі запити browser-session scoped.
 Приватних bot workspace endpoints немає.
 `SavingsAccounts.ConnectionId` визначає спільний доступ. `UserId` рахунку
@@ -180,8 +180,12 @@ Feature `Savings` на .NET обслуговує `/api/savings`: GET списк�
 рахунку з порожнім `ConnectionId`. `SavingsEntries.AccountId` посилається на рахунок.
 Рахунок зберігає назву, спільну валюту та підсумки Added/Spent
 (`numeric(28,4)`). Незмінні операції використовують `numeric(20,4)`.
-Account/entry ID є request ID; поля створення рахунка та операції незмінні,
-тому окремий hash не потрібен. Account містить version і Deleted tombstone.
+Account/entry ID є request ID. Під час першого перейменування сервер
+зберігає початкову назву для перевірки повторів створення. PUT зберігає
+назву, піктограму й додатний необов’язковий `BalanceLimit` під блокуванням,
+використовуючи наявну версію рахунка. Той самий стан із поточною або
+попередньою версією повертається без нового запису. Деталі в [ADR-036](knowledge/decisions.md#adr-036-редагування-накопичувальних-рахунків).
+Account містить version і Deleted tombstone.
 Кожен новий entry змінює version, повтор entry її не змінює. Видалення під
 блокуванням власника або обох учасників перевіряє version; точний повтор повертає 204. Deleted accounts
 не доступні через list/history/add/create retry; journal залишається для

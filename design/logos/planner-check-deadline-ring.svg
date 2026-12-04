@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Lime planner">
+  <!-- The clock is the rounded top of the right stem: a ring with hands, no separate badge. -->
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f9ea"/><stop offset="1" stop-color="#e2edcf"/></linearGradient></defs>
+  <rect width="1024" height="1024" rx="232" fill="url(#bg)"/>
+  <path d="M330 284V740M694 420V740" stroke="#18260a" stroke-width="152" stroke-linecap="round" fill="none"/>
+  <circle cx="694" cy="300" r="110" fill="#f1f7e6" stroke="#18260a" stroke-width="56"/>
+  <path d="M694 300V246M694 300l40 24" fill="none" stroke="#18260a" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="236" y="450" width="552" height="124" rx="62" fill="#b4e05a"/>
+  <path d="M448 512l44 44 88-96" fill="none" stroke="#18260a" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,6 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
-  ArrowLeft,
   ArrowRight,
   ArrowUpRight,
   Clipboard,
@@ -10,6 +9,7 @@ import {
 } from "lucide-react";
 import { z } from "zod";
 import EditorDialog from "@/components/editor-dialog";
+import BackButton from "@/components/back-button";
 import { ApiError, request } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { dictionaries, type Language } from "@/lib/i18n";
@@ -161,6 +161,13 @@ function InstallGuide({
       closeLabel={t.close}
       busy={busy}
       onClose={onClose}
+      back={
+        step === "signIn" && (
+          <BackButton disabled={busy} onClick={() => goTo("install")}>
+            {t.previous}
+          </BackButton>
+        )
+      }
       actions={
         step === "install" ? (
           <button
@@ -171,44 +178,31 @@ function InstallGuide({
             {copy.added}
             <ArrowRight size={18} aria-hidden="true" />
           </button>
+        ) : issued ? (
+          <button
+            className="button primary"
+            type="button"
+            onClick={() =>
+              void copyValue(
+                issued.code,
+                copy.codeCopied,
+                copy.selectCode,
+                codeField.current,
+              )
+            }
+          >
+            <Clipboard size={18} aria-hidden="true" />
+            {copy.copyCode}
+          </button>
         ) : (
-          <>
-            <button
-              className="button secondary web-app-install-back"
-              type="button"
-              disabled={busy}
-              onClick={() => goTo("install")}
-            >
-              <ArrowLeft size={18} aria-hidden="true" />
-              {t.previous}
-            </button>
-            {issued ? (
-              <button
-                className="button primary"
-                type="button"
-                onClick={() =>
-                  void copyValue(
-                    issued.code,
-                    copy.codeCopied,
-                    copy.selectCode,
-                    codeField.current,
-                  )
-                }
-              >
-                <Clipboard size={18} aria-hidden="true" />
-                {copy.copyCode}
-              </button>
-            ) : (
-              <button
-                className="button primary"
-                type="button"
-                disabled={busy}
-                onClick={() => void issueCode()}
-              >
-                {busy ? t.loading : expired ? copy.newCode : copy.createCode}
-              </button>
-            )}
-          </>
+          <button
+            className="button primary"
+            type="button"
+            disabled={busy}
+            onClick={() => void issueCode()}
+          >
+            {busy ? t.loading : expired ? copy.newCode : copy.createCode}
+          </button>
         )
       }
     >

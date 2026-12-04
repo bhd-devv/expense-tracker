@@ -560,6 +560,10 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                         .HasPrecision(28, 4)
                         .HasColumnType("numeric(28,4)");
 
+                    b.Property<decimal?>("BalanceLimit")
+                        .HasPrecision(20, 4)
+                        .HasColumnType("numeric(20,4)");
+
                     b.Property<Guid?>("ConnectionId")
                         .HasColumnType("uuid");
 
@@ -572,8 +576,16 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(false);
 
+                    b.Property<string>("Icon")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
                     b.Property<string>("Name")
                         .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)");
+
+                    b.Property<string>("OriginalName")
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");
 
@@ -598,6 +610,8 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
 
                     b.ToTable("SavingsAccounts", t =>
                         {
+                            t.HasCheckConstraint("positive_savings_limit", "\"BalanceLimit\" > 0");
+
                             t.HasCheckConstraint("valid_savings_balance", "\"Added\" >= 0 AND \"Spent\" >= 0 AND \"Spent\" <= \"Added\"");
                         });
                 });

@@ -1,5 +1,5 @@
 import { Archive, ArchiveRestore, Trash2 } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import EditorDialog from "@/components/editor-dialog";
 import type { Copy, Language } from "@/lib/i18n";
 import { CategoryIcon } from "./category-icon";
@@ -20,6 +20,7 @@ export default function CategoryEditor({
   onRestore,
   deleteLabel,
   archiveInsteadOfDelete,
+  limitAction,
 }: {
   initialName?: string;
   initialIcon?: string;
@@ -35,6 +36,7 @@ export default function CategoryEditor({
   onRestore?: () => void;
   deleteLabel?: string;
   archiveInsteadOfDelete?: boolean;
+  limitAction?: ReactNode;
 }) {
   const [name, setName] = useState(initialName ?? "");
   const [icon, setIcon] = useState(initialIcon ?? "tags");
@@ -138,6 +140,7 @@ export default function CategoryEditor({
           </span>
           {t.chooseIcon}
         </button>
+        {limitAction}
       </EditorDialog>
       {picker && (
         <IconPicker

@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  Bell,
-  CalendarDays,
-  CheckCircle2,
-  Mic,
-  Plus,
-  Search,
-} from "lucide-react";
+import { Bell, CalendarDays, CheckCircle2, Mic, Search } from "lucide-react";
 import {
   useCallback,
   useEffect,
@@ -21,6 +14,7 @@ import {
   SettingsIcon,
 } from "@/components/nav-icons";
 import InstallWebApp from "@/features/web-app/install";
+import AddButton from "@/components/add-button";
 import WebAppSignIn from "@/features/web-app/sign-in";
 import Preferences from "@/features/workspace/preferences";
 import {
@@ -51,7 +45,13 @@ type Tab = "today" | "all" | "settings";
 type Filter = "everything" | "active" | "overdue" | "done";
 type Editor =
   | { kind: "voice" }
-  | { kind: "edit"; id: string; item?: PlannerItem; draft?: PlannerDraft };
+  | {
+      kind: "edit";
+      id: string;
+      item?: PlannerItem;
+      draft?: PlannerDraft;
+      fromText?: boolean;
+    };
 type Mutation = () => Promise<void>;
 const filters: Filter[] = ["everything", "active", "overdue", "done"];
 const tabs = [
@@ -168,6 +168,9 @@ function PlannerBoard({
   const [filter, setFilter] = useState<Filter>("everything");
   const [search, setSearch] = useState("");
   const [editor, setEditor] = useState<Editor>();
+  const [draftText, setDraftText] = useState("");
+  const [drafting, setDrafting] = useState(false);
+  const [draftFault, setDraftFault] = useState("");
   const [loadErrorQuery, setLoadErrorQuery] = useState<string>();
   const [fault, setFault] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -185,9 +188,19 @@ function PlannerBoard({
   const reads = useRef(0);
   const writing = useRef(false);
   const taskLink = useRef(initialTask);
+  const draftRequest = useRef<AbortController | null>(null);
+  const draftButton = useRef<HTMLButtonElement>(null);
   const invalidateReads = useCallback(() => {
     reads.current++;
   }, []);
+  const cancelTextDraft = useCallback(() => {
+    if (!draftRequest.current) return;
+    draftRequest.current.abort();
+    draftRequest.current = null;
+    setDrafting(false);
+  }, []);
+
+  useEffect(() => () => draftRequest.current?.abort(), []);
 
   const refresh = useCallback(
     async (background = false) => {
@@ -203,8 +216,10 @@ function PlannerBoard({
           taskLink.current = undefined;
           try {
             const item = await plannerApi.get(linkedId);
-            if (sequence === reads.current)
+            if (sequence === reads.current) {
+              cancelTextDraft();
               setEditor({ kind: "edit", id: item.id, item });
+            }
           } catch (error) {
             if (sequence === reads.current) setFault(plannerError(error, lang));
           }
@@ -215,7 +230,7 @@ function PlannerBoard({
         return false;
       }
     },
-    [lang, page, query],
+    [cancelTextDraft, lang, page, query],
   );
 
   useEffect(() => {
@@ -240,6 +255,7 @@ function PlannerBoard({
 
   async function mutate(operation: Mutation, plannerWrite = true) {
     if (writing.current) return;
+    cancelTextDraft();
     writing.current = true;
     setBusy(true);
     setFault("");
@@ -288,6 +304,7 @@ function PlannerBoard({
 
   function changeTab(next: Tab) {
     if (next === tab) return;
+    cancelTextDraft();
     setTab(next);
     setSearch("");
     setFilter("everything");
@@ -297,9 +314,40 @@ function PlannerBoard({
     window.scrollTo({ top: 0, behavior: "instant" });
   }
 
-  function add(draft?: PlannerDraft) {
+  function add(draft?: PlannerDraft, fromText = false) {
     setFault("");
-    setEditor({ kind: "edit", id: crypto.randomUUID(), draft });
+    setEditor({ kind: "edit", id: crypto.randomUUID(), draft, fromText });
+  }
+
+  async function parseTextDraft() {
+    const text = draftText.trim();
+    if (
+      !text ||
+      !profile.aiConsent ||
+      draftRequest.current ||
+      writing.current ||
+      pending
+    )
+      return;
+
+    const controller = new AbortController();
+    draftRequest.current = controller;
+    draftButton.current?.focus({ preventScroll: true });
+    setDraftFault("");
+    setDrafting(true);
+    try {
+      const draft = await plannerApi.draft(text, controller.signal);
+      if (controller.signal.aborted) return;
+      add(draft, true);
+    } catch (error) {
+      if (!controller.signal.aborted)
+        setDraftFault(plannerError(error, lang, true));
+    } finally {
+      if (!controller.signal.aborted) {
+        draftRequest.current = null;
+        setDrafting(false);
+      }
+    }
   }
 
   const today = board?.today ?? profile.today;
@@ -333,6 +381,7 @@ function PlannerBoard({
     </>
   );
   const edit = (item: PlannerItem) => {
+    cancelTextDraft();
     setFault("");
     setEditor({ kind: "edit", id: item.id, item });
   };
@@ -411,6 +460,7 @@ function PlannerBoard({
                   title={t.voice}
                   aria-label={t.voice}
                   onClick={() => {
+                    cancelTextDraft();
                     setFault("");
                     setEditor({ kind: "voice" });
                   }}
@@ -418,18 +468,70 @@ function PlannerBoard({
                   <Mic size={21} strokeWidth={1.85} aria-hidden="true" />
                 </button>
               )}
-              <button
-                className="button primary planner-add"
-                type="button"
+              <AddButton
+                label={t.add}
+                aria-haspopup="dialog"
                 disabled={busy || !!pending}
-                onClick={() => add()}
-              >
-                <Plus size={20} aria-hidden="true" />
-                <span>{t.add}</span>
-              </button>
+                onClick={() => {
+                  cancelTextDraft();
+                  add();
+                }}
+              />
             </div>
           )}
         </header>
+
+        {tab !== "settings" && profile.aiConsent && (
+          <form
+            className="planner-text-draft"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void parseTextDraft();
+            }}
+          >
+            <label htmlFor="planner-task-description">{t.describeTask}</label>
+            <div className="composer">
+              <textarea
+                id="planner-task-description"
+                aria-describedby="planner-text-draft-info"
+                value={draftText}
+                onChange={(event) => {
+                  setDraftText(event.target.value);
+                  setDraftFault("");
+                }}
+                maxLength={2000}
+                placeholder={t.example}
+                rows={2}
+                readOnly={drafting}
+                disabled={busy || !!pending}
+              />
+              <div className="planner-text-draft-footer">
+                <p className="hint" id="planner-text-draft-info">
+                  {t.textDraftInfo}
+                </p>
+                <button
+                  ref={draftButton}
+                  type="submit"
+                  className="button primary"
+                  aria-disabled={drafting || undefined}
+                  disabled={busy || !!pending || !draftText.trim()}
+                >
+                  {t.parseTask}
+                </button>
+              </div>
+            </div>
+            {drafting && (
+              <p className="hint" role="status">
+                {t.processing}
+              </p>
+            )}
+            {draftFault && (
+              <p className="fault" role="alert">
+                {draftFault}
+              </p>
+            )}
+          </form>
+        )}
 
         {tab !== "settings" && !board && !loadError && (
           <p className="hint" role="status">
@@ -654,6 +756,7 @@ function PlannerBoard({
             onSave={(value: PlannerInput) =>
               void mutate(async () => {
                 await plannerApi.save(editor.id, value);
+                if (editor.fromText) setDraftText("");
               })
             }
             onDelete={() => {

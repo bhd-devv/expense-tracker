@@ -15,6 +15,7 @@ export function TaskDialog({
   kind,
   busy,
   dialogRef: dialog,
+  back,
   onClose,
   children,
 }: {
@@ -24,6 +25,7 @@ export function TaskDialog({
   busy: boolean;
   /** The parent plays the exit animation through this ref before unmounting. */
   dialogRef: RefObject<HTMLDialogElement | null>;
+  back?: ReactNode;
   onClose: () => void;
   children: ReactNode;
 }) {
@@ -52,6 +54,7 @@ export function TaskDialog({
           onClose();
       }}
     >
+      {back && <div className="dialog-back">{back}</div>}
       <div className="tasks-dialog-heading">
         <span className="tasks-dialog-icon" key={kind}>
           <Icon size={21} aria-hidden="true" />

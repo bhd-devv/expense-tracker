@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   Check,
   LogOut,
@@ -46,6 +46,7 @@ export default function Preferences({
   showAi?: boolean;
 }) {
   const [value, setValue] = useState(profile);
+  const aiNoticeId = useId();
   const [timeZones] = useState(() => [
     ...new Set([
       ...commonTimeZones,
@@ -163,6 +164,7 @@ export default function Preferences({
             <input
               type="checkbox"
               role="switch"
+              aria-describedby={aiNoticeId}
               checked={value.inputMode === "ai" && value.aiConsent}
               onChange={(event) => {
                 const enabled = event.target.checked;
@@ -174,6 +176,9 @@ export default function Preferences({
               }}
             />
           </label>
+          <p id={aiNoticeId} className="hint">
+            {t.aiProcessingNotice}
+          </p>
         </fieldset>
       )}
       <div className="settings-actions">

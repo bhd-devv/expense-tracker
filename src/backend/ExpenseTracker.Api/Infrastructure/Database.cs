@@ -100,6 +100,9 @@ public sealed class SavingsAccount
     public Guid UserId { get; set; }
     public Guid? ConnectionId { get; set; }
     public string Name { get; set; } = "";
+    public string? OriginalName { get; set; }
+    public string? Icon { get; set; }
+    public decimal? BalanceLimit { get; set; }
     public string Currency { get; set; } = "UAH";
     public decimal Added { get; set; }
     public decimal Spent { get; set; }
@@ -330,11 +333,18 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
             entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId);
             entity.HasIndex(x => new { x.ConnectionId, x.Deleted });
             entity.Property(x => x.Name).HasMaxLength(60);
+            entity.Property(x => x.OriginalName).HasMaxLength(60);
+            entity.Property(x => x.Icon).HasMaxLength(64);
+            entity.Property(x => x.BalanceLimit).HasPrecision(20, 4);
             entity.Property(x => x.Deleted).HasDefaultValue(false);
             entity.Property(x => x.Version).HasDefaultValue(1).IsConcurrencyToken();
             entity.Property(x => x.Added).HasPrecision(28, 4);
             entity.Property(x => x.Spent).HasPrecision(28, 4);
-            entity.ToTable(t => t.HasCheckConstraint("valid_savings_balance", "\"Added\" >= 0 AND \"Spent\" >= 0 AND \"Spent\" <= \"Added\""));
+            entity.ToTable(t =>
+            {
+                t.HasCheckConstraint("valid_savings_balance", "\"Added\" >= 0 AND \"Spent\" >= 0 AND \"Spent\" <= \"Added\"");
+                t.HasCheckConstraint("positive_savings_limit", "\"BalanceLimit\" > 0");
+            });
         });
         model.Entity<SavingsEntry>(entity =>
         {

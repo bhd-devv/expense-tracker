@@ -1,17 +1,10 @@
 "use client";
 
 import { useLayoutEffect, useRef, type ReactNode } from "react";
-import {
-  ArrowUp,
-  ChartPie,
-  ChevronRight,
-  LoaderCircle,
-  Mic,
-  Plus,
-  Square,
-} from "lucide-react";
+import { ArrowUp, ChevronRight, LoaderCircle, Mic, Square } from "lucide-react";
 import Money from "@/components/money";
 import DayList from "@/components/day-list";
+import AddButton from "@/components/add-button";
 import { palette, RibbonButton, ribbonSegments } from "@/components/ribbon";
 import { expenseRows } from "@/features/expenses/expense-rows";
 import type { Expense, Item } from "@/lib/api";
@@ -49,20 +42,25 @@ function Composer({
     node.style.height = `${Math.min(node.scrollHeight, 160)}px`;
   }, [text]);
   if (mode === "manual")
-    return (
+    return pending ? (
       <button
         id="quick-add"
-        className="button primary ov-add"
+        type="button"
+        className="button primary ov-retry"
         disabled={busy}
         onClick={onSubmit}
       >
-        {busy ? (
-          <LoaderCircle className="spin" aria-hidden="true" />
-        ) : (
-          <Plus aria-hidden="true" />
-        )}
-        {pending ? t.retry : t.quickAdd}
+        {busy && <LoaderCircle className="spin" aria-hidden="true" />}
+        {t.retry}
       </button>
+    ) : (
+      <AddButton
+        id="quick-add"
+        label={t.quickAdd}
+        busy={busy}
+        aria-haspopup="dialog"
+        onClick={onSubmit}
+      />
     );
   const canSend = !!text.trim() || pending;
   return (
@@ -84,7 +82,6 @@ function Composer({
       ) : (
         <textarea
           id="quick-add"
-          aria-describedby="ai-entry-notice"
           ref={field}
           rows={1}
           maxLength={2000}
@@ -124,7 +121,6 @@ function Composer({
           className="round-button mic"
           aria-label={recording ? t.stop : t.voice}
           title={recording ? t.stop : t.voice}
-          aria-describedby="ai-entry-notice"
           aria-pressed={recording}
           disabled={busy && !recording}
           onClick={onRecord}
@@ -220,20 +216,19 @@ export default function Overview({
             )}
           </div>
           {current ? (
-            <>
-              <p className="hero-total">
+            <RibbonButton
+              segments={segments}
+              label={t.reports}
+              onOpen={onReports}
+            >
+              <span className="hero-total">
                 <Money
                   amount={total.amount}
                   currency={total.currency}
                   lang={lang}
                 />
-              </p>
-              <RibbonButton
-                segments={segments}
-                label={t.reports}
-                onOpen={onReports}
-              />
-            </>
+              </span>
+            </RibbonButton>
           ) : (
             <div className="skeleton hero-skeleton" role="status">
               <span className="sr-only">{t.loading}</span>
@@ -252,11 +247,6 @@ export default function Overview({
             onSubmit={onSubmit}
             onRecord={onRecord}
           />
-          {mode === "ai" && (
-            <p id="ai-entry-notice" className="hint">
-              {t.aiEntryNotice}
-            </p>
-          )}
           {busy && !recording && mode === "ai" && (
             <p className="ov-status" role="status">
               {t.processing}
@@ -269,12 +259,6 @@ export default function Overview({
             </button>
           )}
         </div>
-        <nav className="chips" aria-label={t.other}>
-          <button type="button" className="chip" onClick={onReports}>
-            <ChartPie aria-hidden="true" />
-            {t.reports}
-          </button>
-        </nav>
       </div>
       <section className="ov-recent" aria-labelledby="ov-recent-title">
         <div className="section-heading">

@@ -71,6 +71,8 @@ export const savingsAccountSchema: z.ZodType<
   added: z.string(),
   spent: z.string(),
   version: z.number().int().default(1),
+  icon: z.string().nullable().default(null),
+  balanceLimit: z.string().nullable().default(null),
 });
 export const savingsAccountsSchema: z.ZodType<
   components["schemas"]["SavingsAccountsDto"]
@@ -166,11 +168,13 @@ export async function request<T>(
   schema: z.ZodType<T>,
   method = "GET",
   body?: unknown,
+  signal?: AbortSignal,
 ): Promise<T> {
   if (method !== "GET" && !csrf) await refreshCsrf();
   const form = body instanceof FormData;
   const response = await fetch(`/api${path}`, {
     method,
+    signal,
     credentials: "same-origin",
     cache: "no-store",
     headers: {

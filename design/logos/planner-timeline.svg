@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Lime planner">
+  <!-- H for the planner: the crossbar is a timeline; the lime part is the time already planned,
+       the ring is "now". -->
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f9ea"/><stop offset="1" stop-color="#e2edcf"/></linearGradient></defs>
+  <rect width="1024" height="1024" rx="232" fill="url(#bg)"/>
+  <path d="M330 284V740M694 284V740" stroke="#18260a" stroke-width="152" stroke-linecap="round" fill="none"/>
+  <rect x="236" y="484" width="552" height="56" rx="28" fill="#18260a" fill-opacity="0.18"/>
+  <rect x="236" y="484" width="300" height="56" rx="28" fill="#4a7718"/>
+  <circle cx="536" cy="512" r="74" fill="#b4e05a" stroke="#18260a" stroke-width="24"/>
+  <circle cx="536" cy="512" r="18" fill="#18260a"/>
+</svg>

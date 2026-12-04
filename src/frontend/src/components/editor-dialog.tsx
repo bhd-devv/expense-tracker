@@ -10,6 +10,7 @@ export default function EditorDialog({
   onClose,
   onSubmit,
   actions,
+  back,
   headerActions,
   wide = false,
   children,
@@ -20,6 +21,7 @@ export default function EditorDialog({
   onClose: () => void;
   onSubmit?: () => void;
   actions?: ReactNode;
+  back?: ReactNode;
   headerActions?: ReactNode;
   wide?: boolean;
   children: ReactNode;
@@ -54,6 +56,7 @@ export default function EditorDialog({
           })
         }
       >
+        {back && <div className="dialog-back">{back}</div>}
         <header className="dialog-top">
           <h2 id={titleId}>{title}</h2>
           <div className="dialog-top-actions">

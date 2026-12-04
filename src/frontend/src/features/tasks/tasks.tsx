@@ -21,7 +21,6 @@ import {
   CircleCheck,
   Leaf,
   MoreHorizontal,
-  Plus,
   RefreshCw,
   Trash2,
 } from "lucide-react";
@@ -35,6 +34,8 @@ import {
 } from "@/lib/api";
 import { dictionaries, language } from "@/lib/i18n";
 import { SettingsIcon } from "@/components/nav-icons";
+import BackButton from "@/components/back-button";
+import AddButton from "@/components/add-button";
 import { EntryDate } from "@/features/finance/entry-fields";
 import InstallWebApp from "@/features/web-app/install";
 import WebAppSignIn from "@/features/web-app/sign-in";
@@ -903,17 +904,14 @@ function TaskBoard({
           })}
         </div>
         {tab !== "settings" && (
-          <button
+          <AddButton
             ref={addButton}
-            type="button"
             className="tasks-nav-add"
-            aria-label={t.add}
-            title={t.add}
+            label={t.add}
+            aria-haspopup="dialog"
             disabled={locked}
             onClick={(event) => openCreate(event.currentTarget)}
-          >
-            <Plus size={26} strokeWidth={2.25} aria-hidden="true" />
-          </button>
+          />
         )}
       </nav>
 
@@ -932,6 +930,17 @@ function TaskBoard({
           kind={editor.kind}
           busy={busy}
           dialogRef={dialogRef}
+          back={
+            editor.kind === "delete" && (
+              <BackButton
+                ref={deleteCancel}
+                disabled={busy}
+                onClick={() => setEditor({ kind: "manage", task: editor.task })}
+              >
+                {t.back}
+              </BackButton>
+            )
+          }
           onClose={closeEditor}
         >
           {editor.kind === "date" ? (
@@ -985,17 +994,6 @@ function TaskBoard({
                 {feedback}
               </div>
               <div className="tasks-dialog-footer">
-                <button
-                  ref={deleteCancel}
-                  type="button"
-                  className="quiet"
-                  disabled={busy}
-                  onClick={() =>
-                    setEditor({ kind: "manage", task: editor.task })
-                  }
-                >
-                  {t.back}
-                </button>
                 <button
                   className="button tasks-delete-button"
                   disabled={locked}

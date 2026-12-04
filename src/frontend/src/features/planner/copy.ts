@@ -9,6 +9,11 @@ export const plannerCopy = {
     settings: "Параметри",
     add: "Додати справу",
     voice: "Додати голосом",
+    describeTask: "Опишіть справу",
+    parseTask: "Розібрати",
+    textDraftInfo: "OpenRouter підготує чернетку з вашого опису.",
+    reviewDraft: "Перевірити чернетку",
+    unclearTask: "Опишіть одну конкретну справу й спробуйте ще раз.",
     openContent: "До списку справ",
     updated: "Зміни збережено",
     agenda: "План дня",
@@ -85,6 +90,11 @@ export const plannerCopy = {
     settings: "Settings",
     add: "Add task",
     voice: "Add by voice",
+    describeTask: "Describe the task",
+    parseTask: "Parse task",
+    textDraftInfo: "OpenRouter prepares a draft from your description.",
+    reviewDraft: "Review draft",
+    unclearTask: "Describe one specific task and try again.",
     openContent: "Skip to tasks",
     updated: "Changes saved",
     agenda: "Day plan",
@@ -169,6 +179,7 @@ export function plannerError(error: unknown, lang: Language, ai = false) {
       return t.invalidDeadline;
     if (error.code === "not_found") return t.missingTask;
     if (error.code === "ai_consent_required") return t.aiConsent;
+    if (error.code === "planner_unclear") return t.unclearTask;
     if (error.code === "unknown" || (!ai && error.status >= 500))
       return t.unknown;
   }

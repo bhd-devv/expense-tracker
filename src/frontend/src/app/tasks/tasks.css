@@ -832,6 +832,10 @@
   display: flex;
   flex-direction: column;
 }
+.tasks-dialog > .dialog-back {
+  padding-inline: 16px;
+  background: var(--task-hover);
+}
 
 .tasks-dialog-heading {
   display: grid;
@@ -1151,6 +1155,9 @@
   padding: 10px 12px;
   border-top: 1px solid var(--task-border);
   background: var(--task-paper);
+}
+[data-dialog-kind="delete"] .tasks-dialog-footer {
+  justify-content: flex-end;
 }
 
 .tasks-dialog-footer > button {
@@ -1572,15 +1579,11 @@
 /* Switching between details, delete and back swaps content in place. */
 .tasks-dialog > :is(form, .tasks-dialog-content),
 .tasks-dialog-heading > :is(h2, .tasks-dialog-icon) {
-  animation: swap-in 420ms var(--ease-fluid) both;
+  animation: task-dialog-content-in 160ms var(--ease-out) both;
 }
-.tasks-dialog-heading > .tasks-dialog-icon {
-  animation: icon-in 560ms var(--spring) both;
-}
-@keyframes swap-in {
+@keyframes task-dialog-content-in {
   from {
-    opacity: 0;
-    transform: translateX(10px);
+    opacity: 0.7;
   }
 }
 .tasks-frequency span {

@@ -4,10 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowDownLeft,
   ArrowUpRight,
-  ChevronLeft,
   ChevronRight,
-  PiggyBank,
-  Plus,
+  Pencil,
   Trash2,
 } from "lucide-react";
 import { z } from "zod";
@@ -23,10 +21,25 @@ import {
 } from "@/lib/api";
 import { money, type Copy, type Language } from "@/lib/i18n";
 import Money from "@/components/money";
+import BackButton from "@/components/back-button";
+import AddButton from "@/components/add-button";
 import DayList from "@/components/day-list";
 import { EntryDate } from "@/features/finance/entry-fields";
+import { scaled, share } from "@/lib/decimal";
+import type { components } from "@/lib/api-schema";
+import AccountEditor, { SavingsIcon } from "./account-editor";
 
 const pendingSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("edit-account"),
+    accountId: z.string().uuid(),
+    body: z.object({
+      name: z.string(),
+      icon: z.string().nullable(),
+      balanceLimit: z.string().nullable(),
+      version: z.number().int(),
+    }) satisfies z.ZodType<components["schemas"]["UpdateSavingsRequest"]>,
+  }),
   z.object({
     kind: z.literal("delete-account"),
     accountId: z.string().uuid(),
@@ -79,6 +92,8 @@ export default function Savings({
   const [fault, setFault] = useState("");
   const [notice, setNotice] = useState("");
   const [creating, setCreating] = useState<{ connectionId: string | null }>();
+  const [editing, setEditing] =
+    useState<z.infer<typeof savingsAccountSchema>>();
   const [name, setName] = useState("");
   const [kind, setKind] = useState<"deposit" | "withdrawal">("deposit");
   const [amount, setAmount] = useState("");
@@ -141,6 +156,7 @@ export default function Savings({
           if (selected && !list.items.some((item) => item.id === selected)) {
             setSelected("");
             setPage(0);
+            setEditing(undefined);
           }
         })
         .catch((error: unknown) => {
@@ -192,6 +208,23 @@ export default function Savings({
         setPage(0);
         setCreating(undefined);
         setName("");
+      } else if (operation.kind === "edit-account") {
+        const updated = await request(
+          `/savings/${operation.accountId}`,
+          savingsAccountSchema,
+          "PUT",
+          operation.body,
+        );
+        setAccounts(
+          (current) =>
+            current && {
+              ...current,
+              items: current.items.map((item) =>
+                item.id === updated.id ? updated : item,
+              ),
+            },
+        );
+        setEditing(undefined);
       } else if (operation.kind === "delete-account") {
         await request(
           `/savings/${operation.accountId}?version=${operation.version}`,
@@ -229,9 +262,9 @@ export default function Savings({
       setNotice(
         operation.kind === "delete-account"
           ? t.savingsDeleted
-          : operation.kind === "account"
-            ? t.updated
-            : t.savingsSaved,
+          : operation.kind === "entry"
+            ? t.savingsSaved
+            : t.updated,
       );
       // A refresh failure must never resubmit the operation.
       setHistory(undefined);
@@ -267,12 +300,13 @@ export default function Savings({
       ? history.account
       : accounts?.items.find((item) => item.id === selected);
   const locked = busy || !!pending;
+  const limit = account?.balanceLimit;
+  const limitExceeded =
+    !!limit && !!account && scaled(account.balance) > scaled(limit);
   return (
     <section className="savings-page" aria-label={t.savings}>
       <div className="page-heading">
-        <button
-          type="button"
-          className="back-link"
+        <BackButton
           disabled={busy}
           onClick={() => {
             if (!selected) return onHome();
@@ -282,11 +316,42 @@ export default function Savings({
             setNotice("");
           }}
         >
-          <ChevronLeft aria-hidden="true" />
           {selected ? t.savingsBack : t.overview}
-        </button>
+        </BackButton>
         <div className="page-title">
-          <h1>{selected && account ? account.name : t.savings}</h1>
+          <h1 className="savings-title">
+            {account && (
+              <span className="tile" data-tone="income">
+                <SavingsIcon icon={account.icon} />
+              </span>
+            )}
+            {account?.name ?? t.savings}
+          </h1>
+          {account && (
+            <button
+              type="button"
+              className="icon-button"
+              aria-label={t.editSavings}
+              title={t.editSavings}
+              aria-haspopup="dialog"
+              disabled={locked}
+              onClick={() => {
+                setFault("");
+                setEditing(account);
+              }}
+            >
+              <Pencil size={20} aria-hidden="true" />
+            </button>
+          )}
+          {!selected && accounts && !creating && (
+            <AddButton
+              label={t.newSavings}
+              disabled={locked}
+              onClick={() =>
+                setCreating({ connectionId: accounts.connectionId })
+              }
+            />
+          )}
         </div>
       </div>
       {fault && (
@@ -347,7 +412,7 @@ export default function Savings({
                   }}
                 >
                   <span className="tile" data-tone="income" aria-hidden="true">
-                    <PiggyBank />
+                    <SavingsIcon icon={item.icon} />
                   </span>
                   <span>
                     <strong>{item.name}</strong>
@@ -374,7 +439,7 @@ export default function Savings({
               <p className="empty">{t.emptySavings}</p>
             )}
           </div>
-          {creating ? (
+          {creating && (
             <form
               className="panel savings-form"
               onSubmit={(event) => {
@@ -417,17 +482,6 @@ export default function Savings({
                 </button>
               </div>
             </form>
-          ) : (
-            <button
-              className="button primary"
-              disabled={locked}
-              onClick={() =>
-                setCreating({ connectionId: accounts.connectionId })
-              }
-            >
-              <Plus size={20} aria-hidden="true" />
-              {t.newSavings}
-            </button>
           )}
         </>
       ) : (
@@ -453,6 +507,22 @@ export default function Savings({
                   lang={lang}
                 />
               </p>
+              {limit && (
+                <div
+                  className={`category-limit-progress${limitExceeded ? " over-limit" : ""}`}
+                >
+                  <div className="category-limit-values">
+                    <span>{t.savingsBalanceLimit}</span>
+                    <strong>{money(limit, account.currency, lang)}</strong>
+                  </div>
+                  <progress
+                    max={100}
+                    value={Math.min(100, share(account.balance, limit))}
+                    aria-label={t.savingsBalanceLimit}
+                  />
+                  {limitExceeded && <p className="danger">{t.limitExceeded}</p>}
+                </div>
+              )}
               <dl className="stats">
                 <div>
                   <dt>{t.savingsAdded}</dt>
@@ -616,6 +686,29 @@ export default function Savings({
             </section>
           </>
         )
+      )}
+      {editing && (
+        <AccountEditor
+          account={editing}
+          busy={busy}
+          fault={fault}
+          onRetry={
+            pending?.kind === "edit-account"
+              ? () => void save(pending)
+              : undefined
+          }
+          stale={account?.version !== editing.version}
+          lang={lang}
+          t={t}
+          onClose={() => setEditing(undefined)}
+          onSave={(name, icon, balanceLimit) =>
+            void save({
+              kind: "edit-account",
+              accountId: editing.id,
+              body: { name, icon, balanceLimit, version: editing.version },
+            })
+          }
+        />
       )}
     </section>
   );

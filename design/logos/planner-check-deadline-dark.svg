@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" role="img" aria-label="Lime planner">
+  <!-- Same idea with a dark clock: lime stays on the task, the deadline reads as part of the H. -->
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f4f9ea"/><stop offset="1" stop-color="#e2edcf"/></linearGradient></defs>
+  <rect width="1024" height="1024" rx="232" fill="url(#bg)"/>
+  <path d="M330 284V740M694 284V740" stroke="#18260a" stroke-width="152" stroke-linecap="round" fill="none"/>
+  <rect x="236" y="450" width="552" height="124" rx="62" fill="#b4e05a"/>
+  <path d="M448 512l44 44 88-96" fill="none" stroke="#18260a" stroke-width="34" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="706" cy="300" r="146" fill="#eef5e2"/>
+  <circle cx="706" cy="300" r="120" fill="#18260a"/>
+  <path d="M706 300V226M706 300l52 30" fill="none" stroke="#b4e05a" stroke-width="26" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

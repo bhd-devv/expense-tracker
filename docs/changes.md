@@ -3,8 +3,19 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 091 — [Компактні кнопки додавання в Mini Apps](../.agents/changelog/091-add-buttons.md)
+- 090 — [Місячний ліміт у редакторі категорії](../.agents/changelog/090-category-limit-editor.md)
+- 089 — [Єдине оформлення кнопки повернення](../.agents/changelog/089-back-navigation.md)
+- 088 — [Додавання доходу й відкриття звіту з підсумку](../.agents/changelog/088-income-summary-controls.md)
+- 087 — [Вигляди звітів і рух коштів](../.agents/changelog/087-report-views-cash-flow.md)
+- 086 — [Редагування накопичувальних рахунків](../.agents/changelog/086-savings-account-editor.md)
+- 085 — [Тихий фільтр належності категорій](../.agents/changelog/085-category-scope-filter.md)
+- 084 — [Відкриття звіту з підсумку витрат](../.agents/changelog/084-expense-report-entry.md)
 - 083 — [Встановлення на iPhone з параметрів трьох Mini Apps](../.agents/changelog/083-web-app-settings.md)
 - 082 — [Три іконки Lime на початковому екрані iPhone](../.agents/changelog/082-iphone-web-app-icons.md)
+- 081 — [Текстова AI-чернетка на екранах Планера](../.agents/changelog/081-planner-text-draft.md)
+- 078 — [Логотипи Планера й нового трекера витрат](../.agents/changelog/078-planner-logo.md)
+- 077 — [Анімація модальних вікон у трьох Mini Apps](../.agents/changelog/077-modal-motion.md)
 - 076 — [Мобільна навігація Планера й Завдань](../.agents/changelog/076-todo-mobile.md)
 - 075 — [Центровані діалоги Mini App](../.agents/changelog/075-centered-modal-dialogs.md)
 - 074 — [Особисті накопичення поза партнерством](../.agents/changelog/074-personal-savings.md)

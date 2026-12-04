@@ -1,0 +1,339 @@
+/* ── Report views: list, ring, histogram ─────────────────── */
+.report-card .hero-head h2 {
+  min-width: 0;
+}
+.report-head-end {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+}
+/* A quiet icon radio group; it must not compete with the main controls. */
+.report-view {
+  display: inline-flex;
+  gap: 0;
+  margin-inline-end: -4px;
+}
+.report-view label {
+  position: relative;
+  display: block;
+}
+.report-view input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.report-view label > span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 36px;
+  border-radius: 999px;
+  color: var(--muted);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color 220ms var(--ease-out),
+    color 220ms var(--ease-out),
+    transform var(--release, 260ms) var(--spring, var(--ease-out));
+}
+.report-view input:checked + span {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--text);
+}
+.report-view input:focus-visible + span {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.report-view label:active > span {
+  transform: scale(0.9);
+  transition-duration: var(--press-in, 90ms);
+}
+@media (hover: hover) {
+  .report-view input:not(:checked) + span:hover {
+    color: var(--text);
+  }
+}
+
+.ring-chart {
+  position: relative;
+  width: min(220px, 64vw);
+  margin: 4px auto 0;
+  aspect-ratio: 1;
+}
+.ring-chart svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+.ring-chart circle {
+  fill: none;
+  stroke: var(--c, var(--cat-rest));
+  stroke-width: 13;
+  stroke-linecap: butt;
+  animation: ring-draw 900ms var(--ease-fluid, var(--ease-out)) both;
+}
+.ring-chart .ring-track {
+  stroke: var(--surface);
+  animation: none;
+}
+@keyframes ring-draw {
+  from {
+    stroke-dasharray: 0 100;
+  }
+}
+.ring-chart figcaption {
+  position: absolute;
+  inset: 22%;
+  display: grid;
+  place-content: center;
+  gap: 2px;
+  text-align: center;
+}
+.ring-chart figcaption strong {
+  color: var(--text);
+  font-size: 1.5rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+.ring-chart figcaption span {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bar-chart-plot {
+  display: flex;
+  align-items: stretch;
+  justify-content: center;
+  gap: 6px;
+  height: 188px;
+}
+.bar-column {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  justify-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 64px;
+}
+.bar-value {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.bar-track {
+  display: flex;
+  align-items: flex-end;
+  width: 100%;
+  height: 100%;
+}
+.bar {
+  width: 100%;
+  min-height: 3px;
+  border-radius: 8px 8px 3px 3px;
+  background: var(--c, var(--cat-rest));
+  transform-origin: bottom;
+  animation: bar-grow 760ms var(--ease-fluid, var(--ease-out)) both;
+}
+@keyframes bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+.bar-label.tile {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+}
+.bar-label.tile svg {
+  width: 17px;
+  height: 17px;
+}
+.bar-rest {
+  color: var(--muted);
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* ── Cash flow ─────────────────────────────────────────────── */
+.cash-flow-link {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 20px;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+  color: var(--text);
+  text-align: start;
+}
+.cash-flow-link > svg {
+  color: var(--muted);
+}
+.cash-flow-link .tile {
+  background: var(--accent-soft);
+  color: var(--income);
+}
+.cash-flow-link-text {
+  display: grid;
+  min-width: 0;
+}
+.cash-flow-link-text strong {
+  font-weight: 600;
+}
+.cash-flow-link-text span {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+@media (hover: hover) {
+  .cash-flow-link:hover {
+    background: var(--surface-hover);
+  }
+}
+.cash-flow-link:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.cash-card {
+  display: grid;
+  gap: 24px;
+}
+.cash-sign {
+  margin-inline-end: 0.08em;
+}
+.hero-total[data-tone="deficit"] {
+  color: var(--danger);
+}
+.cash-note {
+  margin-top: -4px;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.cash-split {
+  display: grid;
+  gap: 14px;
+  margin: 4px 0 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+.cash-split > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 6px 12px;
+}
+.cash-split dt {
+  color: var(--secondary-text);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+.cash-split dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cash-split [data-tone="income"] dd,
+.cash-group-head [data-tone="income"] {
+  color: var(--income);
+}
+.cash-bar {
+  grid-column: 1 / -1;
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface);
+}
+.cash-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--chart-neutral);
+  transform-origin: left;
+  animation: meter-grow 900ms var(--ease-fluid, var(--ease-out)) 120ms both;
+}
+.cash-split [data-tone="income"] .cash-bar > span,
+.meter > span[data-tone="income"] {
+  background: var(--cat-1);
+}
+.cash-groups {
+  display: grid;
+  gap: 24px;
+}
+.cash-group {
+  display: grid;
+  gap: 10px;
+}
+.cash-group-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 4px;
+}
+.cash-group-head h3 {
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 500;
+}
+.cash-group-head strong {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cash-group-empty {
+  padding: 16px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-panel);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+:root[data-theme="aurora"] :is(.cash-flow-link, .cash-split) {
+  border-color: rgb(255 255 255 / 0.7);
+  box-shadow: 0 8px 24px -16px rgb(40 50 110 / 0.35);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+}
+
+@media (min-width: 900px) {
+  .cash-card {
+    grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+    gap: 48px;
+    align-items: start;
+  }
+  .cash-card > .hero {
+    position: sticky;
+    top: 24px;
+  }
+  .report > .cash-flow-link {
+    max-width: 360px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ring-chart circle,
+  .bar,
+  .cash-bar > span {
+    animation: none;
+  }
+}
+@media (forced-colors: active) {
+  .ring-chart circle:not(.ring-track),
+  .bar,
+  .cash-bar > span {
+    stroke: CanvasText;
+    background: CanvasText;
+  }
+}

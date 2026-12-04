@@ -2,13 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ChartPie,
   ChevronDown,
   SlidersHorizontal,
-  ChevronLeft,
   ChevronRight,
   PencilLine,
-  Plus,
   Trash2,
   X,
 } from "lucide-react";
@@ -27,6 +24,8 @@ import { records, type Copy, type Language } from "@/lib/i18n";
 import { useSheetExit } from "@/lib/use-sheet-exit";
 import { useModalDialog } from "@/lib/use-modal-dialog";
 import Money from "@/components/money";
+import BackButton from "@/components/back-button";
+import AddButton from "@/components/add-button";
 import { RibbonButton, ribbonSegments } from "@/components/ribbon";
 import { CategoryIcon } from "@/features/categories/category-icon";
 import CategoryEditor from "@/features/categories/category-editor";
@@ -67,6 +66,8 @@ export default function Incomes({
   onCreateCategoryDone,
   onOpenCategory,
   onManageCategories,
+  onCashFlow,
+  onBackToCategories,
 }: {
   profile: Profile;
   lang: Language;
@@ -81,6 +82,12 @@ export default function Incomes({
   onCreateCategoryDone?: () => void;
   onOpenCategory?: (category: Item) => void;
   onManageCategories?: () => void;
+  onBackToCategories?: () => void;
+  /** Opens cash flow for the list's dates and owner. */
+  onCashFlow?: (
+    dates: { from: string; to: string },
+    owner: IncomeScope,
+  ) => void;
 }) {
   const [catalog, setCatalog] = useState<Catalog>();
   const [page, setPage] = useState<z.infer<typeof incomePageSchema>>();
@@ -112,7 +119,9 @@ export default function Incomes({
   const storageKey = `lime-income-pending-${profile.id}`;
   const sequence = useRef(0);
   const activeMutation = useRef(false);
-  const reportsButton = useRef<HTMLButtonElement>(null);
+  const reportSummary = useRef<HTMLButtonElement>(null);
+  const reportBack = useRef<HTMLButtonElement>(null);
+  const moveReportFocus = useRef(false);
   const categoryId = openedCategory?.id ?? "";
   const sharing = sharingCopy[lang];
   const requestedScope = openedCategory
@@ -277,6 +286,14 @@ export default function Incomes({
   const filterCount = [filters.from, filters.to].filter(Boolean).length;
   const currentReport =
     report?.query === reportQuery ? report.value : undefined;
+  useEffect(() => {
+    if (!moveReportFocus.current) return;
+    const target = reportsView ? reportBack.current : reportSummary.current;
+    if (!target) return;
+    target.focus({ preventScroll: true });
+    if (reportsView) window.scrollTo({ top: 0, behavior: "instant" });
+    moveReportFocus.current = false;
+  }, [reportsView, loading, currentReport]);
   const totals = currentReport?.totals ?? page?.totals;
   const summaryTotals = totals?.length
     ? totals
@@ -287,10 +304,10 @@ export default function Incomes({
           count: totals ? 0 : undefined,
         },
       ];
-  function toggleReports() {
-    reportsButton.current?.focus();
+  function showReport(next: boolean) {
+    moveReportFocus.current = true;
     setNotice("");
-    setReportsView(!reportsView);
+    setReportsView(next);
   }
   function changeFilters(next: typeof filters) {
     sequence.current += 1;
@@ -302,6 +319,18 @@ export default function Incomes({
 
   return (
     <div className="income-workspace">
+      {!categoriesView && (
+        <header className="page-heading">
+          {reportsView ? (
+            <BackButton ref={reportBack} onClick={() => showReport(false)}>
+              {t.incomes}
+            </BackButton>
+          ) : onBackToCategories ? (
+            <BackButton onClick={onBackToCategories}>{t.categories}</BackButton>
+          ) : null}
+          <h1>{reportsView ? t.incomeReports : t.incomes}</h1>
+        </header>
+      )}
       {connected && !categoriesView && !openedCategory && (
         <div
           className="expense-scope"
@@ -416,7 +445,7 @@ export default function Incomes({
           <>
             {!reportsView &&
               !loading &&
-              summaryTotals.map((total) => (
+              summaryTotals.map((total, index) => (
                 <section className="hero" key={total.currency}>
                   <div className="hero-head">
                     <h2>{selectedCategory?.name ?? t.incomeTotal}</h2>
@@ -426,57 +455,50 @@ export default function Incomes({
                       </span>
                     )}
                   </div>
-                  <p className="hero-total" data-tone="income">
-                    <Money
-                      amount={total.amount}
-                      currency={total.currency}
-                      lang={lang}
-                    />
-                  </p>
-                  {currentReport && (
-                    <RibbonButton
-                      segments={ribbonSegments(
-                        currentReport.categories,
-                        total,
-                        items,
-                        t,
+                  <div className="income-summary">
+                    {currentReport ? (
+                      <RibbonButton
+                        ref={index === 0 ? reportSummary : undefined}
+                        segments={ribbonSegments(
+                          currentReport.categories,
+                          total,
+                          items,
+                          t,
+                        )}
+                        label={t.incomeReports}
+                        onOpen={() => showReport(true)}
+                      >
+                        <span className="hero-total" data-tone="income">
+                          <Money
+                            amount={total.amount}
+                            currency={total.currency}
+                            lang={lang}
+                          />
+                        </span>
+                      </RibbonButton>
+                    ) : (
+                      <p className="hero-total" data-tone="income">
+                        <Money
+                          amount={total.amount}
+                          currency={total.currency}
+                          lang={lang}
+                        />
+                      </p>
+                    )}
+                    {index === 0 &&
+                      scope === "mine" &&
+                      (!categoryId || selectedCategory?.scope === "mine") && (
+                        <AddButton
+                          className="button primary income-add"
+                          label={t.addIncome}
+                          aria-haspopup="dialog"
+                          disabled={blocked || !writableCategories.length}
+                          onClick={() => setEditor("new")}
+                        />
                       )}
-                      label={t.incomeReports}
-                      onOpen={toggleReports}
-                    />
-                  )}
+                  </div>
                 </section>
               ))}
-            <div className="toolbar">
-              {!reportsView &&
-                scope === "mine" &&
-                (!categoryId || selectedCategory?.scope === "mine") && (
-                  <button
-                    className="button primary"
-                    disabled={blocked || !writableCategories.length}
-                    onClick={() => setEditor("new")}
-                  >
-                    <Plus aria-hidden="true" />
-                    {t.addIncome}
-                  </button>
-                )}
-              <div className="chips">
-                <button
-                  type="button"
-                  className="chip"
-                  ref={reportsButton}
-                  aria-pressed={reportsView}
-                  onClick={toggleReports}
-                >
-                  {reportsView ? (
-                    <ChevronLeft aria-hidden="true" />
-                  ) : (
-                    <ChartPie aria-hidden="true" />
-                  )}
-                  {reportsView ? t.incomes : t.reports}
-                </button>
-              </div>
-            </div>
             {!reportsView &&
               scope === "mine" &&
               !categoryId &&
@@ -484,13 +506,10 @@ export default function Incomes({
                 <div className="notice-panel">
                   <p>{t.incomeCategoryHint}</p>
                   {onManageCategories && (
-                    <button
-                      className="button secondary"
+                    <AddButton
+                      label={t.createCategory}
                       onClick={onManageCategories}
-                    >
-                      <Plus aria-hidden="true" />
-                      {t.createCategory}
-                    </button>
+                    />
                   )}
                 </div>
               )}
@@ -534,6 +553,7 @@ export default function Incomes({
             )}
             {reportsView && !loading && currentReport && (
               <CategoryReport
+                kind="incomes"
                 report={currentReport}
                 categories={items}
                 lang={lang}
@@ -541,6 +561,15 @@ export default function Incomes({
                 totalLabel={t.incomeTotal}
                 emptyBody={
                   scope === "partner" ? t.reportEmptyBody : t.incomeReportHint
+                }
+                onCashFlow={
+                  onCashFlow && !categoryId
+                    ? () =>
+                        onCashFlow(
+                          { from: filters.from, to: filters.to },
+                          scope,
+                        )
+                    : undefined
                 }
               />
             )}

@@ -36,6 +36,12 @@ const en = {
     "Delete this account and its transaction history for both partners? This action cannot be undone.",
   emptySavings: "No savings accounts yet",
   savingsBalance: "Balance",
+  editSavings: "Edit savings account",
+  savingsBalanceLimit: "Balance limit",
+  savingsNoLimit: "No limit",
+  savingsLimitHint:
+    "Leave blank for no limit. The limit shows when the balance is over the set amount.",
+  savingsDefaultIcon: "Reset icon",
   savingsAdded: "Added",
   savingsSpent: "Spent",
   deposit: "Add money",
@@ -137,8 +143,8 @@ const en = {
   auto: "Match device",
   timezone: "Time zone",
   consent: "AI processing",
-  aiEntryNotice:
-    "AI uses OpenRouter to process your text, audio, and categories.",
+  aiProcessingNotice:
+    "OpenRouter processes text and audio. For expenses, it also receives categories.",
   consentNeeded: "Enable AI processing in Settings to use text or voice.",
   logout: "Sign out",
   signedOut:
@@ -219,6 +225,12 @@ const uk: typeof en = {
     "Видалити рахунок та історію його операцій для обох партнерів? Цю дію не можна скасувати.",
   emptySavings: "Поки немає накопичувальних рахунків",
   savingsBalance: "Залишок",
+  editSavings: "Редагувати рахунок",
+  savingsBalanceLimit: "Ліміт залишку",
+  savingsNoLimit: "Без ліміту",
+  savingsLimitHint:
+    "Залиште поле порожнім, щоб прибрати ліміт. Якщо залишок перевищить цю суму, з’явиться попередження.",
+  savingsDefaultIcon: "Скинути іконку",
   savingsAdded: "Додано",
   savingsSpent: "Витрачено",
   deposit: "Поповнити",
@@ -319,8 +331,8 @@ const uk: typeof en = {
   auto: "Як на пристрої",
   timezone: "Часовий пояс",
   consent: "AI-обробка",
-  aiEntryNotice:
-    "Для AI-обробки текст, аудіо й категорії надсилаються до OpenRouter.",
+  aiProcessingNotice:
+    "OpenRouter обробляє текст і аудіо. Для витрат він також отримує категорії.",
   consentNeeded:
     "Увімкніть AI-обробку в налаштуваннях для введення текстом або голосом.",
   logout: "Вийти",

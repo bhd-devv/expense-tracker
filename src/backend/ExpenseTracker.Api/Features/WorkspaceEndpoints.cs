@@ -14,6 +14,8 @@ public static class WorkspaceEndpoints
             await savings.List(await users.Current(context, ct), ct));
         group.MapPost("/savings", async (CreateSavingsRequest input, HttpContext context, UserService users, SavingsService savings, CancellationToken ct) =>
             await savings.Create(await users.Current(context, ct), input, ct));
+        group.MapPut("/savings/{id:guid}", async (Guid id, UpdateSavingsRequest input, HttpContext context, UserService users, SavingsService savings, CancellationToken ct) =>
+            await savings.Update(await users.Current(context, ct), id, input, ct));
         group.MapDelete("/savings/{id:guid}", async (Guid id, int version, HttpContext context, UserService users, SavingsService savings, CancellationToken ct) =>
         {
             await savings.Delete(await users.Current(context, ct), id, version, ct);

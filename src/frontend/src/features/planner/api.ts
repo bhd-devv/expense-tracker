@@ -66,10 +66,14 @@ export const plannerApi = {
     } satisfies components["schemas"]["PlannerCompletion"]),
   remove: (item: PlannerItem) =>
     request(`/planner/${item.id}?version=${item.version}`, nothing, "DELETE"),
-  draft: (text: string) =>
-    request("/planner/draft", draftSchema, "POST", {
-      text,
-    } satisfies components["schemas"]["PlannerDraftRequest"]),
+  draft: (text: string, signal?: AbortSignal) =>
+    request(
+      "/planner/draft",
+      draftSchema,
+      "POST",
+      { text } satisfies components["schemas"]["PlannerDraftRequest"],
+      signal,
+    ),
   voice: (audio: Blob) => {
     const form = new FormData();
     form.set("audio", audio, "recording");

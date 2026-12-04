@@ -1,3 +1,4 @@
+import type { ReactNode, Ref } from "react";
 import { scaled, share, unscaled } from "@/lib/decimal";
 import { categoryName, type Copy } from "@/lib/i18n";
 import type { Item } from "@/lib/api";
@@ -101,21 +102,19 @@ export function RibbonButton({
   segments,
   label,
   onOpen,
+  children,
+  ref,
 }: {
   segments: ReturnType<typeof ribbonSegments>;
   label: string;
   onOpen: () => void;
+  children: ReactNode;
+  ref?: Ref<HTMLButtonElement>;
 }) {
-  if (!segments.length) return <Ribbon segments={segments} />;
   return (
-    <button
-      type="button"
-      className="hero-breakdown"
-      onClick={onOpen}
-      aria-label={`${label}: ${segments
-        .map((segment) => `${segment.name} ${Math.round(segment.percent)}%`)
-        .join(", ")}`}
-    >
+    <button type="button" className="hero-breakdown" onClick={onOpen} ref={ref}>
+      <span className="sr-only">{label}</span>
+      {children}
       <Ribbon segments={segments} />
     </button>
   );

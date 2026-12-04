@@ -237,6 +237,44 @@
       }
     },
     "/api/savings/{id}": {
+      "put": {
+        "tags": [
+          "ExpenseTracker.Api"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSavingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavingsAccountDto"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "ExpenseTracker.Api"
@@ -3282,7 +3320,9 @@
           "balance",
           "added",
           "spent",
-          "version"
+          "version",
+          "icon",
+          "balanceLimit"
         ],
         "type": "object",
         "properties": {
@@ -3308,6 +3348,18 @@
           "version": {
             "type": "integer",
             "format": "int32"
+          },
+          "icon": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "balanceLimit": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -3692,6 +3744,36 @@
             "format": "int32"
           },
           "completed": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "UpdateSavingsRequest": {
+        "required": [
+          "name",
+          "icon",
+          "balanceLimit",
+          "version"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "icon": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "balanceLimit": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "version": {
             "type": "integer",
             "format": "int32"
           }

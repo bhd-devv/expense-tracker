@@ -19,7 +19,6 @@ import {
   ChevronDown,
   Leaf,
   LoaderCircle,
-  Plus,
   RefreshCw,
   Trash2,
   SlidersHorizontal,
@@ -59,10 +58,16 @@ import {
 import CategoryEditor from "@/features/categories/category-editor";
 import { EntryCategory, EntryDate } from "@/features/finance/entry-fields";
 import IconPicker from "@/features/categories/icon-picker";
-import CategoryLimit from "@/features/categories/category-limit";
+import CategoryLimitEditor, {
+  CategoryLimitProgress,
+} from "@/features/categories/category-limit";
 import Savings from "@/features/savings/savings";
 import Incomes from "@/features/incomes/incomes";
+import BackButton from "@/components/back-button";
+import AddButton from "@/components/add-button";
 import CategoryReport from "@/features/reports/category-report";
+import CashFlow from "@/features/reports/cash-flow";
+import { reportCopy } from "@/features/reports/copy";
 import { expenseViewSchema } from "@/features/expense-sharing/api";
 import {
   categoryScopes,
@@ -93,6 +98,7 @@ type Tab =
   | "overview"
   | "expenses"
   | "reports"
+  | "cashflow"
   | "incomes"
   | "categories"
   | "settings"
@@ -130,6 +136,10 @@ export default function Workspace() {
   const [installOpen, setInstallOpen] = useState(false);
   const [botName, setBotName] = useState("");
   const [tab, setTab] = useState<Tab>("overview");
+  // Where the cash flow view returns to: the expense report or the income list.
+  const [cashFlowBack, setCashFlowBack] = useState<"reports" | "incomes">(
+    "reports",
+  );
   const [categoryKind, setCategoryKind] = useState<"expense" | "income">(
     "expense",
   );
@@ -181,10 +191,11 @@ export default function Workspace() {
   const viewQuery = new URLSearchParams({
     scope: tab === "categories" ? "mine" : expenseScope,
   });
-  if (tab === "expenses" || tab === "reports") {
+  if (tab === "expenses" || tab === "reports" || tab === "cashflow") {
     if (filters.from) viewQuery.set("from", filters.from);
     if (filters.to) viewQuery.set("to", filters.to);
-    if (filters.categoryId) viewQuery.set("categoryId", filters.categoryId);
+    if (filters.categoryId && tab !== "cashflow")
+      viewQuery.set("categoryId", filters.categoryId);
     if (tab === "expenses" && filters.page)
       viewQuery.set("page", String(filters.page));
   }
@@ -324,10 +335,12 @@ export default function Workspace() {
     if (!back) return;
     const goBack = () =>
       setTab(
-        (tab === "expenses" && filters.categoryId) ||
-          (tab === "incomes" && selectedIncomeCategory)
-          ? "categories"
-          : "overview",
+        tab === "cashflow"
+          ? cashFlowBack
+          : (tab === "expenses" && filters.categoryId) ||
+              (tab === "incomes" && selectedIncomeCategory)
+            ? "categories"
+            : "overview",
       );
     if (
       tab !== "overview" &&
@@ -348,6 +361,7 @@ export default function Workspace() {
     editor,
     filters.categoryId,
     selectedIncomeCategory,
+    cashFlowBack,
     sharingOpen,
     creatingCategory,
     installOpen,
@@ -556,15 +570,22 @@ export default function Workspace() {
         ? filteredCategory
           ? categoryName(filteredCategory, t)
           : t.category
-        : t[tab];
+        : tab === "cashflow"
+          ? reportCopy[lang].cashFlow
+          : t[tab];
   const back: { tab: Tab; label: string } | undefined =
     tab === "reports"
       ? { tab: "overview", label: t.overview }
-      : tab === "expenses" && filters.categoryId
-        ? { tab: "categories", label: t.categories }
-        : tab === "incomes" && selectedIncomeCategory
+      : tab === "cashflow"
+        ? {
+            tab: cashFlowBack,
+            label: cashFlowBack === "incomes" ? t.incomes : t.reports,
+          }
+        : tab === "expenses" && filters.categoryId
           ? { tab: "categories", label: t.categories }
-          : undefined;
+          : tab === "incomes" && selectedIncomeCategory
+            ? { tab: "categories", label: t.categories }
+            : undefined;
   const scopeSwitch = (
     <div className="expense-scope" role="group" aria-label={sharing.scope}>
       {expenseScopes.map((scope) => (
@@ -595,7 +616,13 @@ export default function Workspace() {
             {
               "--slot": Math.max(
                 0,
-                mobileNav.findIndex(({ key }) => key === tab),
+                mobileNav.findIndex(
+                  ({ key }) =>
+                    key ===
+                    (tab === "cashflow" && cashFlowBack === "incomes"
+                      ? "incomes"
+                      : tab),
+                ),
               ),
               "--nav-slots": mobileNav.length,
             } as CSSProperties
@@ -603,7 +630,10 @@ export default function Workspace() {
         >
           {nav.map(({ key, Icon }) => {
             const active =
-              tab === key || (key === "overview" && tab === "reports");
+              tab === key ||
+              (key === "overview" && tab === "reports") ||
+              (tab === "cashflow" &&
+                key === (cashFlowBack === "incomes" ? "incomes" : "overview"));
             const label =
               key === "settings"
                 ? t.settingsNav
@@ -634,66 +664,64 @@ export default function Workspace() {
         </nav>
       </aside>
       <main className="main-content">
-        {tab !== "overview" && tab !== "savings" && (
-          <section className="page-heading">
-            {back && (
-              <button
-                type="button"
-                className="back-link"
-                onClick={() => setTab(back.tab)}
-              >
-                <ChevronLeft aria-hidden="true" />
-                {back.label}
-              </button>
-            )}
-            <div className="page-title">
-              <h1>{title}</h1>
-              {tab === "settings" && inTelegram && (
-                <InstallWebApp
-                  lang={lang}
-                  initialApp="/"
-                  open={installOpen}
-                  onOpenChange={setInstallOpen}
-                />
+        {tab !== "overview" &&
+          tab !== "savings" &&
+          (tab !== "incomes" || !data) && (
+            <section className="page-heading">
+              {back && (
+                <BackButton onClick={() => setTab(back.tab)}>
+                  {back.label}
+                </BackButton>
               )}
-              {((tab === "expenses" &&
-                filteredCategory?.scope !== "partner" &&
-                filteredCategory?.scope !== "history") ||
-                (tab === "categories" &&
-                  visibleCategoryScope !== "partner")) && (
-                <button
-                  className="button primary"
-                  disabled={busy || (tab === "categories" && !recordsCurrent)}
-                  aria-haspopup={tab === "categories" ? "dialog" : undefined}
-                  onClick={() => {
-                    if (tab === "categories") {
-                      if (categoryKind === "income")
-                        setCreatingIncomeCategory(true);
-                      else setCreatingCategory(true);
-                      return;
+              <div className="page-title">
+                <h1>{title}</h1>
+                {tab === "settings" && inTelegram && (
+                  <InstallWebApp
+                    lang={lang}
+                    initialApp="/"
+                    open={installOpen}
+                    onOpenChange={setInstallOpen}
+                  />
+                )}
+                {((tab === "expenses" &&
+                  filteredCategory?.scope !== "partner" &&
+                  filteredCategory?.scope !== "history") ||
+                  (tab === "categories" &&
+                    visibleCategoryScope !== "partner")) && (
+                  <AddButton
+                    label={tab === "categories" ? t.createCategory : t.quickAdd}
+                    disabled={busy || (tab === "categories" && !recordsCurrent)}
+                    aria-haspopup={
+                      tab === "categories" || inputMode === "manual"
+                        ? "dialog"
+                        : undefined
                     }
-                    if (inputMode === "manual") {
-                      if (!filteredCategory || filteredCategory.archived) {
-                        setTab("overview");
-                        void createDraft();
-                      } else {
-                        void createDraft(filteredCategory.id);
+                    onClick={() => {
+                      if (tab === "categories") {
+                        if (categoryKind === "income")
+                          setCreatingIncomeCategory(true);
+                        else setCreatingCategory(true);
+                        return;
                       }
-                      return;
-                    }
-                    setTab("overview");
-                    requestAnimationFrame(() =>
-                      document.getElementById("quick-add")?.focus(),
-                    );
-                  }}
-                >
-                  <Plus aria-hidden="true" />
-                  {t.add}
-                </button>
-              )}
-            </div>
-          </section>
-        )}
+                      if (inputMode === "manual") {
+                        if (!filteredCategory || filteredCategory.archived) {
+                          setTab("overview");
+                          void createDraft();
+                        } else {
+                          void createDraft(filteredCategory.id);
+                        }
+                        return;
+                      }
+                      setTab("overview");
+                      requestAnimationFrame(() =>
+                        document.getElementById("quick-add")?.focus(),
+                      );
+                    }}
+                  />
+                )}
+              </div>
+            </section>
+          )}
         {(fault || notice) && (
           <div
             className={fault ? "feedback error" : "feedback success"}
@@ -784,6 +812,17 @@ export default function Workspace() {
                 categoriesView={false}
                 selectedCategory={selectedIncomeCategory}
                 connected={connected}
+                onBackToCategories={
+                  selectedIncomeCategory
+                    ? () => setTab("categories")
+                    : undefined
+                }
+                onCashFlow={(dates, owner) => {
+                  setFilters((value) => ({ ...value, ...dates, page: 0 }));
+                  if (connected) setExpenseScope(owner);
+                  setCashFlowBack("incomes");
+                  setTab("cashflow");
+                }}
                 onManageCategories={() => {
                   setCategoryKind("income");
                   setCategoryScope("mine");
@@ -801,21 +840,27 @@ export default function Workspace() {
               />
             )}
             {connected &&
-              (tab === "expenses" || tab === "reports") &&
+              (tab === "expenses" || tab === "reports" || tab === "cashflow") &&
               scopeSwitch}
-            {(tab === "expenses" || tab === "reports") && (
+            {(tab === "expenses" ||
+              tab === "reports" ||
+              tab === "cashflow") && (
               <details className="filter-panel">
                 <summary>
                   <SlidersHorizontal size={20} strokeWidth={1.8} />
                   {t.filters}
-                  {[filters.from, filters.to, filters.categoryId].filter(
-                    Boolean,
-                  ).length > 0 && (
+                  {[
+                    filters.from,
+                    filters.to,
+                    tab !== "cashflow" && filters.categoryId,
+                  ].filter(Boolean).length > 0 && (
                     <span className="filter-count">
                       {
-                        [filters.from, filters.to, filters.categoryId].filter(
-                          Boolean,
-                        ).length
+                        [
+                          filters.from,
+                          filters.to,
+                          tab !== "cashflow" && filters.categoryId,
+                        ].filter(Boolean).length
                       }
                     </span>
                   )}
@@ -844,32 +889,34 @@ export default function Workspace() {
                       }
                     />
                   ))}
-                  <label>
-                    {t.category}
-                    <select
-                      value={filters.categoryId}
-                      onChange={(e) =>
-                        setFilters({
-                          ...filters,
-                          categoryId: e.target.value,
-                          page: 0,
-                        })
-                      }
-                    >
-                      <option value="">{t.all}</option>
-                      {recordsCurrent &&
-                        categories.map((item) => (
-                          <option key={item.id} value={item.id}>
-                            {categoryName(item, t)}
-                            {item.scope === "partner"
-                              ? ` · ${sharing.partner}`
-                              : item.scope === "shared"
-                                ? ` · ${t.sharedCategory}`
-                                : ""}
-                          </option>
-                        ))}
-                    </select>
-                  </label>
+                  {tab !== "cashflow" && (
+                    <label>
+                      {t.category}
+                      <select
+                        value={filters.categoryId}
+                        onChange={(e) =>
+                          setFilters({
+                            ...filters,
+                            categoryId: e.target.value,
+                            page: 0,
+                          })
+                        }
+                      >
+                        <option value="">{t.all}</option>
+                        {recordsCurrent &&
+                          categories.map((item) => (
+                            <option key={item.id} value={item.id}>
+                              {categoryName(item, t)}
+                              {item.scope === "partner"
+                                ? ` · ${sharing.partner}`
+                                : item.scope === "shared"
+                                  ? ` · ${t.sharedCategory}`
+                                  : ""}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  )}
                 </div>
               </details>
             )}
@@ -948,12 +995,17 @@ export default function Workspace() {
               <>
                 {recordsCurrent ? (
                   <CategoryReport
+                    kind="expenses"
                     report={data.report}
                     categories={data.catalog.categories}
                     lang={lang}
                     t={t}
                     totalLabel={t.total}
                     emptyBody={t.reportEmptyBody}
+                    onCashFlow={() => {
+                      setCashFlowBack("reports");
+                      setTab("cashflow");
+                    }}
                   />
                 ) : (
                   !fault && (
@@ -964,6 +1016,25 @@ export default function Workspace() {
                 )}
               </>
             )}
+            {tab === "cashflow" &&
+              (recordsCurrent ? (
+                <CashFlow
+                  expenses={data.report}
+                  expenseCategories={data.catalog.categories}
+                  scope={expenseScope}
+                  connected={connected}
+                  from={filters.from}
+                  to={filters.to}
+                  lang={lang}
+                  t={t}
+                />
+              ) : (
+                !fault && (
+                  <p className="loading" role="status">
+                    {t.loading}
+                  </p>
+                )
+              ))}
             {tab === "categories" && (
               <>
                 <div
@@ -991,7 +1062,7 @@ export default function Workspace() {
                 </div>
                 {connected && (
                   <div
-                    className="segmented category-kind"
+                    className="category-scope"
                     role="radiogroup"
                     aria-label={sharing.categoryScope}
                   >
@@ -1383,8 +1454,13 @@ function CatalogEditor({
   reload: () => Promise<void>;
 }) {
   const [editing, setEditing] = useState<Item>();
+  const [editingLimit, setEditingLimit] = useState(false);
   const [error, setError] = useState("");
   const [picker, setPicker] = useState<Item>();
+  const limitCategory =
+    editing?.scope === "mine" || editing?.scope === "shared"
+      ? editing
+      : undefined;
   const closeEditor = () => {
     setError("");
     if (editing) setEditing(undefined);
@@ -1535,15 +1611,7 @@ function CatalogEditor({
               )}
             </div>
             {(item.scope === "mine" || item.scope === "shared") && (
-              <CategoryLimit
-                item={item}
-                defaultCurrency={defaultCurrency}
-                lang={lang}
-                t={t}
-                busy={busy}
-                perform={perform}
-                onSaved={reload}
-              />
+              <CategoryLimitProgress item={item} lang={lang} t={t} />
             )}
           </div>
         ))}
@@ -1571,6 +1639,19 @@ function CatalogEditor({
             editing?.scope === "shared" ? t.archiveCategory : undefined
           }
           archiveInsteadOfDelete={editing?.scope === "shared"}
+          limitAction={
+            limitCategory && (
+              <button
+                type="button"
+                className="button secondary category-icon-trigger"
+                aria-haspopup="dialog"
+                disabled={busy}
+                onClick={() => setEditingLimit(true)}
+              >
+                {limitCategory.limit ? t.editLimit : t.setLimit}
+              </button>
+            )
+          }
           onSave={(name, icon) => {
             setError("");
             void perform(async () => {
@@ -1596,6 +1677,20 @@ function CatalogEditor({
               await reload();
               closeEditor();
             }, setError);
+          }}
+        />
+      )}
+      {editingLimit && limitCategory && (
+        <CategoryLimitEditor
+          item={limitCategory}
+          defaultCurrency={defaultCurrency}
+          t={t}
+          busy={busy}
+          perform={perform}
+          onClose={() => setEditingLimit(false)}
+          onSaved={async (updated) => {
+            setEditing(updated);
+            await reload();
           }}
         />
       )}

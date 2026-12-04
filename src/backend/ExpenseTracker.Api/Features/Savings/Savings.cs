@@ -1,4 +1,5 @@
 using System.Data;
+using ExpenseTracker.Api.Features.Catalogs;
 using ExpenseTracker.Api.Features.ExpenseSharing;
 using ExpenseTracker.Api.Infrastructure;
 using Microsoft.EntityFrameworkCore;
@@ -6,8 +7,10 @@ using Microsoft.EntityFrameworkCore;
 namespace ExpenseTracker.Api.Features.Savings;
 
 public sealed record CreateSavingsRequest(Guid RequestId, string Name, string Currency, Guid? ConnectionId = null);
+public sealed record UpdateSavingsRequest(string Name, string? Icon, string? BalanceLimit, int Version);
 public sealed record SavingsEntryRequest(Guid RequestId, string Kind, string Amount, DateOnly Date, string Description);
-public sealed record SavingsAccountDto(Guid Id, string Name, string Currency, string Balance, string Added, string Spent, int Version);
+public sealed record SavingsAccountDto(Guid Id, string Name, string Currency, string Balance, string Added, string Spent, int Version,
+    string? Icon, string? BalanceLimit);
 public sealed record SavingsAccountsDto(IReadOnlyList<SavingsAccountDto> Items, Guid? ConnectionId);
 public sealed record SavingsEntryDto(Guid Id, string Kind, string Amount, DateOnly Date, string Description);
 public sealed record SavingsEntryPage(SavingsAccountDto Account, IReadOnlyList<SavingsEntryDto> Items, int Page, bool HasMore);
@@ -57,7 +60,8 @@ public sealed class SavingsService(Database db, TimeProvider clock, Partnerships
         var previous = await db.SavingsAccounts.SingleOrDefaultAsync(x => x.Id == input.RequestId, ct);
         if (previous is not null)
         {
-            if (previous.UserId != user.Id || previous.ConnectionId != connectionId || previous.Deleted || previous.Name != name
+            if (previous.UserId != user.Id || previous.ConnectionId != connectionId || previous.Deleted
+                || (previous.OriginalName ?? previous.Name) != name
                 || (input.ConnectionId is not null && input.ConnectionId != connectionId))
                 throw new ApiError("conflict", 409);
             return View(previous, user);
@@ -73,6 +77,29 @@ public sealed class SavingsService(Database db, TimeProvider clock, Partnerships
             Currency = user.Currency
         };
         db.Add(account);
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return View(account, user);
+    }
+
+    public async Task<SavingsAccountDto> Update(User user, Guid id, UpdateSavingsRequest input, CancellationToken ct)
+    {
+        var (locked, connection) = await partnerships.LockConnection(user, ct);
+        await using var transaction = locked;
+        var account = await Find(user, connection?.Id, id, ct);
+        var name = Rules.Text(input.Name, 60);
+        if (input.Icon is not null && !CategoryIcons.Contains(input.Icon)) throw new ApiError("invalid_icon");
+        decimal? limit = input.BalanceLimit is null ? null : Rules.Amount(input.BalanceLimit, DisplayCurrency(account, user));
+        var unchanged = account.Name == name && account.Icon == input.Icon && account.BalanceLimit == limit;
+        if (unchanged && input.Version > 0 && input.Version == account.Version - 1) return View(account, user);
+        if (input.Version != account.Version) throw new ApiError("conflict", 409);
+        if (unchanged) return View(account, user);
+
+        if (account.Name != name) account.OriginalName ??= account.Name;
+        account.Name = name;
+        account.Icon = input.Icon;
+        account.BalanceLimit = limit;
+        account.Version++;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return View(account, user);
@@ -139,6 +166,7 @@ public sealed class SavingsService(Database db, TimeProvider clock, Partnerships
         account.ConnectionId is null ? user.Currency : account.Currency;
 
     private static SavingsAccountDto View(SavingsAccount account, User user) => new(account.Id, account.Name, DisplayCurrency(account, user),
-        Rules.Money(account.Added - account.Spent), Rules.Money(account.Added), Rules.Money(account.Spent), account.Version);
+        Rules.Money(account.Added - account.Spent), Rules.Money(account.Added), Rules.Money(account.Spent), account.Version,
+        account.Icon, account.BalanceLimit is { } limit ? Rules.Money(limit) : null);
     private static SavingsEntryDto ViewEntry(SavingsEntry entry) => new(entry.Id, entry.Kind, Rules.Money(entry.Amount), entry.Date, entry.Description);
 }

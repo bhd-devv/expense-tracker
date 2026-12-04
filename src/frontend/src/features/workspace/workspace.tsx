@@ -127,7 +127,6 @@ export default function Workspace() {
   const [data, setData] = useState<Data>();
   const [booting, setBooting] = useState(true);
   const [inTelegram, setInTelegram] = useState(false);
-  const [showInstallHelp, setShowInstallHelp] = useState(false);
   const [installOpen, setInstallOpen] = useState(false);
   const [botName, setBotName] = useState("");
   const [tab, setTab] = useState<Tab>("overview");
@@ -257,14 +256,7 @@ export default function Workspace() {
         if (!(error instanceof ApiError && error.code === "telegram_required"))
           setFault(errorText(error, dictionaries.uk));
       })
-      .finally(() => {
-        setShowInstallHelp(
-          /iPhone|iPod/.test(navigator.userAgent) &&
-            !matchMedia("(display-mode: standalone)").matches &&
-            !("standalone" in navigator && navigator.standalone === true),
-        );
-        setBooting(false);
-      });
+      .finally(() => setBooting(false));
     request("/config", z.object({ botUsername: z.string() }))
       .then((v) => setBotName(v.botUsername))
       .catch(() => {});
@@ -505,9 +497,7 @@ export default function Workspace() {
         {inTelegram && <p>{t.signInBody}</p>}
         {!booting && (
           <>
-            {!inTelegram && (
-              <WebAppSignIn lang={lang} showInstallHelp={showInstallHelp} />
-            )}
+            {!inTelegram && <WebAppSignIn lang={lang} appPath="/" />}
             <a
               className={`button ${inTelegram ? "primary" : "secondary"}`}
               href={
@@ -661,6 +651,7 @@ export default function Workspace() {
               {tab === "settings" && inTelegram && (
                 <InstallWebApp
                   lang={lang}
+                  initialApp="/"
                   open={installOpen}
                   onOpenChange={setInstallOpen}
                 />

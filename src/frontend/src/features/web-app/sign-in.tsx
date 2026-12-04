@@ -1,15 +1,15 @@
 import { useId, useState } from "react";
 import { ApiError, profileSchema, request, signInWebApp } from "@/lib/api";
 import { dictionaries, type Language } from "@/lib/i18n";
-import { webAppCopy } from "./copy";
+import { webAppCopy, type WebAppPath } from "./copy";
 import SafariSteps from "./safari-steps";
 
 export default function WebAppSignIn({
   lang,
-  showInstallHelp = false,
+  appPath,
 }: {
   lang: Language;
-  showInstallHelp?: boolean;
+  appPath: WebAppPath;
 }) {
   const copy = webAppCopy[lang];
   const t = dictionaries[lang];
@@ -20,6 +20,13 @@ export default function WebAppSignIn({
   const hintId = useId();
   const validCode = /^[\da-f]{32}$/i.test(code);
   const showFormat = !!code && !validCode && !error;
+  const [showInstallHelp] = useState(
+    () =>
+      typeof window !== "undefined" &&
+      /iPhone|iPod/.test(navigator.userAgent) &&
+      !matchMedia("(display-mode: standalone)").matches &&
+      !("standalone" in navigator && navigator.standalone === true),
+  );
 
   async function verifySession() {
     if (busy) return;
@@ -78,7 +85,7 @@ export default function WebAppSignIn({
           void signIn();
         }}
       >
-        <p>{copy.signInHint}</p>
+        <p>{copy.signInHint(copy.apps[appPath])}</p>
         <label>
           {copy.code}
           <input

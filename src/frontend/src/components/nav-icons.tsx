@@ -96,9 +96,9 @@ export function CategoriesIcon() {
 }
 
 /** Settings: a rounded gear. */
-export function SettingsIcon() {
+export function SettingsIcon(props: SVGProps<SVGSVGElement>) {
   return (
-    <Base>
+    <Base {...props}>
       <path
         className="tint"
         d="M10.3 3.4a1.75 1.75 0 0 1 3.4 0l.2.9a1.75 1.75 0 0 0 2.5 1.05l.8-.45a1.75 1.75 0 0 1 2.4 2.4l-.45.8a1.75 1.75 0 0 0 1.05 2.5l.9.2a1.75 1.75 0 0 1 0 3.4l-.9.2a1.75 1.75 0 0 0-1.05 2.5l.45.8a1.75 1.75 0 0 1-2.4 2.4l-.8-.45a1.75 1.75 0 0 0-2.5 1.05l-.2.9a1.75 1.75 0 0 1-3.4 0l-.2-.9a1.75 1.75 0 0 0-2.5-1.05l-.8.45a1.75 1.75 0 0 1-2.4-2.4l.45-.8a1.75 1.75 0 0 0-1.05-2.5l-.9-.2a1.75 1.75 0 0 1 0-3.4l.9-.2a1.75 1.75 0 0 0 1.05-2.5l-.45-.8a1.75 1.75 0 0 1 2.4-2.4l.8.45a1.75 1.75 0 0 0 2.5-1.05Z"

@@ -20,6 +20,7 @@ import {
   PlannerTodayIcon,
   SettingsIcon,
 } from "@/components/nav-icons";
+import InstallWebApp from "@/features/web-app/install";
 import WebAppSignIn from "@/features/web-app/sign-in";
 import Preferences from "@/features/workspace/preferences";
 import {
@@ -125,7 +126,7 @@ export default function Planner({ initialTask }: { initialTask?: string }) {
       {failed === "signIn" && (
         <>
           <p>{common.telegramLaunch}</p>
-          <WebAppSignIn lang={lang} />
+          <WebAppSignIn lang={lang} appPath="/planner" />
         </>
       )}
       {failed === "connection" && <p role="alert">{common.connection}</p>}
@@ -163,6 +164,7 @@ function PlannerBoard({
   const common = dictionaries[lang];
   const [snapshot, setSnapshot] = useState<{ query: string; board: Board }>();
   const [tab, setTab] = useState<Tab>(initialTask ? "all" : "today");
+  const [installOpen, setInstallOpen] = useState(false);
   const [filter, setFilter] = useState<Filter>("everything");
   const [search, setSearch] = useState("");
   const [editor, setEditor] = useState<Editor>();
@@ -391,6 +393,14 @@ function PlannerBoard({
             )}
             <h1 id="planner-title">{tab === "today" ? t.title : t[tab]}</h1>
           </div>
+          {tab === "settings" && !!telegram()?.initData && (
+            <InstallWebApp
+              lang={lang}
+              initialApp="/planner"
+              open={installOpen}
+              onOpenChange={setInstallOpen}
+            />
+          )}
           {tab !== "settings" && (
             <div className="planner-add-actions">
               {profile.aiConsent && (

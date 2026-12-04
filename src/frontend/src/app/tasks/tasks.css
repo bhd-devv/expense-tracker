@@ -160,6 +160,7 @@
 }
 
 .tasks-board,
+.tasks-settings,
 .tasks-auth {
   width: min(100%, 580px);
   margin-inline: auto;
@@ -191,6 +192,19 @@
   gap: 12px;
   flex: 1;
   min-height: 0;
+}
+
+.tasks-settings {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px;
+}
+
+.tasks-settings h1 {
+  margin: 0;
 }
 
 .tasks-planner {
@@ -1604,6 +1618,7 @@
    Mirrors the expense app's bar (globals.css .sidebar nav) and uses the
    same per-theme --glass-* and --nav-* tokens. */
 .tasks-nav {
+  --nav-edge: 16px;
   position: fixed;
   inset: auto 0 0;
   z-index: 20;
@@ -1611,15 +1626,15 @@
   justify-content: center;
   align-items: center;
   gap: 8px;
-  padding: 0 16px calc(8px + env(safe-area-inset-bottom, 0px));
+  padding: 0 var(--nav-edge) calc(8px + env(safe-area-inset-bottom, 0px));
   pointer-events: none;
 }
 .tasks-nav-bar {
-  --item: 72px;
+  --item: min(72px, calc((100vw - 2 * var(--nav-edge) - 72px) / 4));
   position: relative;
   isolation: isolate;
   display: grid;
-  grid-template-columns: repeat(3, var(--item));
+  grid-template-columns: repeat(4, var(--item));
   padding: 4px;
   border-radius: 999px;
   background: var(--glass-fill);
@@ -1708,7 +1723,7 @@
   font-size: 0.625rem;
   font-weight: 600;
   line-height: 1.15;
-  white-space: nowrap;
+  text-wrap: balance;
 }
 @media (hover: hover) {
   .tasks-nav-bar button:hover {
@@ -1721,6 +1736,7 @@
   position: relative;
   isolation: isolate;
   display: grid;
+  flex: none;
   place-items: center;
   width: 56px;
   height: 56px;
@@ -1775,7 +1791,7 @@
 }
 @media (max-width: 339px) {
   .tasks-nav {
-    padding-inline: 8px;
+    --nav-edge: 8px;
   }
 }
 @media (max-height: 430px) and (max-width: 797px) {

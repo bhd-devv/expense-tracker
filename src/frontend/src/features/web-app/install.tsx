@@ -14,12 +14,12 @@ import { ApiError, request } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import { dictionaries, type Language } from "@/lib/i18n";
 import { telegram } from "@/lib/telegram";
-import { webAppCopy } from "./copy";
+import { webAppCopy, type WebAppPath } from "./copy";
 import SafariSteps from "./safari-steps";
 
 type LoginCode = components["schemas"]["WebAppLoginCodeDto"];
 
-const appPaths = ["/", "/tasks", "/planner"] as const;
+const appPaths: WebAppPath[] = ["/", "/tasks", "/planner"];
 
 const loginCodeSchema: z.ZodType<LoginCode> = z.object({
   code: z.string().regex(/^[\da-f]{32}$/i),
@@ -28,10 +28,12 @@ const loginCodeSchema: z.ZodType<LoginCode> = z.object({
 
 export default function InstallWebApp({
   lang,
+  initialApp,
   open,
   onOpenChange,
 }: {
   lang: Language;
+  initialApp: WebAppPath;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -50,23 +52,31 @@ export default function InstallWebApp({
         <Smartphone size={21} aria-hidden="true" />
         <Plus className="web-app-install-plus" size={13} aria-hidden="true" />
       </button>
-      {open && <InstallGuide lang={lang} onClose={() => onOpenChange(false)} />}
+      {open && (
+        <InstallGuide
+          lang={lang}
+          initialApp={initialApp}
+          onClose={() => onOpenChange(false)}
+        />
+      )}
     </>
   );
 }
 
 function InstallGuide({
   lang,
+  initialApp,
   onClose,
 }: {
   lang: Language;
+  initialApp: WebAppPath;
   onClose: () => void;
 }) {
   const copy = webAppCopy[lang];
   const t = dictionaries[lang];
   const appSelectId = useId();
   const [step, setStep] = useState<"install" | "signIn">("install");
-  const [appPath, setAppPath] = useState<(typeof appPaths)[number]>("/");
+  const [appPath, setAppPath] = useState(initialApp);
   const [issued, setIssued] = useState<LoginCode>();
   const [expired, setExpired] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -115,8 +125,9 @@ function InstallGuide({
   async function issueCode() {
     if (busy) return;
     const initData = telegram()?.initData;
+    const reopen = copy.reopen(copy.apps[initialApp]);
     if (!initData) {
-      setError(copy.reopen);
+      setError(reopen);
       return;
     }
 
@@ -134,7 +145,7 @@ function InstallGuide({
     } catch (failure) {
       setError(
         failure instanceof ApiError && [401, 403].includes(failure.status)
-          ? copy.reopen
+          ? reopen
           : failure instanceof ApiError && failure.status === 429
             ? t.rateLimit
             : t.connection,

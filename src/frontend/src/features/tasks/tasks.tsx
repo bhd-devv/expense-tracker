@@ -29,11 +29,16 @@ import {
   ApiError,
   authenticate,
   nothing,
+  profileSchema,
   request,
   type Profile,
 } from "@/lib/api";
 import { dictionaries, language } from "@/lib/i18n";
+import { SettingsIcon } from "@/components/nav-icons";
 import { EntryDate } from "@/features/finance/entry-fields";
+import InstallWebApp from "@/features/web-app/install";
+import WebAppSignIn from "@/features/web-app/sign-in";
+import Preferences from "@/features/workspace/preferences";
 import { applyTheme } from "@/lib/theme";
 import { telegram } from "@/lib/telegram";
 import { useSheetExit } from "@/lib/use-sheet-exit";
@@ -55,18 +60,19 @@ import { TaskIcon } from "./task-icon";
 import { TaskIconPicker } from "./task-icon-picker";
 import { TodayIcon } from "./today-icon";
 import TaskStatistics, { statisticsCopy } from "./statistics";
-import WebAppSignIn from "@/features/web-app/sign-in";
 
-type Tab = "today" | "all" | "statistics";
+type Tab = "today" | "all" | "statistics" | "settings";
 const tabs = [
   { key: "today", Icon: TodayIcon },
   { key: "all", Icon: ListChecks },
   { key: "statistics", Icon: ChartColumn },
+  { key: "settings", Icon: SettingsIcon },
 ] as const;
 const tabPath = {
   today: "/tasks",
   all: "/tasks",
   statistics: "/tasks/statistics",
+  settings: "/tasks",
 };
 
 type Editor =
@@ -134,6 +140,12 @@ export default function Tasks({
           key={profile.id}
           profile={profile}
           initialTab={statistics ? "statistics" : "today"}
+          onProfile={setProfile}
+          onLogout={() => {
+            setWebAppSignIn(!telegram()?.initData);
+            setFailed("signIn");
+            setProfile(undefined);
+          }}
         />
       ) : failed ? (
         <main className="tasks-auth">
@@ -142,7 +154,7 @@ export default function Tasks({
           </span>
           <h1>{t.title}</h1>
           {webAppSignIn ? (
-            <WebAppSignIn lang={lang} />
+            <WebAppSignIn lang={lang} appPath="/tasks" />
           ) : (
             <p role="alert">{t[failed]}</p>
           )}
@@ -175,15 +187,25 @@ export default function Tasks({
 function TaskBoard({
   profile,
   initialTab,
+  onProfile,
+  onLogout,
 }: {
   profile: Profile;
   initialTab: Tab;
+  onProfile: (value: Profile) => void;
+  onLogout: () => void;
 }) {
   const lang = language(profile.language);
   const t = taskCopy[lang];
+  const common = dictionaries[lang];
   const [data, setData] = useState<Awaited<ReturnType<typeof readTasks>>>();
   const [date, setDate] = useState("");
   const [tab, setTab] = useState<Tab>(initialTab);
+  const [installOpen, setInstallOpen] = useState(false);
+  const [settingsFeedback, setSettingsFeedback] = useState<{
+    kind: "error" | "success";
+    message: string;
+  }>();
   const view = tab === "all" ? "all" : "day";
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -285,7 +307,7 @@ function TaskBoard({
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [load]);
+  }, [load, profile.timeZone]);
 
   useEffect(() => {
     if (editor?.kind === "create" || editor?.kind === "manage") {
@@ -365,6 +387,31 @@ function TaskBoard({
     setLoading(true);
     morphNext.current = true;
     await load();
+  }
+
+  async function changeSettings(operation: () => Promise<void>) {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setSettingsFeedback(undefined);
+    try {
+      await operation();
+    } catch (error) {
+      const status = error instanceof ApiError ? error.status : 0;
+      const messages: Partial<Record<number, string>> = {
+        400: common.invalid,
+        401: common.signInBody,
+        409: common.conflict,
+        429: common.rateLimit,
+      };
+      setSettingsFeedback({
+        kind: "error",
+        message: messages[status] ?? common.connection,
+      });
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
   }
 
   const today = data?.today ?? profile.today;
@@ -527,8 +574,10 @@ function TaskBoard({
   }
   function selectTab(next: Tab) {
     if (next === tab) return;
+    if (tab === "settings") applyTheme(profile.theme);
     setTab(next);
     setNotice("");
+    setSettingsFeedback(undefined);
     try {
       if (location.pathname !== tabPath[next])
         history.replaceState(history.state, "", tabPath[next]);
@@ -541,6 +590,61 @@ function TaskBoard({
     <>
       {tab === "statistics" ? (
         <TaskStatistics lang={lang} />
+      ) : tab === "settings" ? (
+        <main className="tasks-settings" id="task-content" tabIndex={-1}>
+          <header className="page-title">
+            <h1>{common.settingsNav}</h1>
+            {!!telegram()?.initData && (
+              <InstallWebApp
+                lang={lang}
+                initialApp="/tasks"
+                open={installOpen}
+                onOpenChange={setInstallOpen}
+              />
+            )}
+          </header>
+          {settingsFeedback && (
+            <p
+              className={`feedback ${settingsFeedback.kind}`}
+              role={settingsFeedback.kind === "error" ? "alert" : "status"}
+            >
+              {settingsFeedback.message}
+            </p>
+          )}
+          <Preferences
+            key={profile.version}
+            profile={profile}
+            t={common}
+            busy={busy}
+            showCurrency={false}
+            showAi={false}
+            onSave={(value) =>
+              changeSettings(async () => {
+                const updated = await request(
+                  "/profile",
+                  profileSchema,
+                  "PUT",
+                  value,
+                );
+                if (updated.timeZone !== profile.timeZone) {
+                  setDate("");
+                  setLoading(true);
+                }
+                onProfile(updated);
+                setSettingsFeedback({
+                  kind: "success",
+                  message: dictionaries[language(updated.language)].updated,
+                });
+              })
+            }
+            logout={() =>
+              void changeSettings(async () => {
+                await request("/auth/logout", nothing, "POST");
+                onLogout();
+              })
+            }
+          />
+        </main>
       ) : (
         <main className="tasks-board" data-tab={tab} key={tab}>
           {tab === "today" && (
@@ -778,11 +882,11 @@ function TaskBoard({
         >
           {tabs.map(({ key, Icon }) => {
             const label =
-              key === "today"
-                ? t.today
-                : key === "all"
-                  ? t.all
-                  : statisticsCopy[lang].title;
+              key === "statistics"
+                ? statisticsCopy[lang].title
+                : key === "settings"
+                  ? common.settingsNav
+                  : t[key];
             return (
               <button
                 key={key}
@@ -798,17 +902,19 @@ function TaskBoard({
             );
           })}
         </div>
-        <button
-          ref={addButton}
-          type="button"
-          className="tasks-nav-add"
-          aria-label={t.add}
-          title={t.add}
-          disabled={locked}
-          onClick={(event) => openCreate(event.currentTarget)}
-        >
-          <Plus size={26} strokeWidth={2.25} aria-hidden="true" />
-        </button>
+        {tab !== "settings" && (
+          <button
+            ref={addButton}
+            type="button"
+            className="tasks-nav-add"
+            aria-label={t.add}
+            title={t.add}
+            disabled={locked}
+            onClick={(event) => openCreate(event.currentTarget)}
+          >
+            <Plus size={26} strokeWidth={2.25} aria-hidden="true" />
+          </button>
+        )}
       </nav>
 
       {editor && (

@@ -1,3 +1,5 @@
+export type WebAppPath = "/" | "/tasks" | "/planner";
+
 export const webAppCopy = {
   uk: {
     install: "Встановити на iPhone",
@@ -34,10 +36,11 @@ export const webAppCopy = {
     codeCopied: "Код скопійовано.",
     selectCode: "Виділіть код, щоб скопіювати його.",
     codeExpired: "Строк дії коду минув.",
-    reopen: "Знову відкрийте «Витрати» з бота Telegram, щоб створити код.",
+    reopen: (app: string) =>
+      `Знову відкрийте «${app}» з бота Telegram, щоб створити код.`,
     signIn: "Увійти",
-    signInHint:
-      "Створіть код у Telegram. Відкрийте «Витрати», перейдіть у «Параметри» й торкніться іконки телефона.",
+    signInHint: (app: string) =>
+      `Створіть код у Telegram. Відкрийте «${app}» з бота, перейдіть у «Параметри» й торкніться іконки телефона.`,
     codeFormat: "Вставте всі 32 символи коду.",
     invalid:
       "Цей код прострочений, використаний або недійсний. Створіть новий у Telegram.",
@@ -79,10 +82,11 @@ export const webAppCopy = {
     codeCopied: "Code copied.",
     selectCode: "Select the code to copy it.",
     codeExpired: "The code has expired.",
-    reopen: "Reopen Expenses from the Telegram bot to create a code.",
+    reopen: (app: string) =>
+      `Reopen ${app} from the Telegram bot to create a code.`,
     signIn: "Sign in",
-    signInHint:
-      "Create a code in Telegram. Open Expenses, go to Settings and tap the phone icon.",
+    signInHint: (app: string) =>
+      `Create a code in Telegram. Open ${app} from the bot, go to Settings and tap the phone icon.`,
     codeFormat: "Paste all 32 characters of the code.",
     invalid:
       "This code has expired, been used or is invalid. Create a new one in Telegram.",

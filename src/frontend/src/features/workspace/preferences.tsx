@@ -35,6 +35,7 @@ export default function Preferences({
   onSave,
   logout,
   showCurrency = true,
+  showAi = true,
 }: {
   profile: Profile;
   t: Copy;
@@ -42,6 +43,7 @@ export default function Preferences({
   onSave: (value: Profile) => Promise<void>;
   logout: () => void;
   showCurrency?: boolean;
+  showAi?: boolean;
 }) {
   const [value, setValue] = useState(profile);
   const [timeZones] = useState(() => [
@@ -153,25 +155,27 @@ export default function Preferences({
         </div>
         {showCurrency && <p className="hint">{t.currencyHint}</p>}
       </fieldset>
-      <fieldset className="settings-group">
-        <legend className="sr-only">{t.inputMode}</legend>
-        <label className="switch-row">
-          <span>{t.consent}</span>
-          <input
-            type="checkbox"
-            role="switch"
-            checked={value.inputMode === "ai" && value.aiConsent}
-            onChange={(event) => {
-              const enabled = event.target.checked;
-              setValue({
-                ...value,
-                inputMode: enabled ? "ai" : "manual",
-                aiConsent: enabled,
-              });
-            }}
-          />
-        </label>
-      </fieldset>
+      {showAi && (
+        <fieldset className="settings-group">
+          <legend className="sr-only">{t.inputMode}</legend>
+          <label className="switch-row">
+            <span>{t.consent}</span>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={value.inputMode === "ai" && value.aiConsent}
+              onChange={(event) => {
+                const enabled = event.target.checked;
+                setValue({
+                  ...value,
+                  inputMode: enabled ? "ai" : "manual",
+                  aiConsent: enabled,
+                });
+              }}
+            />
+          </label>
+        </fieldset>
+      )}
       <div className="settings-actions">
         <button
           type="button"

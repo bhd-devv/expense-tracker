@@ -32,7 +32,8 @@ import {
   request,
   type Profile,
 } from "@/lib/api";
-import { language } from "@/lib/i18n";
+import { dictionaries, language } from "@/lib/i18n";
+import { EntryDate } from "@/features/finance/entry-fields";
 import { applyTheme } from "@/lib/theme";
 import { telegram } from "@/lib/telegram";
 import { useSheetExit } from "@/lib/use-sheet-exit";
@@ -203,7 +204,7 @@ function TaskBoard({
   const [startDate, setStartDate] = useState(profile.today);
   const [calendarDate, setCalendarDate] = useState(profile.today);
   const nameInput = useRef<HTMLInputElement>(null);
-  const dateInput = useRef<HTMLInputElement>(null);
+  const dateInput = useRef<HTMLButtonElement>(null);
   const deleteCancel = useRef<HTMLButtonElement>(null);
   const addButton = useRef<HTMLButtonElement>(null);
   const editorTrigger = useRef<HTMLButtonElement | null>(null);
@@ -287,10 +288,18 @@ function TaskBoard({
   }, [load]);
 
   useEffect(() => {
-    if (editor?.kind === "create" || editor?.kind === "manage")
-      nameInput.current?.focus();
-    if (editor?.kind === "date") dateInput.current?.focus();
-    if (editor?.kind === "delete") deleteCancel.current?.focus();
+    if (editor?.kind === "create" || editor?.kind === "manage") {
+      if (matchMedia("(pointer: fine)").matches)
+        nameInput.current?.focus({ preventScroll: true });
+      else if (document.activeElement === document.body)
+        dialogRef.current
+          ?.querySelector("button")
+          ?.focus({ preventScroll: true });
+    }
+    if (editor?.kind === "date")
+      dateInput.current?.focus({ preventScroll: true });
+    if (editor?.kind === "delete")
+      deleteCancel.current?.focus({ preventScroll: true });
   }, [editor]);
 
   useEffect(() => {
@@ -468,10 +477,21 @@ function TaskBoard({
   const feedback = (
     <>
       {fault && (
-        <p className="tasks-feedback" role="alert">
+        <div className="tasks-feedback">
           <AlertCircle size={18} aria-hidden="true" />
-          <span>{fault}</span>
-        </p>
+          <span role="alert">{fault}</span>
+          {!current && !pending && (
+            <button
+              type="button"
+              className="quiet"
+              disabled={loading}
+              onClick={refresh}
+            >
+              <RefreshCw size={18} aria-hidden="true" />
+              {t.refresh}
+            </button>
+          )}
+        </div>
       )}
       {pending && !busy && (
         <div className="tasks-feedback tasks-recovery" role="alert">
@@ -761,7 +781,7 @@ function TaskBoard({
               key === "today"
                 ? t.today
                 : key === "all"
-                  ? t.title
+                  ? t.all
                   : statisticsCopy[lang].title;
             return (
               <button
@@ -821,19 +841,18 @@ function TaskBoard({
                 closeEditor();
               }}
             >
-              <div className="tasks-dialog-body">
-                <label>
-                  {t.date}
-                  <input
-                    data-dialog-focus
-                    ref={dateInput}
-                    type="date"
-                    value={calendarDate}
-                    max={today}
-                    required
-                    onChange={(event) => setCalendarDate(event.target.value)}
-                  />
-                </label>
+              <div className="tasks-dialog-body" data-modal-scroll>
+                <EntryDate
+                  triggerRef={dateInput}
+                  today={today}
+                  lang={lang}
+                  label={t.date}
+                  placeholder={dictionaries[lang].choose}
+                  value={calendarDate}
+                  max={today}
+                  browseMonths
+                  onChange={setCalendarDate}
+                />
               </div>
               <div className="tasks-dialog-footer">
                 <button
@@ -854,7 +873,7 @@ function TaskBoard({
             </form>
           ) : editor.kind === "delete" ? (
             <div className="tasks-dialog-content" key="delete">
-              <div className="tasks-dialog-body">
+              <div className="tasks-dialog-body" data-modal-scroll>
                 <p className="tasks-delete-name">{editor.task.name}</p>
                 <p>{t.deleteConfirm}</p>
                 {feedback}
@@ -862,7 +881,6 @@ function TaskBoard({
               <div className="tasks-dialog-footer">
                 <button
                   ref={deleteCancel}
-                  data-dialog-focus
                   type="button"
                   className="quiet"
                   disabled={busy}
@@ -912,11 +930,10 @@ function TaskBoard({
                 }
               }}
             >
-              <div className="tasks-dialog-body tasks-form">
+              <div className="tasks-dialog-body tasks-form" data-modal-scroll>
                 <label>
                   {t.name}
                   <input
-                    data-dialog-focus
                     ref={nameInput}
                     value={name}
                     required
@@ -964,16 +981,16 @@ function TaskBoard({
                         </label>
                       ))}
                     </fieldset>
-                    <label>
-                      {t.start}
-                      <input
-                        type="date"
-                        value={startDate}
-                        required
-                        disabled={locked}
-                        onChange={(event) => setStartDate(event.target.value)}
-                      />
-                    </label>
+                    <EntryDate
+                      today={today}
+                      lang={lang}
+                      label={t.start}
+                      placeholder={dictionaries[lang].choose}
+                      value={startDate}
+                      disabled={locked}
+                      browseMonths
+                      onChange={setStartDate}
+                    />
                     <p className="tasks-form-hint">{t.scheduleHint}</p>
                   </>
                 ) : (

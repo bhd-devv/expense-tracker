@@ -74,7 +74,10 @@ export const savingsAccountSchema: z.ZodType<
 });
 export const savingsAccountsSchema: z.ZodType<
   components["schemas"]["SavingsAccountsDto"]
-> = z.object({ items: z.array(savingsAccountSchema) });
+> = z.object({
+  items: z.array(savingsAccountSchema),
+  connectionId: id.nullable(),
+});
 export const savingsEntrySchema: z.ZodType<
   components["schemas"]["SavingsEntryDto"]
 > = z.object({

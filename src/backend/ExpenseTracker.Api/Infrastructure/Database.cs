@@ -98,6 +98,7 @@ public sealed class SavingsAccount
 {
     public Guid Id { get; set; }
     public Guid UserId { get; set; }
+    public Guid? ConnectionId { get; set; }
     public string Name { get; set; } = "";
     public string Currency { get; set; } = "UAH";
     public decimal Added { get; set; }
@@ -326,8 +327,8 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
         model.Entity<DemoSeed>().HasOne<User>().WithMany().HasForeignKey(x => x.UserId);
         model.Entity<SavingsAccount>(entity =>
         {
-            entity.HasAlternateKey(x => new { x.UserId, x.Id });
             entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId);
+            entity.HasIndex(x => new { x.ConnectionId, x.Deleted });
             entity.Property(x => x.Name).HasMaxLength(60);
             entity.Property(x => x.Deleted).HasDefaultValue(false);
             entity.Property(x => x.Version).HasDefaultValue(1).IsConcurrencyToken();
@@ -339,9 +340,9 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
         {
             entity.Property(x => x.Amount).HasPrecision(20, 4);
             entity.Property(x => x.Description).HasMaxLength(500);
-            entity.HasIndex(x => new { x.UserId, x.AccountId, x.Date, x.CreatedAt, x.Id });
-            entity.HasOne<SavingsAccount>().WithMany().HasForeignKey(x => new { x.UserId, x.AccountId })
-                .HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasIndex(x => new { x.AccountId, x.Date, x.CreatedAt, x.Id });
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<SavingsAccount>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);
             entity.ToTable(t =>
             {
                 t.HasCheckConstraint("positive_savings_amount", "\"Amount\" > 0");

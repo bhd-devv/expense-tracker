@@ -2307,6 +2307,13 @@
           },
           "currency": {
             "type": "string"
+          },
+          "connectionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },
@@ -3306,7 +3313,8 @@
       },
       "SavingsAccountsDto": {
         "required": [
-          "items"
+          "items",
+          "connectionId"
         ],
         "type": "object",
         "properties": {
@@ -3315,6 +3323,13 @@
             "items": {
               "$ref": "#/components/schemas/SavingsAccountDto"
             }
+          },
+          "connectionId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
           }
         }
       },

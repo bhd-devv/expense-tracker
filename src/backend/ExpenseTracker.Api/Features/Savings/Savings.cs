@@ -1,35 +1,46 @@
+using System.Data;
+using ExpenseTracker.Api.Features.ExpenseSharing;
 using ExpenseTracker.Api.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 
 namespace ExpenseTracker.Api.Features.Savings;
 
-public sealed record CreateSavingsRequest(Guid RequestId, string Name, string Currency);
+public sealed record CreateSavingsRequest(Guid RequestId, string Name, string Currency, Guid? ConnectionId = null);
 public sealed record SavingsEntryRequest(Guid RequestId, string Kind, string Amount, DateOnly Date, string Description);
 public sealed record SavingsAccountDto(Guid Id, string Name, string Currency, string Balance, string Added, string Spent, int Version);
-public sealed record SavingsAccountsDto(IReadOnlyList<SavingsAccountDto> Items);
+public sealed record SavingsAccountsDto(IReadOnlyList<SavingsAccountDto> Items, Guid? ConnectionId);
 public sealed record SavingsEntryDto(Guid Id, string Kind, string Amount, DateOnly Date, string Description);
 public sealed record SavingsEntryPage(SavingsAccountDto Account, IReadOnlyList<SavingsEntryDto> Items, int Page, bool HasMore);
 
-public sealed class SavingsService(Database db, TimeProvider clock)
+public sealed class SavingsService(Database db, TimeProvider clock, Partnerships partnerships)
 {
+    private IQueryable<SavingsAccount> AccessibleAccounts(User user, Guid? connectionId) =>
+        connectionId is { } id
+            ? db.SavingsAccounts.Where(x => x.ConnectionId == id)
+            : db.SavingsAccounts.Where(x => x.ConnectionId == null && x.UserId == user.Id);
+
     public async Task<SavingsAccountsDto> List(User user, CancellationToken ct)
     {
-        var accounts = await db.SavingsAccounts.AsNoTracking().Where(x => x.UserId == user.Id && !x.Deleted)
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        var connection = await partnerships.FindConnection(user, ct);
+        var accounts = await AccessibleAccounts(user, connection?.Id).AsNoTracking().Where(x => !x.Deleted)
             .OrderBy(x => x.Name).ThenBy(x => x.Id).ToArrayAsync(ct);
-        return new(accounts.Select(x => View(x, user)).ToArray());
+        await transaction.CommitAsync(ct);
+        return new(accounts.Select(account => View(account, user)).ToArray(), connection?.Id);
     }
 
-    private async Task<SavingsAccount> Find(User user, Guid id, CancellationToken ct) =>
-        await db.SavingsAccounts.SingleOrDefaultAsync(x => x.UserId == user.Id && x.Id == id && !x.Deleted, ct)
+    private async Task<SavingsAccount> Find(User user, Guid? connectionId, Guid id, CancellationToken ct) =>
+        await AccessibleAccounts(user, connectionId).SingleOrDefaultAsync(x => x.Id == id && !x.Deleted, ct)
             ?? throw new ApiError("not_found", 404);
 
     public async Task<SavingsEntryPage> Entries(User user, Guid id, int page, CancellationToken ct)
     {
         if (page is < 0 or > 10000) throw new ApiError("invalid_page");
         // Account totals and the page must describe the same committed journal state.
-        await using var transaction = await db.LockUser(user, ct);
-        var account = await Find(user, id, ct);
-        var entries = await db.SavingsEntries.AsNoTracking().Where(x => x.UserId == user.Id && x.AccountId == id)
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        var connection = await partnerships.FindConnection(user, ct);
+        var account = await Find(user, connection?.Id, id, ct);
+        var entries = await db.SavingsEntries.AsNoTracking().Where(x => x.AccountId == id)
             .OrderByDescending(x => x.Date).ThenByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
             .Skip(page * 20).Take(21).ToArrayAsync(ct);
         await transaction.CommitAsync(ct);
@@ -40,16 +51,27 @@ public sealed class SavingsService(Database db, TimeProvider clock)
     {
         if (input.RequestId == Guid.Empty) throw new ApiError("invalid_request_id");
         var name = Rules.Text(input.Name, 60);
-        await using var transaction = await db.LockUser(user, ct);
+        var (locked, connection) = await partnerships.LockConnection(user, ct);
+        await using var transaction = locked;
+        var connectionId = connection?.Id;
         var previous = await db.SavingsAccounts.SingleOrDefaultAsync(x => x.Id == input.RequestId, ct);
         if (previous is not null)
         {
-            if (previous.UserId != user.Id || previous.Deleted || previous.Name != name)
+            if (previous.UserId != user.Id || previous.ConnectionId != connectionId || previous.Deleted || previous.Name != name
+                || (input.ConnectionId is not null && input.ConnectionId != connectionId))
                 throw new ApiError("conflict", 409);
             return View(previous, user);
         }
-        if (await db.SavingsAccounts.CountAsync(x => x.UserId == user.Id && !x.Deleted, ct) >= 50) throw new ApiError("savings_limit");
-        var account = new SavingsAccount { Id = input.RequestId, UserId = user.Id, Name = name, Currency = user.Currency };
+        if (input.ConnectionId != connectionId) throw new ApiError("conflict", 409);
+        if (await AccessibleAccounts(user, connectionId).CountAsync(x => !x.Deleted, ct) >= 50) throw new ApiError("savings_limit");
+        var account = new SavingsAccount
+        {
+            Id = input.RequestId,
+            UserId = user.Id,
+            ConnectionId = connectionId,
+            Name = name,
+            Currency = user.Currency
+        };
         db.Add(account);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
@@ -59,9 +81,10 @@ public sealed class SavingsService(Database db, TimeProvider clock)
     public async Task<SavingsEntryDto> Add(User user, Guid id, SavingsEntryRequest input, CancellationToken ct)
     {
         if (input.RequestId == Guid.Empty) throw new ApiError("invalid_request_id");
-        await using var transaction = await db.LockUser(user, ct);
-        var account = await Find(user, id, ct);
-        var amount = Rules.Amount(input.Amount, user.Currency);
+        var (locked, connection) = await partnerships.LockConnection(user, ct);
+        await using var transaction = locked;
+        var account = await Find(user, connection?.Id, id, ct);
+        var amount = Rules.Amount(input.Amount, DisplayCurrency(account, user));
         if (input.Kind is not ("deposit" or "withdrawal")) throw new ApiError("invalid_savings_kind");
         if (input.Date == DateOnly.MinValue) throw new ApiError("invalid_date");
         var description = input.Description.Trim();
@@ -100,8 +123,9 @@ public sealed class SavingsService(Database db, TimeProvider clock)
 
     public async Task Delete(User user, Guid id, int version, CancellationToken ct)
     {
-        await using var transaction = await db.LockUser(user, ct);
-        var account = await db.SavingsAccounts.SingleOrDefaultAsync(x => x.UserId == user.Id && x.Id == id, ct)
+        var (locked, connection) = await partnerships.LockConnection(user, ct);
+        await using var transaction = locked;
+        var account = await AccessibleAccounts(user, connection?.Id).SingleOrDefaultAsync(x => x.Id == id, ct)
             ?? throw new ApiError("not_found", 404);
         if (account.Deleted && account.Version == version + 1) return;
         if (account.Deleted || account.Version != version) throw new ApiError("conflict", 409);
@@ -111,7 +135,10 @@ public sealed class SavingsService(Database db, TimeProvider clock)
         await transaction.CommitAsync(ct);
     }
 
-    private static SavingsAccountDto View(SavingsAccount account, User user) => new(account.Id, account.Name, user.Currency,
+    private static string DisplayCurrency(SavingsAccount account, User user) =>
+        account.ConnectionId is null ? user.Currency : account.Currency;
+
+    private static SavingsAccountDto View(SavingsAccount account, User user) => new(account.Id, account.Name, DisplayCurrency(account, user),
         Rules.Money(account.Added - account.Spent), Rules.Money(account.Added), Rules.Money(account.Spent), account.Version);
     private static SavingsEntryDto ViewEntry(SavingsEntry entry) => new(entry.Id, entry.Kind, Rules.Money(entry.Amount), entry.Date, entry.Description);
 }

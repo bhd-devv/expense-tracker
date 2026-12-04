@@ -174,22 +174,30 @@ Feature `Savings` на .NET обслуговує `/api/savings`: GET списк�
 створення, DELETE `/{id}?version=...` та GET/POST `/{id}/entries`.
 Усі запити browser-session scoped.
 Приватних bot workspace endpoints немає.
-`SavingsAccounts` зберігає власника, назву, legacy валюту, decimal-підсумки
-Added/Spent (`numeric(28,4)`). `SavingsEntries` — незмінні операції із
-`numeric(20,4)` сумою та composite FK `(UserId, AccountId)` до рахунка.
+`SavingsAccounts.ConnectionId` визначає спільний доступ. `UserId` рахунку
+й операції фіксує автора. Без активного партнерства доступ має власник
+рахунку з порожнім `ConnectionId`. `SavingsEntries.AccountId` посилається на рахунок.
+Рахунок зберігає назву, спільну валюту та підсумки Added/Spent
+(`numeric(28,4)`). Незмінні операції використовують `numeric(20,4)`.
 Account/entry ID є request ID; поля створення рахунка та операції незмінні,
 тому окремий hash не потрібен. Account містить version і Deleted tombstone.
 Кожен новий entry змінює version, повтор entry її не змінює. Видалення під
-owner lock перевіряє version; точний повтор повертає 204. Deleted accounts
+блокуванням власника або обох учасників перевіряє version; точний повтор повертає 204. Deleted accounts
 не доступні через list/history/add/create retry; journal залишається для
 службової цілісності, ID не перевикористовується. [ADR-022](knowledge/decisions.md)
 визначає migration і заборону rollback на backend, що ігнорує Deleted.
-Owner advisory lock захищає залишок, totals+entry зберігаються одним commit.
+Мутації визначають доступ під тими самими advisory locks, що й підключення
+та роз'єднання. Підключення переносить особисті рахунки й збільшує їхню
+версію атомарно зі створенням партнерства. Підсумки й операція зберігаються однією транзакцією.
+Список і сторінка журналу читають членство та дані в PostgreSQL snapshot.
 DB checks захищають додатну суму, kind і невід'ємний залишок. Зв'язків із
 Expense/Category немає. Деталі — [product](product.md).
 
-Валюта savings DTO завжди з профілю; legacy account/request Currency не
-перевизначає позначення. Це узгоджено зі спільними налаштуваннями валюти.
+Валюта в DTO походить із профілю власника особистого рахунку або зі
+спільного рахунку. Backend фіксує спільну валюту за профілем автора під
+час створення або підключення та ігнорує legacy поле валюти запиту.
+Новий запит створення має відповідати очікуваному `ConnectionId` або
+`null` в особистому режимі. [ADR-035](knowledge/decisions.md)
 
 ## Вебзастосунок завдань
 

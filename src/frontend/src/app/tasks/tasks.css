@@ -304,6 +304,16 @@
   padding: 4px 6px 6px;
 }
 
+@media (max-width: 345px) {
+  .tasks-shell {
+    --task-edge: clamp(4px, (100vw - 310px) / 2, 12px);
+  }
+
+  .tasks-calendar {
+    padding-inline: 0;
+  }
+}
+
 .tasks-calendar-heading,
 .tasks-calendar-actions {
   display: flex;
@@ -758,6 +768,16 @@
   overflow-wrap: anywhere;
 }
 
+.tasks-feedback > span {
+  flex: 1;
+  min-width: 0;
+  align-self: center;
+}
+
+.tasks-feedback > button {
+  flex: none;
+}
+
 .tasks-feedback svg {
   margin-top: 1px;
 }
@@ -786,28 +806,17 @@
 
 /* Dialogs stay in the route's theme, including when promoted into the top layer. */
 .tasks-dialog {
-  width: min(496px, calc(100% - 20px));
-  max-height: calc(
-    100dvh - 20px - env(safe-area-inset-top, 0px) -
-      env(safe-area-inset-bottom, 0px)
-  );
-  margin: auto;
+  --modal-width: 496px;
   padding: 0;
-  overflow: hidden;
-  border: 1px solid var(--task-border);
+  border-color: var(--task-border);
   border-radius: var(--task-radius);
   background: var(--task-paper);
   color: var(--task-ink);
-  box-shadow: var(--shadow-dialog);
 }
 
 .tasks-dialog[open] {
   display: flex;
   flex-direction: column;
-}
-
-.tasks-dialog::backdrop {
-  background: var(--backdrop);
 }
 
 .tasks-dialog-heading {
@@ -865,6 +874,7 @@
 
 .tasks-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
 }
 
@@ -1119,6 +1129,7 @@
 
 .tasks-dialog-footer {
   display: flex;
+  flex-wrap: wrap;
   flex: none;
   align-items: center;
   justify-content: space-between;
@@ -1352,7 +1363,7 @@
 
 /* ── Motion & feedback ──────────────────────────────────────
    Shares the expense app's tokens (globals.css): --spring, --ease-fluid,
-   --ease-sheet, --ease-exit, --press-in, --release. */
+   --ease-exit, --press-in, --release. */
 
 /* First paint: the three cards arrive in a short cascade. */
 .tasks-overview,
@@ -1544,39 +1555,6 @@
   transform: translateY(4px);
 }
 
-/* Dialogs: a sheet from the bottom on phones, a soft lift on wider screens. */
-.tasks-dialog[open] {
-  animation: sheet-up 560ms var(--ease-sheet) both;
-}
-.tasks-dialog[open]::backdrop {
-  -webkit-backdrop-filter: blur(3px);
-  backdrop-filter: blur(3px);
-  animation: fade-in 400ms var(--ease-out) both;
-}
-.tasks-dialog[data-closing] {
-  animation: sheet-down 300ms var(--ease-exit) both;
-}
-.tasks-dialog[data-closing]::backdrop {
-  animation: fade-out 300ms var(--ease-exit) both;
-}
-@media (max-width: 599px) {
-  .tasks-dialog {
-    width: 100%;
-    max-width: none;
-    margin: auto 0 0;
-    border-radius: var(--task-radius) var(--task-radius) 0 0;
-    border-bottom: 0;
-    padding-bottom: env(safe-area-inset-bottom, 0px);
-  }
-}
-@media (min-width: 600px) {
-  .tasks-dialog[open] {
-    animation: sheet-pop 520ms var(--spring) both;
-  }
-  .tasks-dialog[data-closing] {
-    animation: sheet-drop 240ms var(--ease-exit) both;
-  }
-}
 /* Switching between details, delete and back swaps content in place. */
 .tasks-dialog > :is(form, .tasks-dialog-content),
 .tasks-dialog-heading > :is(h2, .tasks-dialog-icon) {
@@ -1637,7 +1615,7 @@
   pointer-events: none;
 }
 .tasks-nav-bar {
-  --item: 56px;
+  --item: 72px;
   position: relative;
   isolation: isolate;
   display: grid;
@@ -1700,6 +1678,8 @@
 .tasks-nav-bar button {
   display: grid;
   place-items: center;
+  align-content: center;
+  gap: 3px;
   min-width: 44px;
   height: 48px;
   padding: 0;
@@ -1709,8 +1689,8 @@
   color: var(--secondary-text);
 }
 .tasks-nav-bar .nav-icon {
-  width: 25px;
-  height: 25px;
+  width: 22px;
+  height: 22px;
   stroke-width: 1.5;
 }
 .tasks-nav-bar button:active .nav-icon {
@@ -1725,11 +1705,9 @@
   stroke-width: 1.75;
 }
 .tasks-nav-label {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
+  font-size: 0.625rem;
+  font-weight: 600;
+  line-height: 1.15;
   white-space: nowrap;
 }
 @media (hover: hover) {
@@ -1796,8 +1774,18 @@
   }
 }
 @media (max-width: 339px) {
-  .tasks-nav-bar {
-    --item: 52px;
+  .tasks-nav {
+    padding-inline: 8px;
+  }
+}
+@media (max-height: 430px) and (max-width: 797px) {
+  .tasks-shell:has(.tasks-board) {
+    height: auto;
+    min-height: 100dvh;
+  }
+
+  .tasks-scroll-region {
+    overflow: visible;
   }
 }
 /* The bar arrives with the page. */

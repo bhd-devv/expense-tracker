@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ArrowRight, Bell, Trash2 } from "lucide-react";
 import EditorDialog from "@/components/editor-dialog";
+import { EntryDate } from "@/features/finance/entry-fields";
 import { dictionaries, type Language } from "@/lib/i18n";
 import {
   priorities,
@@ -24,6 +25,7 @@ export default function ItemEditor({
   lang,
   item,
   draft,
+  today,
   tomorrow,
   busy,
   pending,
@@ -36,6 +38,7 @@ export default function ItemEditor({
   lang: Language;
   item?: PlannerItem;
   draft?: PlannerDraft;
+  today: string;
   tomorrow: string;
   busy: boolean;
   pending: boolean;
@@ -155,7 +158,7 @@ export default function ItemEditor({
         <label>
           {t.name}
           <input
-            data-editor-focus
+            data-modal-focus
             value={values.title}
             onChange={(event) =>
               setValues({ ...values, title: event.target.value })
@@ -194,24 +197,25 @@ export default function ItemEditor({
           </select>
         </label>
         <div className="planner-deadline">
-          <label>
-            {t.date}
-            <input
-              type="date"
-              min="1900-01-01"
-              max="9998-12-31"
-              value={values.dueDate ?? ""}
-              onChange={(event) =>
-                setValues({
-                  ...values,
-                  dueDate: event.target.value || null,
-                  dueTime: event.target.value
-                    ? (values.dueTime ?? "23:59")
-                    : null,
-                })
-              }
-            />
-          </label>
+          <EntryDate
+            today={today}
+            lang={lang}
+            label={t.date}
+            placeholder={t.noDate}
+            min="1900-01-01"
+            max="9998-12-31"
+            value={values.dueDate ?? ""}
+            disabled={locked}
+            browseMonths
+            optional
+            onChange={(date) =>
+              setValues({
+                ...values,
+                dueDate: date || null,
+                dueTime: date ? (values.dueTime ?? "23:59") : null,
+              })
+            }
+          />
           <label>
             {t.time}
             <input

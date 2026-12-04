@@ -844,7 +844,7 @@ fieldset {
 }
 /* Liquid-glass capsule: blurred backdrop, light rim and a sliding lens. */
 .sidebar nav {
-  --item: 64px;
+  --item: clamp(44px, (100vw - 44px) / var(--nav-slots, 4), 64px);
   position: relative;
   isolation: isolate;
   display: grid;
@@ -1203,7 +1203,7 @@ fieldset {
 }
 .day-head h3::first-letter,
 .day-trigger time::first-letter,
-.editor-dialog-bottom .dialog-top time::first-letter {
+.editor-dialog-wide .dialog-top time::first-letter {
   text-transform: uppercase;
 }
 .day-head .money-currency {
@@ -1221,7 +1221,7 @@ fieldset {
   text-align: start;
 }
 .day-trigger time,
-.editor-dialog-bottom .dialog-top time {
+.editor-dialog-wide .dialog-top time {
   display: block;
 }
 .day-trigger-end {
@@ -1798,25 +1798,20 @@ button.catalog-name.category-open {
 
 /* ── Icon picker ────────────────────────────────────────── */
 .icon-picker {
-  display: grid;
-  grid-template-rows: auto auto auto minmax(0, 1fr);
+  --modal-width: 640px;
+  --modal-height-limit: 720px;
+  flex-direction: column;
   gap: 12px;
-  width: 100%;
-  max-width: 100%;
-  height: min(86dvh, 720px);
-  margin: auto 0 0;
-  padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
-  border: 0;
-  border-radius: 24px 24px 0 0;
+  height: min(78dvh, var(--modal-height-limit));
+  padding: 16px;
   background: var(--panel);
   color: var(--text);
-  box-shadow: var(--shadow-dialog);
 }
-.icon-picker:not([open]) {
-  display: none;
+.icon-picker[open] {
+  display: flex;
 }
-.icon-picker::backdrop {
-  background: var(--backdrop);
+.icon-picker > :not(.icon-picker-results) {
+  flex-shrink: 0;
 }
 .icon-picker-heading {
   display: flex;
@@ -1837,6 +1832,7 @@ button.catalog-name.category-open {
   padding-inline-start: 44px;
 }
 .icon-picker-results {
+  flex: 1;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
@@ -1891,31 +1887,88 @@ button.catalog-name.category-open {
   color: var(--focus);
 }
 
-/* ── Dialogs: bottom sheet on phones ────────────────────── */
-.editor-dialog {
-  width: 100%;
-  max-width: 100%;
-  max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px));
-  margin: auto 0 0;
-  padding: 0 0 env(safe-area-inset-bottom, 0px);
-  overflow: hidden;
-  border: 0;
-  border-radius: 24px 24px 0 0;
-  background: var(--panel);
-  color: var(--text);
+/* ── Dialogs ───────────────────────────────────────────── */
+.modal-dialog {
+  --modal-inset-top: max(12px, env(safe-area-inset-top, 0px));
+  --modal-inset-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  --modal-inset-left: max(12px, env(safe-area-inset-left, 0px));
+  --modal-inset-right: max(12px, env(safe-area-inset-right, 0px));
+  --modal-room: calc(
+    var(--modal-viewport-height, 100dvh) - var(--modal-inset-top) -
+      var(--modal-inset-bottom)
+  );
+  position: fixed;
+  inset: auto;
+  top: calc(
+    var(--modal-viewport-top, 0px) + var(--modal-inset-top) +
+      var(--modal-room) / 2
+  );
+  left: calc(
+    var(--modal-viewport-left, 0px) +
+      (
+        var(--modal-viewport-width, 100vw) + var(--modal-inset-left) -
+          var(--modal-inset-right)
+      ) /
+      2
+  );
+  translate: -50% -50%;
+  width: min(
+    var(--modal-width, 480px),
+    calc(
+      var(--modal-viewport-width, 100vw) - var(--modal-inset-left) -
+        var(--modal-inset-right)
+    )
+  );
+  max-width: none;
+  max-height: min(
+    var(--modal-height-limit, var(--modal-room)),
+    var(--modal-room)
+  );
+  margin: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
   box-shadow: var(--shadow-dialog);
+  transition: top 220ms var(--ease-fluid);
 }
-.editor-dialog::backdrop {
+.modal-dialog::backdrop {
   background: var(--backdrop);
 }
-.editor-dialog > form,
-.editor-dialog-content {
+html:has(.modal-dialog[open]) {
+  overflow: hidden;
+}
+.modal-dialog :is(h2, p, label, button) {
+  overflow-wrap: anywhere;
+}
+.modal-dialog :is(input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+.editor-dialog {
+  padding: 0;
+  background: var(--panel);
+  color: var(--text);
+}
+.editor-dialog > :is(form, .editor-dialog-content) {
   display: flex;
   flex-direction: column;
-  max-height: calc(
-    100dvh - 24px - env(safe-area-inset-top, 0px) -
-      env(safe-area-inset-bottom, 0px)
+  max-height: min(
+    var(--modal-height-limit, var(--modal-room)),
+    var(--modal-room)
   );
+}
+.modal-dialog[data-short-viewport]
+  > :is(form, .editor-dialog-content, .tasks-dialog-content) {
+  max-height: none;
+  flex-shrink: 0;
+}
+.modal-dialog[data-short-viewport] [data-modal-scroll] {
+  overflow: visible;
+}
+.icon-picker[data-short-viewport] .icon-picker-results {
+  flex: none;
+  overflow: visible;
 }
 .dialog-top {
   display: flex;
@@ -1926,14 +1979,17 @@ button.catalog-name.category-open {
   padding: 12px 8px 4px 20px;
 }
 .dialog-top h2 {
+  min-width: 0;
   font-size: 1.25rem;
 }
 .dialog-top-actions {
   display: flex;
+  flex-shrink: 0;
   gap: 4px;
 }
 .editor-fields {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   min-height: 0;
   padding: 8px 20px 16px;
@@ -1955,39 +2011,34 @@ button.catalog-name.category-open {
   background: var(--panel);
 }
 
-.editor-dialog-bottom .editor-dialog-content {
-  max-height: min(
-    78dvh,
-    calc(
-      100dvh - 24px - env(safe-area-inset-top, 0px) -
-        env(safe-area-inset-bottom, 0px)
-    )
-  );
+.editor-dialog-wide {
+  --modal-width: 560px;
+  --modal-height-limit: 78dvh;
 }
-.editor-dialog-bottom .dialog-top {
+.editor-dialog-wide .dialog-top {
   padding-bottom: 8px;
 }
-.editor-dialog-bottom .editor-fields {
+.editor-dialog-wide .editor-fields {
   display: block;
   padding-top: 0;
 }
-.editor-dialog-bottom .day-rows {
+.editor-dialog-wide .day-rows {
   margin-inline: -8px;
   padding-bottom: 0;
 }
-.editor-dialog-bottom .row {
+.editor-dialog-wide .row {
   padding-inline: 8px;
   border-radius: var(--radius-control);
 }
-.editor-dialog-bottom .day-rows li + li::before {
+.editor-dialog-wide .day-rows li + li::before {
   inset-inline: 60px 8px;
   pointer-events: none;
 }
-.editor-dialog-bottom .row-title {
+.editor-dialog-wide .row-title {
   display: block;
   white-space: pre-wrap;
 }
-.editor-dialog-bottom .row-meta {
+.editor-dialog-wide .row-meta {
   flex-wrap: wrap;
   white-space: normal;
   overflow-wrap: anywhere;
@@ -2032,9 +2083,6 @@ button.catalog-name.category-open {
 }
 .expense-day-more[aria-disabled="true"] {
   cursor: wait;
-}
-html:has(.editor-dialog-bottom[open]) {
-  overflow: hidden;
 }
 
 /* ── Incomes & savings ──────────────────────────────────── */
@@ -2467,23 +2515,6 @@ html:has(.editor-dialog-bottom[open]) {
   .filters {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
-  .editor-dialog:not(.editor-dialog-bottom),
-  .icon-picker {
-    width: calc(100% - 32px);
-    max-width: 480px;
-    margin: auto;
-    padding-bottom: 0;
-    border-radius: var(--radius-panel);
-  }
-  .icon-picker {
-    max-width: 640px;
-    padding-bottom: 16px;
-  }
-  .editor-dialog-bottom {
-    width: calc(100% - 32px);
-    max-width: 560px;
-    margin-inline: auto;
-  }
 }
 @media (min-width: 900px) {
   .app-shell {
@@ -2617,7 +2648,6 @@ html:has(.editor-dialog-bottom[open]) {
   /* A soft spring: ~5% overshoot, no wobble. Older engines get a close bezier. */
   --spring: cubic-bezier(0.3, 1.32, 0.6, 1);
   --ease-fluid: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
   --ease-exit: cubic-bezier(0.45, 0, 0.75, 0.4);
   --press-in: 120ms;
   --release: 520ms;
@@ -2833,52 +2863,30 @@ input[type="checkbox"][role="switch"]:checked:active::before {
   block-size: auto;
 }
 
-/* Sheets slide up on phones and lift in on wider screens; both leave. */
-.editor-dialog[open],
-.icon-picker[open] {
-  animation: sheet-up 560ms var(--ease-sheet) both;
+.modal-dialog[open] {
+  animation: modal-enter 320ms var(--ease-fluid) both;
 }
-.editor-dialog[open]::backdrop,
-.icon-picker[open]::backdrop {
+.modal-dialog[open]::backdrop {
   -webkit-backdrop-filter: blur(3px);
   backdrop-filter: blur(3px);
-  animation: fade-in 400ms var(--ease-out) both;
+  animation: fade-in 240ms var(--ease-out) both;
 }
-.editor-dialog[data-closing] {
-  animation: sheet-down 300ms var(--ease-exit) both;
+.modal-dialog[data-closing] {
+  animation: modal-exit 180ms var(--ease-exit) both;
 }
-.editor-dialog[data-closing]::backdrop {
-  animation: fade-out 300ms var(--ease-exit) both;
+.modal-dialog[data-closing]::backdrop {
+  animation: fade-out 180ms var(--ease-exit) both;
 }
-@keyframes sheet-up {
+@keyframes modal-enter {
   from {
-    transform: translateY(100%);
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
   }
 }
-@keyframes sheet-down {
+@keyframes modal-exit {
   to {
-    transform: translateY(100%);
-  }
-}
-@media (min-width: 600px) {
-  .editor-dialog:not(.editor-dialog-bottom)[open],
-  .icon-picker[open] {
-    animation: sheet-pop 520ms var(--spring) both;
-  }
-  .editor-dialog:not(.editor-dialog-bottom)[data-closing] {
-    animation: sheet-drop 240ms var(--ease-exit) both;
-  }
-  @keyframes sheet-pop {
-    from {
-      opacity: 0;
-      transform: translateY(12px) scale(0.96);
-    }
-  }
-  @keyframes sheet-drop {
-    to {
-      opacity: 0;
-      transform: translateY(8px) scale(0.97);
-    }
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
   }
 }
 

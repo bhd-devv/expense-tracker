@@ -41,7 +41,6 @@ import {
   type Item,
   type Profile,
 } from "@/lib/api";
-import { monthInputBounds } from "@/lib/date";
 import {
   categoryName,
   dictionaries,
@@ -52,6 +51,7 @@ import {
 import { telegram } from "@/lib/telegram";
 import { applyTheme } from "@/lib/theme";
 import { useSheetExit } from "@/lib/use-sheet-exit";
+import { useModalDialog } from "@/lib/use-modal-dialog";
 import {
   CategoryIcon,
   categoryIconId,
@@ -85,6 +85,7 @@ import {
   ExpensesIcon,
   IncomeIcon,
   OverviewIcon,
+  SavingsIcon,
   SettingsIcon,
 } from "@/components/nav-icons";
 
@@ -105,16 +106,11 @@ const nav = [
   { key: "overview", Icon: OverviewIcon },
   { key: "expenses", Icon: ExpensesIcon },
   { key: "incomes", Icon: IncomeIcon },
+  { key: "savings", Icon: SavingsIcon },
   { key: "categories", Icon: CategoriesIcon },
   { key: "settings", Icon: SettingsIcon },
 ] as const;
-// Position of the glass lens in the mobile bar, where "expenses" is hidden.
-function mobileSlot(tab: Tab) {
-  if (tab === "incomes") return 1;
-  if (tab === "categories") return 2;
-  if (tab === "settings") return 3;
-  return 0;
-}
+const mobileNav = nav.filter(({ key }) => key !== "expenses");
 function errorText(error: unknown, t: Copy) {
   if (!(error instanceof ApiError)) return t.connection;
   if (error.code === "unknown") return t.unknown;
@@ -546,7 +542,6 @@ export default function Workspace() {
         item.id === editor.value.categoryId),
   );
   const recordsCurrent = data?.key === dataKey;
-  const dateBounds = monthInputBounds(profile.today);
   const connected = !!data?.connectionId;
   const incomeCategoryScope =
     connected && categoryScope === "partner" ? "partner" : "mine";
@@ -606,13 +601,25 @@ export default function Workspace() {
       <aside className="sidebar">
         <nav
           aria-label={t.brand}
-          style={{ "--slot": mobileSlot(tab) } as CSSProperties}
+          style={
+            {
+              "--slot": Math.max(
+                0,
+                mobileNav.findIndex(({ key }) => key === tab),
+              ),
+              "--nav-slots": mobileNav.length,
+            } as CSSProperties
+          }
         >
           {nav.map(({ key, Icon }) => {
             const active =
-              tab === key ||
-              (key === "overview" && (tab === "reports" || tab === "savings"));
-            const label = key === "settings" ? t.settingsNav : t[key];
+              tab === key || (key === "overview" && tab === "reports");
+            const label =
+              key === "settings"
+                ? t.settingsNav
+                : key === "savings"
+                  ? t.savingsShort
+                  : t[key];
             return (
               <button
                 key={key}
@@ -770,7 +777,6 @@ export default function Workspace() {
                   )
                 }
                 onReports={() => setTab("reports")}
-                onSavings={() => setTab("savings")}
                 onAll={() => setTab("expenses")}
                 onOpenDay={setExpenseDay}
                 onEdit={(expense) =>
@@ -829,32 +835,24 @@ export default function Workspace() {
                   />
                 </summary>
                 <div className="filters" aria-label={t.filters}>
-                  <label>
-                    {t.from}
-                    <input
-                      type="date"
-                      {...dateBounds}
-                      value={filters.from}
-                      onChange={(e) =>
-                        setFilters({
-                          ...filters,
-                          from: e.target.value,
+                  {(["from", "to"] as const).map((field) => (
+                    <EntryDate
+                      key={field}
+                      today={profile.today}
+                      lang={lang}
+                      label={t[field]}
+                      placeholder={t.all}
+                      value={filters[field]}
+                      optional
+                      onChange={(date) =>
+                        setFilters((current) => ({
+                          ...current,
+                          [field]: date,
                           page: 0,
-                        })
+                        }))
                       }
                     />
-                  </label>
-                  <label>
-                    {t.to}
-                    <input
-                      type="date"
-                      {...dateBounds}
-                      value={filters.to}
-                      onChange={(e) =>
-                        setFilters({ ...filters, to: e.target.value, page: 0 })
-                      }
-                    />
-                  </label>
+                  ))}
                   <label>
                     {t.category}
                     <select
@@ -1226,13 +1224,11 @@ function ExpenseEditor({
     (value.date === originalDate ||
       value.date.slice(0, 7) === today.slice(0, 7));
   const cancel = useSheetExit(ref, onCancel);
-  useEffect(() => {
-    ref.current?.showModal();
-  }, []);
+  useModalDialog(ref);
   return (
     <dialog
       ref={ref}
-      className="editor-dialog"
+      className="modal-dialog editor-dialog"
       aria-labelledby="expense-editor-title"
       onCancel={(e) => {
         e.preventDefault();
@@ -1273,7 +1269,7 @@ function ExpenseEditor({
             </button>
           </div>
         </div>
-        <div className="editor-fields">
+        <div className="editor-fields" data-modal-scroll>
           {editor.kind === "draft" && editor.value.errorCode && (
             <p className="hint">
               {editor.value.errorCode === "date_needs_clarification"
@@ -1293,7 +1289,7 @@ function ExpenseEditor({
           <label>
             {t.amount} · {value.currency}
             <input
-              autoFocus
+              data-modal-focus
               required
               inputMode="decimal"
               pattern="[0-9]+([.,][0-9]{1,4})?"
@@ -1329,7 +1325,8 @@ function ExpenseEditor({
             value={value.date}
             disabled={busy}
             lang={lang}
-            t={t}
+            label={t.date}
+            placeholder={t.choose}
             onChange={(date) => setValue({ ...value, date })}
           />
           {editor.kind === "draft" && !manual && editor.value.transcript && (

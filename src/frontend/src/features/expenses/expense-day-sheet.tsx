@@ -97,7 +97,7 @@ export default function ExpenseDaySheet({
       title={<time dateTime={date}>{formatDay(date, lang, true)}</time>}
       closeLabel={t.close}
       busy={false}
-      bottomSheet
+      wide
       onClose={onClose}
     >
       {count > 0 && (

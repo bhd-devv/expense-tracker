@@ -560,6 +560,9 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                         .HasPrecision(28, 4)
                         .HasColumnType("numeric(28,4)");
 
+                    b.Property<Guid?>("ConnectionId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Currency")
                         .IsRequired()
                         .HasColumnType("text");
@@ -588,6 +591,10 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                         .HasDefaultValue(1);
 
                     b.HasKey("Id");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("ConnectionId", "Deleted");
 
                     b.ToTable("SavingsAccounts", t =>
                         {
@@ -628,7 +635,9 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId", "AccountId", "Date", "CreatedAt", "Id");
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("AccountId", "Date", "CreatedAt", "Id");
 
                     b.ToTable("SavingsEntries", t =>
                         {
@@ -853,8 +862,13 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                 {
                     b.HasOne("ExpenseTracker.Api.Infrastructure.SavingsAccount", null)
                         .WithMany()
-                        .HasForeignKey("UserId", "AccountId")
-                        .HasPrincipalKey("UserId", "Id")
+                        .HasForeignKey("AccountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ExpenseTracker.Api.Infrastructure.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

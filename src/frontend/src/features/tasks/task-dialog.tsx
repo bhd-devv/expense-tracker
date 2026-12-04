@@ -1,5 +1,6 @@
-import { useEffect, useId, type ReactNode, type RefObject } from "react";
+import { useId, type ReactNode, type RefObject } from "react";
 import { CalendarDays, ListPlus, PencilLine, Trash2, X } from "lucide-react";
+import { useModalDialog } from "@/lib/use-modal-dialog";
 
 const dialogIcon = {
   create: ListPlus,
@@ -28,21 +29,11 @@ export function TaskDialog({
 }) {
   const titleId = useId();
   const Icon = dialogIcon[kind];
-  useEffect(() => {
-    const element = dialog.current;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    element?.showModal();
-    element?.querySelector<HTMLElement>("[data-dialog-focus]")?.focus();
-    return () => {
-      element?.close();
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [dialog]);
+  useModalDialog(dialog);
   return (
     <dialog
       ref={dialog}
-      className="tasks-dialog"
+      className="modal-dialog tasks-dialog"
       data-dialog-kind={kind}
       aria-labelledby={titleId}
       onCancel={(event) => {

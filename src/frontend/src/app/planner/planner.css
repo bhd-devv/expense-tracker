@@ -80,12 +80,11 @@
   border-radius: var(--radius-panel);
   background: var(--panel);
   color: var(--text);
-  transition:
-    transform var(--motion-base) var(--ease-out),
-    border-color var(--motion-base) var(--ease-out);
 }
-.planner-metric:active:not(:disabled) {
-  transform: scale(0.97);
+.planner-metric dd {
+  order: -1;
+  display: grid;
+  gap: 6px;
 }
 .planner-metric[data-status="today"] {
   background: var(--planner-accent-bg);
@@ -114,7 +113,7 @@
   letter-spacing: -0.065em;
   font-variant-numeric: tabular-nums;
 }
-.planner-metric > span:last-child {
+.planner-metric dt {
   color: var(--secondary-text);
   font-size: 0.74rem;
   font-weight: 610;
@@ -267,6 +266,7 @@
 }
 .planner-search {
   display: flex;
+  flex-direction: row;
   align-items: center;
   gap: 9px;
   min-height: 48px;
@@ -282,6 +282,7 @@
 }
 .planner-search input {
   flex: 1;
+  min-width: 0;
   min-height: 44px;
   padding: 0;
   border: 0;
@@ -408,10 +409,6 @@
   }
 }
 @media (hover: hover) {
-  .planner-metric:hover:not(:disabled) {
-    transform: translateY(-2px);
-    border-color: var(--glass-rim);
-  }
   .planner-item:hover:not(:disabled) {
     background: color-mix(in srgb, var(--text) 4%, transparent);
   }
@@ -419,9 +416,34 @@
     background: var(--planner-accent-bg);
   }
 }
+@media (width < 900px) {
+  .planner-shell .sidebar nav {
+    --item: 86px;
+  }
+  .planner-shell .sidebar nav button {
+    align-content: center;
+    gap: 3px;
+  }
+  .planner-shell .sidebar .nav-icon {
+    width: 23px;
+    height: 23px;
+  }
+  .planner-shell .sidebar .nav-label {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+    font-size: 0.6875rem;
+    font-weight: 600;
+    line-height: 1.15;
+  }
+}
 @media (max-width: 372px) {
   .planner-header {
     align-items: flex-start;
+  }
+  .planner-metric {
+    padding-inline: 8px;
   }
 }
 @media (min-width: 600px) {
@@ -432,7 +454,7 @@
     min-height: 138px;
     padding: 14px;
   }
-  .planner-metric > span:last-child {
+  .planner-metric dt {
     font-size: 0.82rem;
   }
 }

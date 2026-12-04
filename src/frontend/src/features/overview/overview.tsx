@@ -7,7 +7,6 @@ import {
   ChevronRight,
   LoaderCircle,
   Mic,
-  PiggyBank,
   Plus,
   Square,
 } from "lucide-react";
@@ -167,7 +166,6 @@ export default function Overview({
   onRecord,
   onRecover,
   onReports,
-  onSavings,
   onAll,
   onOpenDay,
   onEdit,
@@ -195,7 +193,6 @@ export default function Overview({
   onRecord: () => void;
   onRecover: () => void;
   onReports: () => void;
-  onSavings: () => void;
   onAll: () => void;
   onOpenDay: (date: string) => void;
   onEdit: (expense: Expense) => void;
@@ -276,10 +273,6 @@ export default function Overview({
           <button type="button" className="chip" onClick={onReports}>
             <ChartPie aria-hidden="true" />
             {t.reports}
-          </button>
-          <button type="button" className="chip" onClick={onSavings}>
-            <PiggyBank aria-hidden="true" />
-            {t.savingsShort}
           </button>
         </nav>
       </div>

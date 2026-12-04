@@ -87,6 +87,13 @@ public sealed class ExpenseSharingService(Database db, TimeProvider clock, Expen
         db.ExpenseSharingMembers.AddRange(
             new ExpenseSharingMember { UserId = issuer.Id, ConnectionId = connectionId },
             new ExpenseSharingMember { UserId = user.Id, ConnectionId = connectionId });
+        await db.SavingsAccounts
+            .Where(x => x.ConnectionId == null && (x.UserId == user.Id || x.UserId == issuer.Id))
+            .ExecuteUpdateAsync(setters => setters
+                .SetProperty(x => x.ConnectionId, connectionId)
+                .SetProperty(x => x.Version, x => x.Version + 1)
+                .SetProperty(x => x.Currency, x => db.Users.Where(owner => owner.Id == x.UserId)
+                    .Select(owner => owner.Currency).Single()), ct);
         await db.ExpenseSharingInvites.Where(x => x.UserId == issuer.Id || x.UserId == user.Id).ExecuteDeleteAsync(ct);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);

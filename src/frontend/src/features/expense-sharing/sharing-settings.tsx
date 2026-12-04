@@ -293,7 +293,6 @@ export default function SharingSettings({
                 required
               />
             </label>
-            <p className="hint">{copy.accessDetails}</p>
             <button
               className="button secondary"
               disabled={!canAccept}
@@ -302,6 +301,7 @@ export default function SharingSettings({
               {copy.accept}
             </button>
           </form>
+          <p className="hint">{copy.accessDetails}</p>
         </div>
       )}
     </EditorDialog>

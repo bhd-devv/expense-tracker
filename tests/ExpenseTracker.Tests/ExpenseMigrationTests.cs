@@ -10,6 +10,73 @@ namespace ExpenseTracker.Tests;
 public sealed class ExpenseMigrationTests
 {
     [PostgresFact]
+    public async Task SharedSavingsMigrationPreservesLegacyBalancesAndJournals()
+    {
+        var connection = Environment.GetEnvironmentVariable("EXPENSE_TEST_DATABASE") ?? throw new InvalidOperationException();
+        var settings = new NpgsqlConnectionStringBuilder(connection);
+        if (!(settings.Database ?? "").EndsWith("_test", StringComparison.Ordinal))
+            throw new InvalidOperationException("Migration tests require a database ending in _test");
+        var schema = "migration_" + Guid.NewGuid().ToString("N");
+        await using var admin = new NpgsqlConnection(connection);
+        await admin.OpenAsync();
+        await using (var create = new NpgsqlCommand($"CREATE SCHEMA \"{schema}\"", admin))
+            await create.ExecuteNonQueryAsync();
+        try
+        {
+            settings.SearchPath = schema;
+            await using var db = new Database(new DbContextOptionsBuilder<Database>().UseNpgsql(settings.ConnectionString).Options);
+            var migrator = db.GetService<IMigrator>();
+            await migrator.MigrateAsync("20261203192502_PersonalIncomeCategories");
+            var first = new User { Id = Guid.NewGuid(), TelegramId = 42, Currency = "EUR" };
+            var partner = new User { Id = Guid.NewGuid(), TelegramId = 43, Currency = "USD" };
+            var unpaired = new User { Id = Guid.NewGuid(), TelegramId = 44 };
+            db.Users.AddRange(first, partner, unpaired);
+            await db.SaveChangesAsync();
+            var connectionId = Guid.NewGuid();
+            var accountId = Guid.NewGuid();
+            var partnerAccountId = Guid.NewGuid();
+            var unpairedAccountId = Guid.NewGuid();
+            var entryId = Guid.NewGuid();
+            var date = new DateOnly(2026, 12, 3);
+            var createdAt = DateTimeOffset.UtcNow;
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO "ExpenseSharingMembers" ("UserId", "ConnectionId")
+                VALUES ({first.Id}, {connectionId}), ({partner.Id}, {connectionId});
+                INSERT INTO "SavingsAccounts" ("Id", "UserId", "Name", "Currency", "Added", "Spent", "Version", "Deleted")
+                VALUES ({accountId}, {first.Id}, 'Holiday', 'UAH', 15.50, 0, 2, false),
+                       ({partnerAccountId}, {partner.Id}, 'Holiday', 'UAH', 0, 0, 3, true),
+                       ({unpairedAccountId}, {unpaired.Id}, 'Unpaired', 'UAH', 0, 0, 1, false);
+                INSERT INTO "SavingsEntries" ("Id", "UserId", "AccountId", "Kind", "Amount", "Date", "Description", "CreatedAt")
+                VALUES ({entryId}, {first.Id}, {accountId}, 'deposit', 15.50, {date}, 'Legacy deposit', {createdAt});
+                """);
+
+            await migrator.MigrateAsync();
+
+            var accounts = await db.SavingsAccounts.ToDictionaryAsync(x => x.Id);
+            Assert.Equal(3, accounts.Count);
+            Assert.Equal(connectionId, accounts[accountId].ConnectionId);
+            Assert.Equal(connectionId, accounts[partnerAccountId].ConnectionId);
+            Assert.Null(accounts[unpairedAccountId].ConnectionId);
+            Assert.Equal("EUR", accounts[accountId].Currency);
+            Assert.Equal("USD", accounts[partnerAccountId].Currency);
+            Assert.Equal(15.50m, accounts[accountId].Added);
+            Assert.True(accounts[partnerAccountId].Deleted);
+            Assert.Equal(3, accounts[partnerAccountId].Version);
+            var entry = await db.SavingsEntries.SingleAsync();
+            Assert.Equal(entryId, entry.Id);
+            Assert.Equal(first.Id, entry.UserId);
+            Assert.Equal(accountId, entry.AccountId);
+            Assert.Equal(15.50m, entry.Amount);
+            Assert.Equal(date, entry.Date);
+        }
+        finally
+        {
+            await using var drop = new NpgsqlCommand($"DROP SCHEMA \"{schema}\" CASCADE", admin);
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [PostgresFact]
     public async Task PersonalIncomeCategoriesPreserveEachAuthorsRecordsAndTombstones()
     {
         var connection = Environment.GetEnvironmentVariable("EXPENSE_TEST_DATABASE") ?? throw new InvalidOperationException();

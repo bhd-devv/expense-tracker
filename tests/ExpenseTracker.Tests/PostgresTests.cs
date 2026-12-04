@@ -67,15 +67,18 @@ public sealed partial class PostgresTests
     }
 
     [PostgresFact]
-    public async Task SavingsAreExactIdempotentAcrossBrowserSessionsAndIsolatedFromExpensesAndOtherOwners()
+    public async Task SavingsAreExactAndIdempotentAcrossPartnersAndIsolatedFromOtherConnections()
     {
         await using var factory = await Factory();
         var telegramId = Random.Shared.NextInt64(10_000_000_000, 90_000_000_000);
         using var browser = await Browser(factory, telegramId);
         using var stranger = await Browser(factory, telegramId + 1);
-        using var secondSession = await Browser(factory, telegramId);
+        using var partner = await Browser(factory, telegramId + 2);
         var reportBefore = await browser.GetFromJsonAsync<ReportDto>("/api/reports") ?? throw new InvalidOperationException();
         var create = new CreateSavingsRequest(Guid.NewGuid(), "Vacation", "USD");
+        var connection = await ConnectSavingsPartners(browser, partner);
+        Assert.Equal(HttpStatusCode.Conflict, (await browser.PostAsJsonAsync("/api/savings", create)).StatusCode);
+        create = create with { ConnectionId = connection };
         var created = await browser.PostAsJsonAsync("/api/savings", create);
         created.EnsureSuccessStatusCode();
         var account = await created.Content.ReadFromJsonAsync<SavingsAccountDto>() ?? throw new InvalidOperationException();
@@ -100,7 +103,7 @@ public sealed partial class PostgresTests
         })
             Assert.Equal(HttpStatusCode.UnprocessableEntity, (await browser.PostAsJsonAsync(path, invalid)).StatusCode);
         var secondSessionPath = $"/api/savings/{account.Id}/entries";
-        (await secondSession.PostAsJsonAsync(secondSessionPath, input with { RequestId = Guid.NewGuid(), Amount = "0.20" })).EnsureSuccessStatusCode();
+        (await partner.PostAsJsonAsync(secondSessionPath, input with { RequestId = Guid.NewGuid(), Amount = "0.20" })).EnsureSuccessStatusCode();
         var current = await browser.GetFromJsonAsync<SavingsEntryPage>(path) ?? throw new InvalidOperationException();
         Assert.Equal("0.3", current.Account.Balance);
         Assert.Equal("0.3", current.Account.Added);
@@ -108,9 +111,9 @@ public sealed partial class PostgresTests
         // Two spenders see the same initial balance. Only one can withdraw 0.20.
         var spending = input with { RequestId = Guid.NewGuid(), Kind = "withdrawal", Amount = "0.20" };
         var concurrent = await Task.WhenAll(browser.PostAsJsonAsync(path, spending),
-            secondSession.PostAsJsonAsync(secondSessionPath, spending with { RequestId = Guid.NewGuid() }));
-        Assert.Single(concurrent.Where(x => x.StatusCode == HttpStatusCode.OK));
-        Assert.Single(concurrent.Where(x => x.StatusCode == HttpStatusCode.UnprocessableEntity));
+            partner.PostAsJsonAsync(secondSessionPath, spending with { RequestId = Guid.NewGuid() }));
+        Assert.Single(concurrent, x => x.StatusCode == HttpStatusCode.OK);
+        Assert.Single(concurrent, x => x.StatusCode == HttpStatusCode.UnprocessableEntity);
         current = await browser.GetFromJsonAsync<SavingsEntryPage>(path) ?? throw new InvalidOperationException();
         Assert.Equal("0.1", current.Account.Balance);
         Assert.Equal("0.2", current.Account.Spent);
@@ -118,11 +121,13 @@ public sealed partial class PostgresTests
         Assert.Equal(3, current.Items.Count);
         // Retrying the original deposit after subsequent spending must not add money.
         (await browser.PostAsJsonAsync(path, input)).EnsureSuccessStatusCode();
-        Assert.Equal("0.1", (await secondSession.GetFromJsonAsync<SavingsEntryPage>(secondSessionPath))?.Account.Balance);
+        var partnerPage = await partner.GetFromJsonAsync<SavingsEntryPage>(secondSessionPath) ?? throw new InvalidOperationException();
+        Assert.Equal(current.Account, partnerPage.Account);
+        Assert.Equal(current.Items, partnerPage.Items);
         var profile = await browser.GetFromJsonAsync<ProfileDto>("/api/profile") ?? throw new InvalidOperationException();
         (await browser.PutAsJsonAsync("/api/profile", new PreferencesRequest(profile.Language, profile.Theme,
             profile.TimeZone, "EUR", profile.AiConsent, profile.Version))).EnsureSuccessStatusCode();
-        Assert.Equal("EUR", (await browser.GetFromJsonAsync<SavingsEntryPage>(path))?.Account.Currency);
+        Assert.Equal("UAH", (await browser.GetFromJsonAsync<SavingsEntryPage>(path))?.Account.Currency);
         var reportAfter = await browser.GetFromJsonAsync<ReportDto>("/api/reports") ?? throw new InvalidOperationException();
         Assert.Equal(reportBefore.Totals.Select(total => total with { Currency = "EUR" }), reportAfter.Totals);
         Assert.Equal(reportBefore.Categories.Select(row => row with { Currency = "EUR" }), reportAfter.Categories);
@@ -137,6 +142,13 @@ public sealed partial class PostgresTests
         Assert.False(next.HasMore);
         Assert.Empty(current.Items.Select(x => x.Id).Intersect(next.Items.Select(x => x.Id)));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, (await browser.GetAsync(path + "?page=-1")).StatusCode);
+        (await partner.DeleteAsync($"/api/expense-sharing/connection/{connection}")).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.NotFound, (await browser.GetAsync(path)).StatusCode);
+        Assert.Empty((await partner.GetFromJsonAsync<SavingsAccountsDto>("/api/savings"))!.Items);
+        await ConnectSavingsPartners(browser, stranger);
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.GetAsync(path)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await browser.PostAsJsonAsync("/api/savings",
+            create with { RequestId = Guid.NewGuid() })).StatusCode);
     }
 
     [PostgresFact]

@@ -5,6 +5,8 @@ import { Check, Search, X } from "lucide-react";
 import { iconLibrarySchema, request } from "@/lib/api";
 import type { components } from "@/lib/api-schema";
 import type { Copy, Language } from "@/lib/i18n";
+import { useModalDialog } from "@/lib/use-modal-dialog";
+import { useSheetExit } from "@/lib/use-sheet-exit";
 import { CategoryIcon } from "./category-icon";
 
 export default function IconPicker({
@@ -29,16 +31,8 @@ export default function IconPicker({
   const [attempt, setAttempt] = useState(0);
   const [search, setSearch] = useState("");
   const [group, setGroup] = useState("");
-  useEffect(() => {
-    const dialog = ref.current;
-    const trigger = document.activeElement;
-    dialog?.showModal();
-    return () => {
-      dialog?.close();
-      if (trigger instanceof HTMLElement && trigger.isConnected)
-        trigger.focus();
-    };
-  }, []);
+  const close = useSheetExit(ref, onClose);
+  useModalDialog(ref);
   useEffect(() => {
     let active = true;
     request("/category-icons", iconLibrarySchema)
@@ -67,11 +61,11 @@ export default function IconPicker({
   return (
     <dialog
       ref={ref}
-      className="icon-picker"
+      className="modal-dialog icon-picker"
       aria-labelledby="icon-picker-title"
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        close();
       }}
     >
       <div className="icon-picker-heading">
@@ -82,7 +76,7 @@ export default function IconPicker({
           type="button"
           className="icon-button"
           aria-label={t.close}
-          onClick={onClose}
+          onClick={close}
         >
           <X size={22} aria-hidden="true" />
         </button>
@@ -90,7 +84,7 @@ export default function IconPicker({
       <label className="icon-search">
         <Search size={20} aria-hidden="true" />
         <input
-          autoFocus
+          data-modal-focus
           type="search"
           aria-label={t.searchIcons}
           placeholder={t.searchIcons}
@@ -99,7 +93,7 @@ export default function IconPicker({
           onKeyDown={(event) => {
             if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
             event.preventDefault();
-            onClose();
+            close();
           }}
         />
       </label>

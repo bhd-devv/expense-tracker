@@ -32,6 +32,8 @@ const en = {
   savingsDeleted: "Account deleted",
   confirmDeleteSavings:
     "Delete this account and its transaction history? This action cannot be undone.",
+  confirmDeleteSharedSavings:
+    "Delete this account and its transaction history for both partners? This action cannot be undone.",
   emptySavings: "No savings accounts yet",
   savingsBalance: "Balance",
   savingsAdded: "Added",
@@ -212,7 +214,9 @@ const uk: typeof en = {
   deleteSavings: "Видалити рахунок",
   savingsDeleted: "Рахунок видалено",
   confirmDeleteSavings:
-    "Видалити цей рахунок разом з історією поповнень і списань? Цю дію не можна скасувати.",
+    "Видалити рахунок та історію його операцій? Цю дію не можна скасувати.",
+  confirmDeleteSharedSavings:
+    "Видалити рахунок та історію його операцій для обох партнерів? Цю дію не можна скасувати.",
   emptySavings: "Поки немає накопичувальних рахунків",
   savingsBalance: "Залишок",
   savingsAdded: "Додано",

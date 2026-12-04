@@ -23,9 +23,9 @@ import {
   type Item,
   type Profile,
 } from "@/lib/api";
-import { monthInputBounds } from "@/lib/date";
 import { records, type Copy, type Language } from "@/lib/i18n";
 import { useSheetExit } from "@/lib/use-sheet-exit";
+import { useModalDialog } from "@/lib/use-modal-dialog";
 import Money from "@/components/money";
 import { RibbonButton, ribbonSegments } from "@/components/ribbon";
 import { CategoryIcon } from "@/features/categories/category-icon";
@@ -275,7 +275,6 @@ export default function Incomes({
     (item) => item.scope === "mine" && !item.archived,
   );
   const filterCount = [filters.from, filters.to].filter(Boolean).length;
-  const dateBounds = monthInputBounds(profile.today);
   const currentReport =
     report?.query === reportQuery ? report.value : undefined;
   const totals = currentReport?.totals ?? page?.totals;
@@ -505,36 +504,20 @@ export default function Incomes({
                 <ChevronDown className="filter-chevron" aria-hidden="true" />
               </summary>
               <div className="filters">
-                <label>
-                  {t.from}
-                  <input
-                    type="date"
-                    {...dateBounds}
-                    value={filters.from}
-                    onChange={(event) =>
-                      changeFilters({
-                        ...filters,
-                        from: event.target.value,
-                        page: 0,
-                      })
+                {(["from", "to"] as const).map((field) => (
+                  <EntryDate
+                    key={field}
+                    today={profile.today}
+                    lang={lang}
+                    label={t[field]}
+                    placeholder={t.all}
+                    value={filters[field]}
+                    optional
+                    onChange={(date) =>
+                      changeFilters({ ...filters, [field]: date, page: 0 })
                     }
                   />
-                </label>
-                <label>
-                  {t.to}
-                  <input
-                    type="date"
-                    {...dateBounds}
-                    value={filters.to}
-                    onChange={(event) =>
-                      changeFilters({
-                        ...filters,
-                        to: event.target.value,
-                        page: 0,
-                      })
-                    }
-                  />
-                </label>
+                ))}
               </div>
             </details>
             {!loading && currentReport === null && (
@@ -759,19 +742,11 @@ function IncomeEditor({
     !!date &&
     (date === income?.date || date.slice(0, 7) === profile.today.slice(0, 7));
   const close = useSheetExit(ref, onClose);
-  useEffect(() => {
-    const trigger = document.activeElement;
-    ref.current?.showModal();
-    ref.current?.querySelector("input")?.focus();
-    return () => {
-      if (trigger instanceof HTMLElement && trigger.isConnected)
-        trigger.focus();
-    };
-  }, []);
+  useModalDialog(ref);
   return (
     <dialog
       ref={ref}
-      className="editor-dialog"
+      className="modal-dialog editor-dialog"
       aria-labelledby="income-editor-title"
       onCancel={(event) => {
         event.preventDefault();
@@ -820,11 +795,11 @@ function IncomeEditor({
             </button>
           </div>
         </div>
-        <div className="editor-fields">
+        <div className="editor-fields" data-modal-scroll>
           <label>
             {t.amount} · {profile.currency}
             <input
-              autoFocus
+              data-modal-focus
               inputMode="decimal"
               required
               value={amount}
@@ -858,7 +833,8 @@ function IncomeEditor({
             value={date}
             disabled={busy}
             lang={lang}
-            t={t}
+            label={t.date}
+            placeholder={t.choose}
             onChange={setDate}
           />
           {error && (

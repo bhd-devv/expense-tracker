@@ -82,6 +82,15 @@
 .entry-select-options > li[aria-selected="true"] > svg {
   color: var(--focus);
 }
+.entry-date-period {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 5rem;
+  gap: 6px;
+}
+.entry-date-period > :is(select, input) {
+  min-width: 0;
+  width: 100%;
+}
 .entry-category-icon {
   display: grid;
   place-items: center;

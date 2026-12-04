@@ -65,6 +65,17 @@ export function IncomeIcon() {
   );
 }
 
+/** Savings: a deposit box with a coin slot. */
+export function SavingsIcon() {
+  return (
+    <Base>
+      <rect className="tint" x="4" y="7.5" width="16" height="13" rx="3.5" />
+      <path d="M7.5 7.5V6a1.5 1.5 0 0 1 1.5-1.5h6A1.5 1.5 0 0 1 16.5 6v1.5M9 11.5h6" />
+      <circle cx="12" cy="16" r="1.75" />
+    </Base>
+  );
+}
+
 /** Categories: four different shapes, one per group. */
 export function CategoriesIcon() {
   return (

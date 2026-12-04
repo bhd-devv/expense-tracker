@@ -136,7 +136,7 @@ export default function CategoryLimit({
           <label>
             {t.amount} · {defaultCurrency}
             <input
-              data-editor-focus
+              data-modal-focus
               inputMode="decimal"
               required
               maxLength={24}

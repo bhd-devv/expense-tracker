@@ -3,6 +3,10 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 076 — [Мобільна навігація Планера й Завдань](../.agents/changelog/076-todo-mobile.md)
+- 075 — [Центровані діалоги Mini App](../.agents/changelog/075-centered-modal-dialogs.md)
+- 074 — [Особисті накопичення поза партнерством](../.agents/changelog/074-personal-savings.md)
+- 073 — [Спільні накопичення та вибір дат](../.agents/changelog/073-shared-savings.md)
 - 072 — [Архівація спільних категорій](../.agents/changelog/072-shared-category-archive.md)
 - 071 — [Особисті доходи й категорії в партнерстві](../.agents/changelog/071-personal-income-ownership.md)
 - 070 — [Спільні ліміти категорій](../.agents/changelog/070-shared-category-limits.md)

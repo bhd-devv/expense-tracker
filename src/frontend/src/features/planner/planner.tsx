@@ -284,13 +284,15 @@ function PlannerBoard({
     setBusy(false);
   }
 
-  function changeTab(next: Tab, nextFilter: Filter = "everything") {
+  function changeTab(next: Tab) {
+    if (next === tab) return;
     setTab(next);
     setSearch("");
-    setFilter(nextFilter);
+    setFilter("everything");
     setPage(0);
     setFault("");
     setFeedback("");
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
 
   function add(draft?: PlannerDraft) {
@@ -304,9 +306,9 @@ function PlannerBoard({
   const tomorrow = tomorrowDate.toISOString().slice(0, 10);
   const items = board?.items ?? [];
   const overview = [
-    { id: "today", Icon: CalendarDays, filter: "active" },
-    { id: "overdue", Icon: Bell, filter: "overdue" },
-    { id: "done", Icon: CheckCircle2, filter: "done" },
+    { id: "today", Icon: CalendarDays },
+    { id: "overdue", Icon: Bell },
+    { id: "done", Icon: CheckCircle2 },
   ] as const;
   const recovery = (
     <>
@@ -371,7 +373,11 @@ function PlannerBoard({
         </nav>
       </aside>
 
-      <main className="main-content planner-main" id="planner-content">
+      <main
+        className="main-content planner-main"
+        id="planner-content"
+        tabIndex={-1}
+      >
         <header className="planner-header">
           <div>
             {tab === "today" && (
@@ -383,7 +389,7 @@ function PlannerBoard({
                 })}
               </p>
             )}
-            <h1>{tab === "today" ? t.title : t[tab]}</h1>
+            <h1 id="planner-title">{tab === "today" ? t.title : t[tab]}</h1>
           </div>
           {tab !== "settings" && (
             <div className="planner-add-actions">
@@ -471,28 +477,19 @@ function PlannerBoard({
         )}
 
         {tab === "today" && (
-          <section className="planner-summary" aria-label={t.agenda}>
-            {overview.map(({ id, Icon, filter: target }) => (
-              <button
-                className="planner-metric"
-                data-status={id}
-                type="button"
-                key={id}
-                disabled={!board || busy || !!pending}
-                onClick={() => {
-                  if (id === "today")
-                    document.getElementById("planner-list-heading")?.focus();
-                  else changeTab("all", target);
-                }}
-              >
-                <span className="planner-metric-icon">
-                  <Icon size={19} strokeWidth={1.8} aria-hidden="true" />
-                </span>
-                <strong>{snapshot?.board.counts[id] ?? "—"}</strong>
-                <span>{t.groups[id]}</span>
-              </button>
+          <dl className="planner-summary" aria-label={t.agenda}>
+            {overview.map(({ id, Icon }) => (
+              <div className="planner-metric" data-status={id} key={id}>
+                <dt>{t.groups[id]}</dt>
+                <dd>
+                  <span className="planner-metric-icon" aria-hidden="true">
+                    <Icon size={19} strokeWidth={1.8} />
+                  </span>
+                  <strong>{snapshot?.board.counts[id] ?? "—"}</strong>
+                </dd>
+              </div>
             ))}
-          </section>
+          </dl>
         )}
 
         {tab === "all" && (
@@ -536,11 +533,11 @@ function PlannerBoard({
         {tab !== "settings" && board && (
           <section
             className="planner-board"
-            aria-labelledby="planner-list-heading"
+            aria-labelledby={
+              tab === "today" ? "planner-list-heading" : "planner-title"
+            }
           >
-            <h2 id="planner-list-heading" tabIndex={-1}>
-              {tab === "today" ? t.agenda : t.tasks}
-            </h2>
+            {tab === "today" && <h2 id="planner-list-heading">{t.agenda}</h2>}
             {items.length ? (
               statuses.map((status) => {
                 const group = items.filter((item) => item.status === status);
@@ -622,6 +619,7 @@ function PlannerBoard({
             lang={lang}
             item={editor.item}
             draft={editor.draft}
+            today={today}
             tomorrow={tomorrow}
             busy={busy}
             pending={!!pending || !!editorChanged}

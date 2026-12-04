@@ -24,6 +24,7 @@ import {
 import { money, type Copy, type Language } from "@/lib/i18n";
 import Money from "@/components/money";
 import DayList from "@/components/day-list";
+import { EntryDate } from "@/features/finance/entry-fields";
 
 const pendingSchema = z.discriminatedUnion("kind", [
   z.object({
@@ -37,6 +38,7 @@ const pendingSchema = z.discriminatedUnion("kind", [
       requestId: z.string().uuid(),
       name: z.string(),
       currency: z.string(),
+      connectionId: z.string().uuid().nullable().default(null),
     }),
   }),
   z.object({
@@ -76,7 +78,7 @@ export default function Savings({
   const saving = useRef(false);
   const [fault, setFault] = useState("");
   const [notice, setNotice] = useState("");
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<{ connectionId: string | null }>();
   const [name, setName] = useState("");
   const [kind, setKind] = useState<"deposit" | "withdrawal">("deposit");
   const [amount, setAmount] = useState("");
@@ -105,33 +107,44 @@ export default function Savings({
   }
   const load = useCallback(async () => {
     const list = await request("/savings", savingsAccountsSchema);
-    const missing =
-      !!selected && !list.items.some((item) => item.id === selected);
-    const entries =
-      selected && !missing
-        ? await request(
-            `/savings/${selected}/entries?page=${page}`,
-            savingsPageSchema,
-          )
-        : undefined;
-    return { list, entries, missing };
+    if (!selected || !list.items.some((item) => item.id === selected))
+      return { list, entries: undefined };
+    try {
+      const entries = await request(
+        `/savings/${selected}/entries?page=${page}`,
+        savingsPageSchema,
+      );
+      return { list, entries };
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 404) throw error;
+      return {
+        list: await request("/savings", savingsAccountsSchema),
+        entries: undefined,
+      };
+    }
   }, [selected, page]);
   useEffect(() => {
     let active = true;
-    const refresh = () => {
-      setLoading(true);
+    let inFlight = false;
+    const refresh = (foreground = false) => {
+      if (inFlight || saving.current) return;
+      inFlight = true;
+      if (foreground) setLoading(true);
       void load()
-        .then(({ list, entries, missing }) => {
-          if (!active) return;
+        .then(({ list, entries }) => {
+          if (!active || saving.current) return;
           setAccounts(list);
           setHistory(entries);
-          if (missing) {
+          setCreating((current) =>
+            current?.connectionId === list.connectionId ? current : undefined,
+          );
+          if (selected && !list.items.some((item) => item.id === selected)) {
             setSelected("");
             setPage(0);
           }
         })
         .catch((error: unknown) => {
-          if (active)
+          if (active && foreground)
             setFault(
               error instanceof ApiError && error.status === 429
                 ? t.rateLimit
@@ -139,33 +152,24 @@ export default function Savings({
             );
         })
         .finally(() => {
+          inFlight = false;
           if (active) setLoading(false);
         });
     };
-    refresh();
-    window.addEventListener("focus", refresh);
+    const refreshVisible = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
+    refresh(true);
+    const timer = window.setInterval(refreshVisible, 15_000);
+    window.addEventListener("focus", refreshVisible);
+    document.addEventListener("visibilitychange", refreshVisible);
     return () => {
       active = false;
-      window.removeEventListener("focus", refresh);
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshVisible);
+      document.removeEventListener("visibilitychange", refreshVisible);
     };
-  }, [load, t, revision]);
-  async function refresh() {
-    setLoading(true);
-    setFault("");
-    try {
-      const { list, entries, missing } = await load();
-      setAccounts(list);
-      setHistory(entries);
-      if (missing) {
-        setSelected("");
-        setPage(0);
-      }
-    } catch (error) {
-      setFault(errorText(error));
-    } finally {
-      setLoading(false);
-    }
-  }
+  }, [load, t, revision, selected]);
   async function save(operation: Pending) {
     if (saving.current) return;
     saving.current = true;
@@ -186,7 +190,7 @@ export default function Savings({
         setSelected(account.id);
         setHistory(undefined);
         setPage(0);
-        setCreating(false);
+        setCreating(undefined);
         setName("");
       } else if (operation.kind === "delete-account") {
         await request(
@@ -197,6 +201,7 @@ export default function Savings({
         setAccounts((current) =>
           current
             ? {
+                ...current,
                 items: current.items.filter(
                   (item) => item.id !== operation.accountId,
                 ),
@@ -237,6 +242,7 @@ export default function Savings({
       if (knownRejection) {
         sessionStorage.removeItem(storageKey);
         setPending(undefined);
+        setRevision((value) => value + 1);
       }
       setFault(knownRejection ? errorText(error) : t.savingsUnknown);
     } finally {
@@ -245,11 +251,10 @@ export default function Savings({
     }
   }
   function deleteAccount(value: z.infer<typeof savingsAccountSchema>) {
-    if (
-      busy ||
-      pending ||
-      !window.confirm(`${t.confirmDeleteSavings}\n${value.name}`)
-    )
+    const confirmation = accounts?.connectionId
+      ? t.confirmDeleteSharedSavings
+      : t.confirmDeleteSavings;
+    if (busy || pending || !window.confirm(`${confirmation}\n${value.name}`))
       return;
     void save({
       kind: "delete-account",
@@ -317,15 +322,18 @@ export default function Savings({
         <button
           className="button secondary"
           disabled={busy}
-          onClick={() => void refresh()}
+          onClick={() => {
+            setFault("");
+            setRevision((value) => value + 1);
+          }}
         >
           {t.refresh}
         </button>
       )}
-      {!selected ? (
+      {!selected && accounts ? (
         <>
           <div className="savings-list">
-            {accounts?.items.map((item) => (
+            {accounts.items.map((item) => (
               <div className="savings-account-row" key={item.id}>
                 <button
                   className="savings-account"
@@ -362,7 +370,7 @@ export default function Savings({
                 </button>
               </div>
             ))}
-            {accounts && !accounts.items.length && (
+            {!accounts.items.length && (
               <p className="empty">{t.emptySavings}</p>
             )}
           </div>
@@ -377,6 +385,7 @@ export default function Savings({
                     requestId: crypto.randomUUID(),
                     name,
                     currency: profile.currency,
+                    connectionId: creating.connectionId,
                   },
                 });
               }}
@@ -402,7 +411,7 @@ export default function Savings({
                   type="button"
                   className="button secondary"
                   disabled={locked}
-                  onClick={() => setCreating(false)}
+                  onClick={() => setCreating(undefined)}
                 >
                   {t.cancel}
                 </button>
@@ -412,7 +421,9 @@ export default function Savings({
             <button
               className="button primary"
               disabled={locked}
-              onClick={() => setCreating(true)}
+              onClick={() =>
+                setCreating({ connectionId: accounts.connectionId })
+              }
             >
               <Plus size={20} aria-hidden="true" />
               {t.newSavings}
@@ -516,15 +527,17 @@ export default function Savings({
                     onChange={(event) => setAmount(event.target.value)}
                   />
                 </label>
-                <label>
-                  {t.date}
-                  <input
-                    type="date"
-                    required
-                    value={date}
-                    onChange={(event) => setDate(event.target.value)}
-                  />
-                </label>
+                <EntryDate
+                  today={profile.today}
+                  lang={lang}
+                  label={t.date}
+                  placeholder={t.choose}
+                  value={date}
+                  min="0001-01-02"
+                  disabled={locked}
+                  browseMonths
+                  onChange={setDate}
+                />
                 <label>
                   {t.savingsNote}
                   <input

@@ -2320,6 +2320,8 @@ export interface components {
       requestId: string;
       name: string;
       currency: string;
+      /** Format: uuid */
+      connectionId?: null | string;
     };
     CreateTaskRequest: {
       /** Format: uuid */
@@ -2614,6 +2616,8 @@ export interface components {
     };
     SavingsAccountsDto: {
       items: components["schemas"]["SavingsAccountDto"][];
+      /** Format: uuid */
+      connectionId: null | string;
     };
     SavingsEntryDto: {
       /** Format: uuid */

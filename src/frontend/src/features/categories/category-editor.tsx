@@ -119,7 +119,7 @@ export default function CategoryEditor({
         <label>
           {t.name}
           <input
-            data-editor-focus
+            data-modal-focus
             required
             maxLength={60}
             value={name}

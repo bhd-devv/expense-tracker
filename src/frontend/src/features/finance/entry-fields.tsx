@@ -25,6 +25,9 @@ function EntrySelect({
   icon,
   disabled,
   onChange,
+  controls,
+  triggerRef,
+  required = true,
 }: {
   label: string;
   placeholder: string;
@@ -34,6 +37,9 @@ function EntrySelect({
   icon?: ReactNode;
   disabled: boolean;
   onChange: (value: string) => void;
+  controls?: ReactNode;
+  triggerRef?: React.Ref<HTMLButtonElement>;
+  required?: boolean;
 }) {
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -65,12 +71,6 @@ function EntrySelect({
 
   function handleKey(event: KeyboardEvent<HTMLButtonElement>) {
     if (!available) return;
-    if (event.key === "Escape" && expanded) {
-      event.preventDefault();
-      event.stopPropagation();
-      setOpen(false);
-      return;
-    }
     if (event.key === "Enter" || event.key === " ") {
       event.preventDefault();
       if (expanded && active) choose(active);
@@ -118,7 +118,19 @@ function EntrySelect({
   }
 
   return (
-    <div className="entry-select">
+    <div
+      className="entry-select"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || !expanded) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+        event.currentTarget.querySelector("button")?.focus();
+      }}
+    >
       <span className="entry-select-label" id={`${id}-label`}>
         {label}
       </span>
@@ -133,10 +145,10 @@ function EntrySelect({
         aria-activedescendant={
           expanded && active ? `${id}-${active.id}` : undefined
         }
-        aria-required="true"
+        aria-required={required}
         disabled={!available}
+        ref={triggerRef}
         onClick={() => (expanded ? setOpen(false) : show())}
-        onBlur={() => setOpen(false)}
         onKeyDown={handleKey}
       >
         {selected?.icon ?? icon}
@@ -150,6 +162,7 @@ function EntrySelect({
           aria-hidden="true"
         />
       </button>
+      {expanded && controls}
       <ul
         className="entry-select-options"
         ref={list}
@@ -265,46 +278,143 @@ export function EntryDate({
   today,
   value,
   original,
-  disabled,
+  disabled = false,
   lang,
-  t,
+  label,
+  placeholder,
+  browseMonths = false,
+  min,
+  max,
+  optional = false,
+  triggerRef,
   onChange,
 }: {
   today: string;
   value: string;
   original?: string;
-  disabled: boolean;
+  disabled?: boolean;
   lang: Language;
-  t: Copy;
+  label: string;
+  placeholder: string;
+  browseMonths?: boolean;
+  min?: string;
+  max?: string;
+  optional?: boolean;
+  triggerRef?: React.Ref<HTMLButtonElement>;
   onChange: (value: string) => void;
 }) {
-  const { min, max } = monthInputBounds(today);
-  const formatter = new Intl.DateTimeFormat(lang === "uk" ? "uk-UA" : "en-GB", {
+  const locale = lang === "uk" ? "uk-UA" : "en-GB";
+  const earliest =
+    min ?? (browseMonths ? "0001-01-01" : monthInputBounds(today).min);
+  const latest =
+    max ?? (browseMonths ? "9999-12-31" : monthInputBounds(today).max);
+  const anchor = (value || today).slice(0, 7);
+  const [browsing, setBrowsing] = useState<{ anchor: string; month: string }>();
+  const month = browsing?.anchor === anchor ? browsing.month : anchor;
+  const firstMonth = earliest.slice(0, 7);
+  const lastMonth = latest.slice(0, 7);
+  const visibleMonth =
+    month < firstMonth ? firstMonth : month > lastMonth ? lastMonth : month;
+  const [year, monthNumber] = visibleMonth.split("-");
+  const { min: start, max: end } = monthInputBounds(`${visibleMonth}-01`);
+  const formatter = new Intl.DateTimeFormat(locale, {
     weekday: "short",
     day: "numeric",
     month: "long",
+    year: browseMonths ? "numeric" : undefined,
     timeZone: "UTC",
   });
   const option = (id: string) => ({
     id,
     label: formatter.format(new Date(`${id}T12:00:00Z`)),
   });
-  const options = Array.from({ length: Number(max.slice(-2)) }, (_, index) =>
-    option(`${min.slice(0, 8)}${String(index + 1).padStart(2, "0")}`),
-  );
-  const inherited =
-    value && value === original && (value < min || value > max)
-      ? option(value)
-      : undefined;
+  const options = Array.from(
+    { length: Number(end.slice(-2)) },
+    (_, index) => `${start.slice(0, 8)}${String(index + 1).padStart(2, "0")}`,
+  )
+    .filter((date) => date >= earliest && date <= latest)
+    .map(option);
+  if (optional) options.unshift({ id: "", label: placeholder });
+  const display =
+    value && (value === original || browseMonths)
+      ? option(value).label
+      : placeholder;
+  const monthFormatter = new Intl.DateTimeFormat(locale, {
+    month: "long",
+    timeZone: "UTC",
+  });
+  function browse(newYear: number, newMonth: string) {
+    if (
+      !Number.isInteger(newYear) ||
+      newYear < Number(firstMonth.slice(0, 4)) ||
+      newYear > Number(lastMonth.slice(0, 4))
+    )
+      return;
+    setBrowsing({
+      anchor,
+      month: `${String(newYear).padStart(4, "0")}-${newMonth}`,
+    });
+  }
   return (
     <EntrySelect
-      label={t.date}
-      placeholder={inherited?.label ?? t.choose}
+      label={label}
+      placeholder={display}
       value={value}
       options={options}
       icon={<CalendarDays size={18} aria-hidden="true" />}
       disabled={disabled}
-      onChange={onChange}
+      required={!optional}
+      triggerRef={triggerRef}
+      onChange={(date) => {
+        setBrowsing(undefined);
+        onChange(date);
+      }}
+      controls={
+        browseMonths && (
+          <div className="entry-date-period">
+            <select
+              aria-label={lang === "uk" ? "Місяць" : "Month"}
+              value={monthNumber}
+              onChange={(event) => browse(Number(year), event.target.value)}
+            >
+              {Array.from({ length: 12 }, (_, index) => {
+                const number = String(index + 1).padStart(2, "0");
+                const key = `${year}-${number}`;
+                return (
+                  <option
+                    key={number}
+                    value={number}
+                    disabled={key < firstMonth || key > lastMonth}
+                  >
+                    {monthFormatter.format(
+                      new Date(`2000-${number}-01T12:00:00Z`),
+                    )}
+                  </option>
+                );
+              })}
+            </select>
+            <input
+              key={year}
+              aria-label={lang === "uk" ? "Рік" : "Year"}
+              inputMode="numeric"
+              maxLength={4}
+              defaultValue={year}
+              onBlur={(event) => {
+                browse(Number(event.currentTarget.value), monthNumber);
+                event.currentTarget.value = year;
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== "Enter") return;
+                event.preventDefault();
+                event.currentTarget
+                  .closest(".entry-select")
+                  ?.querySelector("button")
+                  ?.focus();
+              }}
+            />
+          </div>
+        )
+      }
     />
   );
 }

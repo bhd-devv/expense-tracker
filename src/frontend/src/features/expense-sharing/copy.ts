@@ -20,10 +20,11 @@ export const sharingCopy = {
     accept: "Підключитися за кодом",
     receivedCode: "Код від партнера",
     accessDetails:
-      "Ви обоє зможете переглядати категорії, витрати й доходи одне одного.",
+      "Ви обоє зможете переглядати категорії, витрати й доходи одне одного та керувати спільними накопиченнями. Наявні особисті накопичення обох учасників стануть спільними.",
     connected: "Спільний доступ увімкнено.",
     disconnect: "Відключити доступ",
-    confirmDisconnect: "Відключити спільний доступ для вас обох?",
+    confirmDisconnect:
+      "Відключити спільний доступ для вас обох? Спільні накопичення зникнуть з ваших списків.",
     invalid: "Код недійсний, уже використаний або його строк дії минув.",
     conflict: "Стан доступу змінився. Оновіть його перед наступною дією.",
     unknown:
@@ -51,10 +52,11 @@ export const sharingCopy = {
     accept: "Connect with code",
     receivedCode: "Code from your partner",
     accessDetails:
-      "You’ll both be able to view each other’s categories, expenses, and income.",
+      "You’ll both be able to view each other’s categories, expenses, and income and manage shared savings. Any existing personal savings from either partner will become shared.",
     connected: "Sharing is active.",
     disconnect: "Disconnect sharing",
-    confirmDisconnect: "Disconnect sharing for both accounts?",
+    confirmDisconnect:
+      "Disconnect sharing for both accounts? Shared savings will disappear from both lists.",
     invalid: "This code is invalid, has already been used, or has expired.",
     conflict: "The sharing status changed. Refresh it before trying again.",
     unknown: "The result is unknown. Refresh sharing before trying again.",

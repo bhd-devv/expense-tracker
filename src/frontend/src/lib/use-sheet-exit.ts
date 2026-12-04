@@ -1,7 +1,7 @@
 import { useCallback, useRef, type RefObject } from "react";
 
 /**
- * Plays the sheet's exit animation (`data-closing`) before calling `onDone`,
+ * Plays the dialog's exit animation (`data-closing`) before calling `onDone`,
  * which unmounts the dialog. Runs `onDone` at once when motion is reduced.
  */
 export function useSheetExit(
@@ -23,16 +23,23 @@ export function useSheetExit(
     closing.current = true;
     dialog.dataset.closing = "";
     const finish = () => {
+      clearTimeout(timeout);
+      dialog.removeEventListener("animationend", onAnimationEnd);
       if (!closing.current) return;
       closing.current = false;
-      // If the parent keeps the sheet open (e.g. a failed request), show it again.
+      // If a failed request keeps the dialog open, show it again.
       void Promise.resolve(onDone()).finally(() =>
         setTimeout(() => {
           if (dialog.isConnected) delete dialog.dataset.closing;
         }, 50),
       );
     };
-    dialog.addEventListener("animationend", finish, { once: true });
-    setTimeout(finish, 360);
+    function onAnimationEnd(event: AnimationEvent) {
+      if (event.target === dialog && event.animationName === "modal-exit")
+        finish();
+    }
+
+    dialog.addEventListener("animationend", onAnimationEnd);
+    const timeout = setTimeout(finish, 360);
   }, [ref, onDone]);
 }

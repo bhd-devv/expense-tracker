@@ -1,12 +1,7 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import { useId, useRef, type FormEvent, type ReactNode } from "react";
 import { X } from "lucide-react";
 import { useSheetExit } from "@/lib/use-sheet-exit";
+import { useModalDialog } from "@/lib/use-modal-dialog";
 
 export default function EditorDialog({
   title,
@@ -16,7 +11,7 @@ export default function EditorDialog({
   onSubmit,
   actions,
   headerActions,
-  bottomSheet = false,
+  wide = false,
   children,
 }: {
   title: ReactNode;
@@ -26,42 +21,22 @@ export default function EditorDialog({
   onSubmit?: () => void;
   actions?: ReactNode;
   headerActions?: ReactNode;
-  bottomSheet?: boolean;
+  wide?: boolean;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const close = useSheetExit(ref, onClose);
-
-  useEffect(() => {
-    const dialog = ref.current;
-    const trigger = document.activeElement;
-    dialog?.showModal();
-    const field = dialog?.querySelector<HTMLInputElement>(
-      "[data-editor-focus]",
-    );
-    field?.focus();
-    field?.select();
-    return () => {
-      dialog?.close();
-      if (trigger instanceof HTMLElement && trigger.isConnected) {
-        trigger.focus();
-        if (document.activeElement === document.body) {
-          requestAnimationFrame(() => {
-            if (document.activeElement === document.body && trigger.isConnected)
-              trigger.focus();
-          });
-        }
-      }
-    };
-  }, []);
+  useModalDialog(ref);
 
   const Content = onSubmit ? "form" : "div";
   return (
     <dialog
       ref={ref}
       className={
-        bottomSheet ? "editor-dialog editor-dialog-bottom" : "editor-dialog"
+        wide
+          ? "modal-dialog editor-dialog editor-dialog-wide"
+          : "modal-dialog editor-dialog"
       }
       aria-labelledby={titleId}
       onCancel={(event) => {
@@ -94,7 +69,9 @@ export default function EditorDialog({
             </button>
           </div>
         </header>
-        <div className="editor-fields">{children}</div>
+        <div className="editor-fields" data-modal-scroll>
+          {children}
+        </div>
         {actions && <div className="dialog-actions">{actions}</div>}
       </Content>
     </dialog>

@@ -9,6 +9,21 @@ namespace ExpenseTracker.Tests;
 
 public sealed class ExpenseMigrationTests
 {
+    /// <summary>
+    /// Inserts a user with the columns that existed in early December 2026 migrations.
+    /// The current EF model has later columns (such as ChessUsername), so
+    /// <c>SaveChanges</c> cannot seed a schema that is migrated only part of the way.
+    /// </summary>
+    static async Task<(Guid Id, long TelegramId)> AddLegacyUser(Database db, long telegramId, string currency = "UAH")
+    {
+        var id = Guid.NewGuid();
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO "Users" ("Id", "TelegramId", "Language", "Theme", "TimeZone", "Currency", "AiConsent", "InputMode", "Version")
+            VALUES ({id}, {telegramId}, 'uk', 'auto', 'Europe/Kyiv', {currency}, true, 'ai', 1)
+            """);
+        return (id, telegramId);
+    }
+
     [PostgresFact]
     public async Task SharedSavingsMigrationPreservesLegacyBalancesAndJournals()
     {
@@ -27,11 +42,9 @@ public sealed class ExpenseMigrationTests
             await using var db = new Database(new DbContextOptionsBuilder<Database>().UseNpgsql(settings.ConnectionString).Options);
             var migrator = db.GetService<IMigrator>();
             await migrator.MigrateAsync("20261203192502_PersonalIncomeCategories");
-            var first = new User { Id = Guid.NewGuid(), TelegramId = 42, Currency = "EUR" };
-            var partner = new User { Id = Guid.NewGuid(), TelegramId = 43, Currency = "USD" };
-            var unpaired = new User { Id = Guid.NewGuid(), TelegramId = 44 };
-            db.Users.AddRange(first, partner, unpaired);
-            await db.SaveChangesAsync();
+            var first = await AddLegacyUser(db, 42, "EUR");
+            var partner = await AddLegacyUser(db, 43, "USD");
+            var unpaired = await AddLegacyUser(db, 44);
             var connectionId = Guid.NewGuid();
             var accountId = Guid.NewGuid();
             var partnerAccountId = Guid.NewGuid();
@@ -94,10 +107,8 @@ public sealed class ExpenseMigrationTests
             await using var db = new Database(new DbContextOptionsBuilder<Database>().UseNpgsql(settings.ConnectionString).Options);
             var migrator = db.GetService<IMigrator>();
             await migrator.MigrateAsync("20261203183854_SoftDeleteExpenseRecords");
-            var owner = new User { Id = Guid.NewGuid(), TelegramId = 42 };
-            var contributor = new User { Id = Guid.NewGuid(), TelegramId = 43 };
-            db.Users.AddRange(owner, contributor);
-            await db.SaveChangesAsync();
+            var owner = await AddLegacyUser(db, 42);
+            var contributor = await AddLegacyUser(db, 43);
             var connectionId = Guid.NewGuid();
             var categoryId = Guid.NewGuid();
             var personalId = Guid.NewGuid();

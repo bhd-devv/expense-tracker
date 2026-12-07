@@ -11,10 +11,7 @@ import {
   ChevronRight,
   Download,
   LoaderCircle,
-  Handshake,
-  HeartCrack,
   Plus,
-  Trophy,
   Settings,
 } from "lucide-react";
 import BackButton from "@/components/back-button";
@@ -41,6 +38,7 @@ import {
 } from "./api";
 import type { components } from "@/lib/api-schema";
 import ChessSettings from "./settings";
+import OutcomeIcon from "./outcome-icon";
 
 interface InstallPrompt extends Event {
   prompt(): Promise<unknown>;
@@ -680,18 +678,6 @@ function ChessWorkspace({
         </div>
       </main>
     </>
-  );
-}
-
-/** Trophy, broken heart or handshake for the user's result. */
-function OutcomeIcon({ value }: { value: "win" | "loss" | "draw" }) {
-  const props = { size: 18, strokeWidth: 2.25, "aria-hidden": true } as const;
-  return value === "win" ? (
-    <Trophy {...props} />
-  ) : value === "loss" ? (
-    <HeartCrack {...props} />
-  ) : (
-    <Handshake {...props} />
   );
 }
 

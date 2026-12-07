@@ -16,7 +16,6 @@ import {
   MoveReview,
   moveLabel,
   QualityIcon,
-  isError,
 } from "./engine-review";
 
 export function gameName(game: ChessSummary, lang: Language) {
@@ -378,7 +377,7 @@ function MoveStrip({
     <ol className="chess-strip" ref={ref} aria-label={label}>
       {moves.map((item) => {
         const quality = analysis?.moves[item.ply - 1]?.quality;
-        const flagged = quality && isError(quality) ? quality : undefined;
+
         return (
           <li
             key={item.ply}
@@ -388,22 +387,21 @@ function MoveStrip({
             {(numbered || item.side === "white") && (
               <span className="chess-strip-number" aria-hidden="true">
                 {item.moveNumber}
-                {item.side === "white" ? "." : "…"}
               </span>
             )}
             <button
               type="button"
-              data-quality={flagged}
+              data-quality={quality}
               aria-current={item.ply === ply ? "step" : undefined}
               aria-label={
-                flagged
-                  ? `${moveLabel(item)} · ${qualities[flagged]}`
+                quality
+                  ? `${moveLabel(item)} · ${qualities[quality]}`
                   : moveLabel(item)
               }
               onClick={() => onSelect(item.ply)}
             >
               {item.san}
-              {flagged && <QualityIcon quality={flagged} size={15} />}
+              {quality && <QualityIcon quality={quality} size={15} />}
             </button>
           </li>
         );

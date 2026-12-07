@@ -233,7 +233,7 @@ const turnThreshold = 10;
  * The player's own moves that swung the game: a move that threw away at
  * least `turnThreshold` points, or one that cashed in the opponent's error
  * (chances grew that much since before the opponent's previous move).
- * The biggest six, in game order.
+ * All of them, in game order.
  */
 function myTurningPoints(
   analysis: Analysis,
@@ -261,8 +261,6 @@ function myTurningPoints(
         ? [{ ply: review.ply, start, end: review.after, swing: gained }]
         : [];
     })
-    .sort((a, b) => Math.abs(b.swing) - Math.abs(a.swing))
-    .slice(0, 6)
     .sort((a, b) => a.ply - b.ply);
 }
 

@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ExpenseTracker.Api.Features.Chess;
+using ExpenseTracker.Api.Features.Users;
 using ExpenseTracker.Api.Infrastructure;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -41,24 +43,144 @@ public sealed partial class PostgresTests
         Assert.Equal(("e2", "e4"), (parsed.Moves[0].From, parsed.Moves[0].To));
         Assert.Equal("O-O-O+", parsed.Moves[18].San);
         Assert.Equal("Kxc2", parsed.Moves[^1].San);
-        Assert.Contains("d4", PgnParser.LegalMoves(parsed.Moves[0]));
-        Assert.Empty(PgnParser.LegalMoves(parsed.Moves[0]).Intersect(["e5", "Qe8"]));
+        Assert.Equal("e1c1", Stockfish.Uci(parsed.Moves[18]));
+        Assert.Contains(parsed.Moves, move => Stockfish.Uci(move) == "f2f1q");
         Assert.Throws<ApiError>(() => PgnParser.Parse("1. e4 e5 2. Qxe8#"));
         Assert.Throws<ApiError>(() => PgnParser.Parse("1. e4 1-0 1. d4 0-1"));
     }
 
+    [Fact]
+    public void ChessDescriptionFactsUseThePlayersSideWithoutNamesOrMoves()
+    {
+        var parsed = PgnParser.Parse(ChessPgn);
+        var line = new ChessEngineLine(["e4"], "e2", "e4", parsed.Moves[0].AfterFen);
+        var moves = parsed.Moves.Select(move => new ChessEngineMove(move.Ply, new ChessEvaluation(0, null, null, 70),
+            new ChessEvaluation(0, null, null, 70), 0, 100, "best", line)).ToArray();
+        var analysis = new ChessEngineAnalysis("Stockfish test", 1, moves, new(91, 1, 0, 2), new(83, 4, 3, 2), [24, 76]);
+
+        var black = JsonSerializer.Serialize(ChessService.DescriptionFacts(analysis, "0-1", "black"), ChessService.JsonOptions);
+        using var json = JsonDocument.Parse(black);
+        Assert.Equal("win", json.RootElement.GetProperty("result").GetString());
+        Assert.Equal(53, json.RootElement.GetProperty("fullMoves").GetInt32());
+        Assert.Equal(83, json.RootElement.GetProperty("player").GetProperty("accuracy").GetDouble());
+        // Chances are turned to the player's side and sampled, never one point per move.
+        var chances = json.RootElement.GetProperty("chances").EnumerateArray().Select(x => x.GetDouble()).ToArray();
+        Assert.InRange(chances.Length, 2, 17);
+        Assert.All(chances, value => Assert.Equal(30, value));
+        Assert.DoesNotContain("e4", black, StringComparison.Ordinal);
+        Assert.DoesNotContain("WhitePlayer", black, StringComparison.Ordinal);
+
+        var neutral = ChessService.DescriptionFacts(analysis, "1/2-1/2", null);
+        Assert.Contains("\"result\":\"draw\"", JsonSerializer.Serialize(neutral, ChessService.JsonOptions));
+    }
+
     [PostgresFact]
+    public async Task ChessExplanationsCoverOnlyOwnMovesAndAreCached()
+    {
+        var calls = 0;
+        var requests = new List<string>();
+        await using var factory = await Factory(services =>
+            services.AddHttpClient<Sub2Api>().ConfigurePrimaryHttpMessageHandler(() => new AiHandler(async request =>
+            {
+                calls++;
+                requests.Add(await request.Content!.ReadAsStringAsync());
+                var content = JsonSerializer.Serialize(new { explanation = $"Пояснення {calls}." });
+                return new(HttpStatusCode.OK)
+                {
+                    Content = JsonContent.Create(new { choices = new[] { new { finish_reason = "stop", message = new { content } } } })
+                };
+            })));
+        // Fake credentials only: requests go to the in-memory handler above.
+        var config = factory.Services.GetRequiredService<IConfiguration>();
+        config["Sub2Api:BaseUrl"] = "https://sub2api.invalid/v1";
+        config["Sub2Api:ApiKey"] = "synthetic-key";
+        config["Sub2Api:Model"] = "synthetic-model";
+
+        var telegramId = Random.Shared.NextInt64(10_000_000_000, 90_000_000_000);
+        using var owner = await Browser(factory, telegramId);
+        using var stranger = await Browser(factory, telegramId + 1);
+        var parsed = PgnParser.Parse("""
+            [White "MeHere"]
+            [Black "Opponent"]
+
+            1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0
+            """);
+        var evaluation = new ChessEvaluation(30, null, null, 52.8);
+        var review = parsed.Moves.Select(move => new ChessEngineMove(move.Ply, evaluation, evaluation,
+            move.Ply == 3 ? 12 : 0, move.Ply == 3 ? 60 : 100, move.Ply == 3 ? "mistake" : "best",
+            new ChessEngineLine(["Nf3"], "g1", "f3", move.AfterFen, null, ["g1f3"]))).ToArray();
+        var gameId = Guid.NewGuid();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<Database>();
+            var user = await db.Users.SingleAsync(x => x.TelegramId == telegramId);
+            db.ChessGames.Add(new ChessGame
+            {
+                Id = gameId,
+                UserId = user.Id,
+                RequestId = Guid.NewGuid(),
+                Pgn = parsed.Pgn,
+                MovesJson = JsonSerializer.Serialize(parsed.Moves, ChessService.JsonOptions),
+                MoveCount = parsed.Moves.Length,
+                White = "MeHere",
+                Black = "Opponent",
+                Result = parsed.Result,
+                Status = "ready",
+                AnalysisJson = JsonSerializer.Serialize(new ChessEngineAnalysis("Stockfish test", 1, review,
+                    new(80, 0, 1, 0), new(90, 0, 0, 0), [3]), ChessService.JsonOptions),
+                CreatedAt = DateTimeOffset.UtcNow
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var path = $"/api/chess/games/{gameId}/explanations";
+        async Task<string?> Code(HttpResponseMessage response) =>
+            (await response.Content.ReadFromJsonAsync<JsonElement>()).TryGetProperty("code", out var code) ? code.GetString() : null;
+
+        using (var unknown = await owner.PostAsJsonAsync(path, new ExplainChessMoveRequest(1)))
+        {
+            Assert.Equal(HttpStatusCode.Conflict, unknown.StatusCode);
+            Assert.Equal("chess_side_unknown", await Code(unknown));
+        }
+        var profile = await owner.GetFromJsonAsync<ProfileDto>("/api/profile") ?? throw new InvalidOperationException();
+        (await owner.PutAsJsonAsync("/api/profile", new PreferencesRequest(profile.Language, profile.Theme, profile.TimeZone,
+            profile.Currency, true, profile.Version, ChessUsername: "mehere"))).EnsureSuccessStatusCode();
+
+        using (var opponent = await owner.PostAsJsonAsync(path, new ExplainChessMoveRequest(2)))
+            Assert.Equal(HttpStatusCode.Forbidden, opponent.StatusCode);
+        // The engine's own move has nothing to compare against.
+        using (var bestPlayed = await owner.PostAsJsonAsync(path, new ExplainChessMoveRequest(1)))
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, bestPlayed.StatusCode);
+            Assert.Equal("chess_best_played", await Code(bestPlayed));
+        }
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await stranger.PostAsJsonAsync(path, new ExplainChessMoveRequest(3))).StatusCode);
+        Assert.Equal(0, calls);
+
+        var explanation = await (await owner.PostAsJsonAsync(path, new ExplainChessMoveRequest(3)))
+            .Content.ReadFromJsonAsync<ChessExplanationDto>();
+        Assert.Equal(new ChessExplanationDto(3, "Пояснення 1."), explanation);
+        var again = await (await owner.PostAsJsonAsync(path, new ExplainChessMoveRequest(3)))
+            .Content.ReadFromJsonAsync<ChessExplanationDto>();
+        Assert.Equal(explanation, again);
+        Assert.Equal(1, calls);
+
+        Assert.All(requests, body =>
+        {
+            Assert.DoesNotContain("MeHere", body, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("Opponent", body, StringComparison.Ordinal);
+            Assert.Contains(parsed.Moves[2].BeforeFen, body);
+        });
+        var game = await owner.GetFromJsonAsync<ChessGameDto>($"/api/chess/games/{gameId}") ?? throw new InvalidOperationException();
+        Assert.Equal([new ChessExplanationDto(3, "Пояснення 1.")], game.Explanations);
+    }
+
+    [StockfishPostgresFact]
     public async Task ChessAnalysisIsPrivateDurableAndRetryable()
     {
-        using var provider = new ChessProvider();
-        using var http = new HttpClient(provider, disposeHandler: false);
-        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Sub2Api:BaseUrl"] = "https://chess.test/v1",
-            ["Sub2Api:ApiKey"] = "test-key",
-            ["Sub2Api:Model"] = "gpt-6.2-sol"
-        }).Build();
-        await using var factory = await Factory(services => services.AddScoped(_ => new Sub2Api(http, config)));
+        var config = new ConfigurationManager { ["Stockfish:Port"] = "0" };
+        await using var factory = await Factory(services => services.AddSingleton(new Stockfish(config)));
         var telegramId = Random.Shared.NextInt64(10_000_000_000, 90_000_000_000);
         using var owner = await Browser(factory, telegramId);
         using var stranger = await Browser(factory, telegramId + 1);
@@ -82,68 +204,53 @@ public sealed partial class PostgresTests
 
         var failed = await Finish();
         Assert.Equal("failed", failed.Game.Status);
-        Assert.Equal("chess_ai_invalid_response", failed.ErrorCode);
+        Assert.Equal("chess_engine_unavailable", failed.ErrorCode);
         Assert.Equal(ChessPgn, failed.Pgn);
-        provider.ReturnIllegalMove = false;
+        config["Stockfish:Port"] = Environment.GetEnvironmentVariable("CHESS_TEST_STOCKFISH_PORT");
 
         var retry = new RetryChessAnalysisRequest(failed.Version);
         (await owner.PostAsJsonAsync(path + "/analysis", retry)).EnsureSuccessStatusCode();
         (await owner.PostAsJsonAsync(path + "/analysis", retry)).EnsureSuccessStatusCode();
         var ready = await Finish();
         Assert.Equal("ready", ready.Game.Status);
-        var analysis = Assert.IsType<ChessAnalysisDto>(ready.Analysis);
+        var analysis = Assert.IsType<ChessEngineAnalysis>(ready.Analysis);
+        Assert.StartsWith("Stockfish", analysis.Engine);
         Assert.Equal(105, analysis.Moves.Length);
-        Assert.Equal("e4", analysis.Moves[0].BestMove);
-        Assert.Equal("Kxc2", analysis.Moves[^1].BestMove);
-        Assert.Equal(8, provider.Calls);
+        Assert.Equal(Enumerable.Range(1, 105), analysis.Moves.Select(move => move.Ply));
+        Assert.All(analysis.Moves, move =>
+        {
+            var line = move.Recommendation;
+            Assert.Single(line.Moves);
+            Assert.Null(line.Steps);
+            Assert.NotNull(line.LegalMoves);
+            Assert.Contains(line.LegalMoves, choice => choice.StartsWith(line.From + line.To, StringComparison.Ordinal));
+        });
+        Assert.Equal(0, analysis.Moves[^1].After.Centipawns);
+        Assert.InRange(analysis.White.Accuracy ?? -1, 0, 100);
+        Assert.InRange(analysis.Black.Accuracy ?? -1, 0, 100);
+        Assert.NotEmpty(analysis.KeyPlies);
         Assert.Single((await owner.GetFromJsonAsync<ChessGamePage>(games))!.Items);
 
         async Task<ChessGameDto> Finish()
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             while (true)
             {
                 var current = Assert.IsType<ChessGameDto>(await owner.GetFromJsonAsync<ChessGameDto>(path, timeout.Token));
                 if (current.Game.Status is "ready" or "failed") return current;
-                await Task.Delay(150, timeout.Token);
+                await Task.Delay(1000, timeout.Token);
             }
         }
     }
 
-    private sealed class ChessProvider : HttpMessageHandler
-    {
-        private int calls;
-        public int Calls => Volatile.Read(ref calls);
-        public volatile bool ReturnIllegalMove = true;
+}
 
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            Interlocked.Increment(ref calls);
-            Assert.Equal("https://chess.test/v1/chat/completions", request.RequestUri?.AbsoluteUri);
-            Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
-            Assert.Equal("test-key", request.Headers.Authorization?.Parameter);
-            using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct));
-            Assert.Equal("gpt-6.2-sol", body.RootElement.GetProperty("model").GetString());
-            var input = body.RootElement.GetProperty("messages")[1].GetProperty("content").GetString()!;
-            Assert.DoesNotContain("WhitePlayer", input);
-            Assert.DoesNotContain("Chess.com", input);
-            using var data = JsonDocument.Parse(input);
-            var result = data.RootElement.ValueKind == JsonValueKind.Array
-                ? JsonSerializer.Serialize(new
-                {
-                    moves = data.RootElement.EnumerateArray().Select(move => new
-                    {
-                        ply = move.GetProperty("ply").GetInt32(),
-                        quality = "good",
-                        explanation = "Контроль поля.",
-                        bestMove = ReturnIllegalMove ? "Qe8" : move.GetProperty("played").GetString()
-                    })
-                })
-                : """{"summary":"Нічия.","turningPoint":"53. Kxc2.","trainingPlan":["Тренуйте тактику.","Перевіряйте загрози."]}""";
-            return new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = JsonContent.Create(new { choices = new[] { new { finish_reason = "stop", message = new { content = result } } } })
-            };
-        }
+public sealed class StockfishPostgresFactAttribute : FactAttribute
+{
+    public StockfishPostgresFactAttribute()
+    {
+        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("EXPENSE_TEST_DATABASE"))
+            || !int.TryParse(Environment.GetEnvironmentVariable("CHESS_TEST_STOCKFISH_PORT"), out _))
+            Skip = "Set EXPENSE_TEST_DATABASE and CHESS_TEST_STOCKFISH_PORT for the Stockfish integration test";
     }
 }

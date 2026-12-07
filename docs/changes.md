@@ -3,6 +3,16 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 104 — [Шахи: результат емодзі, AI-назви та опис партії](../.agents/changelog/104-chess-ai-titles-and-results.md)
+- 103 — [Шахи: переломні ходи лише мої](../.agents/changelog/103-chess-my-turning-points.md)
+- 102 — [Одне AI-пояснення ходу в шахах](../.agents/changelog/102-chess-single-ai-explanation.md)
+- 101 — [Шахи: лише мої ходи та кольори сторін](../.agents/changelog/101-chess-only-my-moves.md)
+- 100 — [Кращий хід на дошці та спрощений розбір шахів](../.agents/changelog/100-chess-best-move-arrow.md)
+- 099 — [AI-пояснення власних шахових ходів](../.agents/changelog/099-chess-ai-explanations.md)
+- 098 — [Mobile-first інтерфейс шахів і один кращий хід](../.agents/changelog/098-chess-mobile-ui.md)
+- 097 — [Власна сторона внизу шахової дошки](../.agents/changelog/097-chess-board-orientation.md)
+- 096 — [Відтворення ліній Stockfish і тренування на своїх ходах](../.agents/changelog/096-chess-review-practice.md)
+- 095 — [Шаховий аналіз через Stockfish](../.agents/changelog/095-chess-stockfish.md)
 - 094 — [Шаховий вебзастосунок і аналіз через Sub2API](../.agents/changelog/094-chess-review.md)
 - 093 — [Ліміти та витрати категорій партнера](../.agents/changelog/093-partner-category-limits.md)
 - 092 — [Велика перша літера описів витрат і доходів](../.agents/changelog/092-entry-description-capitalization.md)

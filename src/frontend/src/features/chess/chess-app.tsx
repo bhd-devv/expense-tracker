@@ -7,7 +7,14 @@ import {
   useState,
   type FormEvent,
 } from "react";
-import { ChessKnight, Download, Plus } from "lucide-react";
+import {
+  ChevronRight,
+  Download,
+  LoaderCircle,
+  Plus,
+  Settings,
+} from "lucide-react";
+import BackButton from "@/components/back-button";
 import { ApiError, authenticate, request, type Profile } from "@/lib/api";
 import { dictionaries, language, type Language } from "@/lib/i18n";
 import { applyTheme } from "@/lib/theme";
@@ -15,10 +22,22 @@ import { telegram } from "@/lib/telegram";
 import InstallWebApp from "@/features/web-app/install";
 import WebAppSignIn from "@/features/web-app/sign-in";
 import Board, { initialFen } from "./board";
-import GameReview, { gameName, resultLabel } from "./game-review";
+import GameReview, {
+  gameName,
+  outcome,
+  playerSide,
+  resultLabel,
+} from "./game-review";
 import { chessCopy } from "./copy";
-import { chessGameSchema, chessPageSchema, type ChessGame } from "./api";
+import {
+  chessExplanationSchema,
+  chessGameSchema,
+  chessPageSchema,
+  type ChessGame,
+  type ChessSummary,
+} from "./api";
 import type { components } from "@/lib/api-schema";
+import ChessSettings from "./settings";
 
 interface InstallPrompt extends Event {
   prompt(): Promise<unknown>;
@@ -81,6 +100,8 @@ export default function ChessApp() {
         <ChessWorkspace
           key={profile.id}
           lang={lang}
+          profile={profile}
+          onProfileChange={setProfile}
           onExpired={() => {
             setProfile(undefined);
             setAuthError(telegram()?.initData ? "telegram" : "signIn");
@@ -121,16 +142,28 @@ export default function ChessApp() {
   );
 }
 
+function installed() {
+  return (
+    matchMedia("(display-mode: standalone)").matches ||
+    ("standalone" in navigator && navigator.standalone === true)
+  );
+}
+
 function ChessHeader({
   lang,
+  start,
   children,
 }: {
   lang: Language;
+  start?: React.ReactNode;
   children?: React.ReactNode;
 }) {
   const [installOpen, setInstallOpen] = useState(false);
   const [prompt, setPrompt] = useState<InstallPrompt>();
+  const [standalone, setStandalone] = useState(true);
   useEffect(() => {
+    const media = matchMedia("(display-mode: standalone)");
+    const sync = () => setStandalone(installed());
     function capture(event: Event) {
       if ("prompt" in event && typeof event.prompt === "function") {
         event.preventDefault();
@@ -139,31 +172,29 @@ function ChessHeader({
     }
     function clear() {
       setPrompt(undefined);
+      setStandalone(true);
     }
+    sync();
+    media.addEventListener("change", sync);
     window.addEventListener("beforeinstallprompt", capture);
     window.addEventListener("appinstalled", clear);
     return () => {
+      media.removeEventListener("change", sync);
       window.removeEventListener("beforeinstallprompt", capture);
       window.removeEventListener("appinstalled", clear);
     };
   }, []);
   return (
     <header className="chess-header">
-      <div className="chess-heading">
-        <span className="chess-mark">
-          <ChessKnight aria-hidden="true" size={23} />
-        </span>
-        <div>
-          <p>Lime Chess</p>
-          <h1>{chessCopy[lang].title}</h1>
-        </div>
-      </div>
+      <h1 className="sr-only">{chessCopy[lang].title}</h1>
+      <div className="chess-header-start">{start}</div>
       <div className="chess-header-actions">
-        {prompt && !telegram()?.initData ? (
+        {standalone ? null : prompt && !telegram()?.initData ? (
           <button
             type="button"
             className="icon-button"
-            aria-label={lang === "uk" ? "Встановити застосунок" : "Install app"}
+            aria-label={chessCopy[lang].install}
+            title={chessCopy[lang].install}
             onClick={() => {
               void prompt.prompt().catch(() => setInstallOpen(true));
               setPrompt(undefined);
@@ -187,9 +218,13 @@ function ChessHeader({
 
 function ChessWorkspace({
   lang,
+  profile,
+  onProfileChange,
   onExpired,
 }: {
   lang: Language;
+  profile: Profile;
+  onProfileChange: (profile: Profile) => void;
   onExpired: () => void;
 }) {
   const t = chessCopy[lang];
@@ -202,6 +237,8 @@ function ChessWorkspace({
   const [selectedId, setSelectedId] = useState<string>();
   const [game, setGame] = useState<ChessGame>();
   const [importing, setImporting] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [opened, setOpened] = useState(false);
   const [pgn, setPgn] = useState("");
   const [pending, setPending] =
     useState<components["schemas"]["CreateChessGameRequest"]>();
@@ -214,6 +251,10 @@ function ChessWorkspace({
   const items = data?.page === page ? data.value.items : undefined;
   const activeGame = game?.game.id === selectedId ? game : undefined;
   const showImport = importing || (!selectedId && items?.length === 0);
+  const hasGames = !!items?.length || page > 0;
+  // On phones the list and the selected game are separate screens.
+  const detail = showImport || opened;
+  const canGoBack = detail && hasGames;
   const waiting =
     activeGame?.game.status === "queued" ||
     activeGame?.game.status === "processing";
@@ -233,6 +274,14 @@ function ChessWorkspace({
       if (error.code === "invalid_pgn") return t.invalidPgn;
       if (error.code === "pgn_too_long") return t.longPgn;
       if (error.code === "chess_queue_full") return t.queueFull;
+      if (error.code === "chess_ai_config") return t.aiConfig;
+      if (
+        error.code === "chess_ai_unavailable" ||
+        error.code === "chess_ai_invalid_response"
+      )
+        return t.aiUnavailable;
+      if (error.code === "ai_consent_required") return t.aiDisabled;
+      if (error.code === "chess_side_unknown") return t.aiSideUnknown;
       if (error.code === "unknown") return t.unknown;
       if (error.status === 429) return common.rateLimit;
       return common.connection;
@@ -299,8 +348,29 @@ function ChessWorkspace({
 
   function openImport() {
     setImporting(true);
+    setOpened(true);
+    window.scrollTo({ top: 0 });
     requestAnimationFrame(() => importField.current?.focus());
   }
+
+  const goBack = useCallback(() => {
+    setImporting(false);
+    setOpened(false);
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  useEffect(() => {
+    const app = telegram();
+    const back =
+      app?.initData && app.isVersionAtLeast("6.1") ? app.BackButton : undefined;
+    if (!back || !canGoBack || settingsOpen) return;
+    back.onClick(goBack);
+    back.show();
+    return () => {
+      back.offClick(goBack);
+      back.hide();
+    };
+  }, [canGoBack, settingsOpen, goBack]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -318,6 +388,7 @@ function ChessWorkspace({
       setPgn("");
       setPending(undefined);
       setImporting(false);
+      setOpened(true);
       setPage(0);
       setRefresh((current) => current + 1);
     } catch (error) {
@@ -355,23 +426,98 @@ function ChessWorkspace({
     }
   }
 
+  async function explain(
+    target: ChessGame,
+    ply: number,
+  ): Promise<string | undefined> {
+    try {
+      const input: components["schemas"]["ExplainChessMoveRequest"] = {
+        ply,
+      };
+      const value = await request(
+        `${gamesPath}/${target.game.id}/explanations`,
+        chessExplanationSchema,
+        "POST",
+        input,
+      );
+      setGame((current) =>
+        current?.game.id === target.game.id
+          ? {
+              ...current,
+              explanations: [
+                ...current.explanations.filter((item) => item.ply !== ply),
+                value,
+              ],
+            }
+          : current,
+      );
+      return undefined;
+    } catch (error) {
+      return errorText(error);
+    }
+  }
+
   const reload = () => {
     setRefresh((value) => value + 1);
   };
   return (
     <>
-      <ChessHeader lang={lang}>
-        <button type="button" className="button primary" onClick={openImport}>
-          <Plus size={19} aria-hidden="true" />
-          {t.add}
+      <ChessHeader
+        lang={lang}
+        start={
+          canGoBack ? (
+            <>
+              <span className="chess-back">
+                <BackButton onClick={goBack}>{t.history}</BackButton>
+              </span>
+              <h2 className="chess-title chess-title-wide">{t.history}</h2>
+            </>
+          ) : (
+            <h2 className="chess-title">{t.history}</h2>
+          )
+        }
+      >
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={t.settings}
+          title={t.settings}
+          aria-haspopup="dialog"
+          onClick={() => setSettingsOpen(true)}
+        >
+          <Settings size={21} aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          className="button primary add-button"
+          aria-label={t.add}
+          title={t.add}
+          onClick={openImport}
+        >
+          <Plus size={22} aria-hidden="true" />
         </button>
       </ChessHeader>
-      <main className="chess-workspace" id="chess-main">
+      {settingsOpen && (
+        <ChessSettings
+          profile={profile}
+          lang={lang}
+          onProfileChange={onProfileChange}
+          onClose={() => setSettingsOpen(false)}
+          onExpired={onExpired}
+        />
+      )}
+      <main
+        className="chess-workspace"
+        id="chess-main"
+        data-view={detail ? "detail" : "list"}
+      >
         <aside
           className="chess-history"
           aria-labelledby="chess-history-heading"
         >
-          <h2 id="chess-history-heading">{t.history}</h2>
+          <h2 id="chess-history-heading" className="sr-only">
+            {t.history}
+          </h2>
           {items?.length ? (
             <ul>
               {items.map((item) => (
@@ -385,19 +531,17 @@ function ChessWorkspace({
                       setGameError("");
                       setSelectedId(item.id);
                       setImporting(false);
+                      setOpened(true);
+                      window.scrollTo({ top: 0 });
                     }}
                   >
-                    <strong>{gameName(item, lang)}</strong>
-                    <span>
-                      {resultLabel(item.result)} ·{" "}
-                      {
-                        t[
-                          item.id === activeGame?.game.id
-                            ? activeGame.game.status
-                            : item.status
-                        ]
+                    <GameRow
+                      username={profile.chessUsername}
+                      item={
+                        item.id === activeGame?.game.id ? activeGame.game : item
                       }
-                    </span>
+                      lang={lang}
+                    />
                   </button>
                 </li>
               ))}
@@ -437,83 +581,159 @@ function ChessWorkspace({
           )}
         </aside>
 
-        {showImport ? (
-          <div className="chess-import-workspace">
-            <div className="chess-board-preview">
-              <Board
-                fen={initialFen}
-                flipped={false}
-                label={`${t.board} · ${t.start}`}
-              />
-            </div>
-            <form
-              className="chess-panel chess-import"
-              onSubmit={(event) => void submit(event)}
-            >
-              <div className="chess-panel-header">
+        <div className="chess-main-pane">
+          {showImport ? (
+            <div className="chess-import-workspace">
+              <div className="chess-board-preview">
+                <Board
+                  fen={initialFen}
+                  flipped={false}
+                  label={`${t.board} · ${t.start}`}
+                />
+              </div>
+              <form
+                className="chess-panel chess-import"
+                onSubmit={(event) => void submit(event)}
+              >
                 <h2>{t.importTitle}</h2>
-                {selectedId && (
-                  <button
-                    type="button"
-                    className="button secondary"
-                    onClick={() => setImporting(false)}
+                <p className="chess-muted">{t.importHint}</p>
+                <label htmlFor="chess-pgn">{t.pgn}</label>
+                <textarea
+                  id="chess-pgn"
+                  ref={importField}
+                  value={pgn}
+                  disabled={busy}
+                  onChange={(event) => setPgn(event.currentTarget.value)}
+                  maxLength={20_000}
+                  placeholder={
+                    '[Event "Live Chess"]\n[White "…"]\n[Black "…"]\n\n1. e4 e5 …'
+                  }
+                  aria-describedby={
+                    formError ? "chess-import-error" : undefined
+                  }
+                  spellCheck={false}
+                  required
+                  rows={8}
+                />
+                {formError && (
+                  <p
+                    id="chess-import-error"
+                    role="alert"
+                    className="chess-error"
                   >
-                    {common.cancel}
-                  </button>
+                    {formError}
+                  </p>
                 )}
-              </div>
-              <p>{t.importHint}</p>
-              <label htmlFor="chess-pgn">{t.pgn}</label>
-              <textarea
-                id="chess-pgn"
-                ref={importField}
-                value={pgn}
-                disabled={busy}
-                onChange={(event) => setPgn(event.currentTarget.value)}
-                maxLength={20_000}
-                placeholder={
-                  '[Event "Live Chess"]\n[White "…"]\n[Black "…"]\n\n1. e4 e5 …'
-                }
-                aria-describedby={formError ? "chess-import-error" : undefined}
-                spellCheck={false}
-                required
-                rows={8}
-              />
-              {formError && (
-                <p id="chess-import-error" role="alert" className="chess-error">
-                  {formError}
-                </p>
+                <p className="chess-privacy">{t.privacy}</p>
+                <div className="chess-import-actions">
+                  {selectedId && (
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={() => {
+                        setImporting(false);
+                        setFormError("");
+                      }}
+                    >
+                      {common.cancel}
+                    </button>
+                  )}
+                  <button
+                    className="button primary"
+                    disabled={busy || !pgn.trim()}
+                  >
+                    {busy ? common.loading : t.importAction}
+                  </button>
+                </div>
+              </form>
+            </div>
+          ) : (
+            <div className="chess-current">
+              {gameError && (
+                <div className="chess-feedback" role="alert">
+                  <p>{gameError}</p>
+                  <button className="button secondary" onClick={reload}>
+                    {common.refresh}
+                  </button>
+                </div>
               )}
-              <button className="button primary" disabled={busy || !pgn.trim()}>
-                {busy ? common.loading : t.importAction}
-              </button>
-              <p className="chess-privacy">{t.privacy}</p>
-            </form>
-          </div>
-        ) : (
-          <div className="chess-current">
-            {gameError && (
-              <div className="chess-feedback" role="alert">
-                <p>{gameError}</p>
-                <button className="button secondary" onClick={reload}>
-                  {common.refresh}
-                </button>
-              </div>
-            )}
-            {activeGame ? (
-              <GameReview
-                key={activeGame.game.id}
-                game={activeGame}
-                lang={lang}
-                busy={busy}
-                onRetry={() => void retry(activeGame)}
-              />
-            ) : selectedId && !gameError ? (
-              <p role="status">{common.loading}</p>
-            ) : null}
-          </div>
-        )}
+              {activeGame ? (
+                <GameReview
+                  key={activeGame.game.id}
+                  game={activeGame}
+                  lang={lang}
+                  username={profile.chessUsername}
+                  aiConsent={profile.aiConsent}
+                  busy={busy}
+                  onRetry={() => void retry(activeGame)}
+                  onExplain={(ply) => explain(activeGame, ply)}
+                  onOpenSettings={() => setSettingsOpen(true)}
+                />
+              ) : selectedId && !gameError ? (
+                <p role="status">{common.loading}</p>
+              ) : null}
+            </div>
+          )}
+        </div>
       </main>
+    </>
+  );
+}
+
+const outcomeEmoji = { win: "🏆", loss: "💔", draw: "🤝" } as const;
+
+function GameRow({
+  item,
+  lang,
+  username,
+}: {
+  item: ChessSummary;
+  lang: Language;
+  username?: string | null;
+}) {
+  const t = chessCopy[lang];
+  const result = outcome(item.result, playerSide(item, username));
+  const date = new Intl.DateTimeFormat(lang === "uk" ? "uk-UA" : "en-GB", {
+    day: "numeric",
+    month: "short",
+    ...(item.playedOn ? { timeZone: "UTC" } : {}),
+  }).format(new Date(item.playedOn ?? item.createdAt));
+  const pending = item.status === "queued" || item.status === "processing";
+  return (
+    <>
+      <span className="chess-game-text">
+        <strong>{item.title ?? gameName(item, lang)}</strong>
+        <span>
+          {item.title && <>{gameName(item, lang)} · </>}
+          {date} · {t.moveCount(Math.ceil(item.moveCount / 2))}
+          {item.status !== "ready" && (
+            <span className="chess-game-status" data-status={item.status}>
+              {pending && (
+                <LoaderCircle className="spin" size={14} aria-hidden="true" />
+              )}
+              {t[item.status]}
+            </span>
+          )}
+        </span>
+      </span>
+      {result ? (
+        <span
+          className="chess-result"
+          data-outcome={result}
+          role="img"
+          aria-label={t.outcomes[result]}
+          title={t.outcomes[result]}
+        >
+          {outcomeEmoji[result]}
+        </span>
+      ) : (
+        <span className="chess-result">{resultLabel(item.result)}</span>
+      )}
+      <ChevronRight
+        className="chess-row-chevron"
+        size={20}
+        aria-hidden="true"
+      />
     </>
   );
 }

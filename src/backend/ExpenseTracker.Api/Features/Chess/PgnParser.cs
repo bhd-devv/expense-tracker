@@ -98,14 +98,6 @@ internal static partial class PgnParser
         return new(pgn, result ?? taggedResult ?? "*", tags, moves.ToArray());
     }
 
-    public static string[] LegalMoves(ChessMoveDto position)
-    {
-        var board = ChessBoard.LoadFromFen(position.BeforeFen);
-        return board.Moves(allowAmbiguousCastle: false, generateSan: true)
-            .Select(move => move.San).OfType<string>().Append(position.San)
-            .Distinct(StringComparer.Ordinal).ToArray();
-    }
-
     private static bool TryPlay(ChessBoard board, string san, out Move move)
     {
         try

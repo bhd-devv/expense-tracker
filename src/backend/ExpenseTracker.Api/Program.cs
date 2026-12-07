@@ -87,9 +87,10 @@ try
         client.Timeout = TimeSpan.FromSeconds(75);
         client.MaxResponseContentBufferSize = 64 * 1024;
     });
+    builder.Services.AddSingleton<Stockfish>();
     builder.Services.AddHttpClient<Sub2Api>(client =>
     {
-        client.Timeout = TimeSpan.FromSeconds(120);
+        client.Timeout = TimeSpan.FromSeconds(90);
         client.MaxResponseContentBufferSize = 256 * 1024;
     }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
     builder.Services.AddOpenApi();

@@ -43,6 +43,35 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                     b.ToTable("WebAppLoginCodes");
                 });
 
+            modelBuilder.Entity("ExpenseTracker.Api.Features.Chess.ChessExplanation", b =>
+                {
+                    b.Property<Guid>("GameId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Ply")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Kind")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("Language")
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(1200)
+                        .HasColumnType("character varying(1200)");
+
+                    b.HasKey("GameId", "Ply", "Kind", "Language");
+
+                    b.ToTable("ChessExplanations");
+                });
+
             modelBuilder.Entity("ExpenseTracker.Api.Features.Chess.ChessGame", b =>
                 {
                     b.Property<Guid>("Id")
@@ -66,11 +95,6 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                     b.Property<string>("Event")
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
-
-                    b.Property<string>("Language")
-                        .IsRequired()
-                        .HasMaxLength(2)
-                        .HasColumnType("character varying(2)");
 
                     b.Property<DateTimeOffset?>("LeaseUntil")
                         .HasColumnType("timestamp with time zone");
@@ -106,6 +130,14 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Summary")
+                        .HasMaxLength(600)
+                        .HasColumnType("character varying(600)");
+
+                    b.Property<string>("Title")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
@@ -795,6 +827,10 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                     b.Property<bool>("AiConsent")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("ChessUsername")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
                     b.Property<string>("Currency")
                         .IsRequired()
                         .HasColumnType("text");
@@ -837,6 +873,15 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                     b.HasOne("ExpenseTracker.Api.Infrastructure.User", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ExpenseTracker.Api.Features.Chess.ChessExplanation", b =>
+                {
+                    b.HasOne("ExpenseTracker.Api.Features.Chess.ChessGame", null)
+                        .WithMany()
+                        .HasForeignKey("GameId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

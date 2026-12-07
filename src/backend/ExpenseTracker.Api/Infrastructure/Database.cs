@@ -1,5 +1,6 @@
 using ExpenseTracker.Api.Features.Chess;
 using ExpenseTracker.Api.Features.Planner;
+using ExpenseTracker.Api.Features.Users;
 using Microsoft.EntityFrameworkCore;
 using ExpenseTracker.Api.Features.ExpenseSharing;
 using ExpenseTracker.Api.Features.Auth;
@@ -16,6 +17,7 @@ public sealed class User
     public string Currency { get; set; } = "UAH";
     public bool AiConsent { get; set; } = true;
     public string InputMode { get; set; } = "ai";
+    public string? ChessUsername { get; set; }
     public int Version { get; set; } = 1;
 }
 
@@ -211,6 +213,7 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
     public DbSet<PlannerItem> PlannerItems => Set<PlannerItem>();
     public DbSet<TaskCompletion> TaskCompletions => Set<TaskCompletion>();
     public DbSet<ChessGame> ChessGames => Set<ChessGame>();
+    public DbSet<ChessExplanation> ChessExplanations => Set<ChessExplanation>();
 
     // Serialize short mutations for an owner. Acquire two owner locks in a consistent order.
     public async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> LockUser(User user, CancellationToken ct, long? otherTelegramId = null)
@@ -314,17 +317,27 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
             entity.Property(x => x.Event).HasMaxLength(200);
             entity.Property(x => x.Status).HasMaxLength(20);
             entity.Property(x => x.AnalysisJson).HasColumnType("jsonb");
-            entity.Property(x => x.Language).HasMaxLength(2);
             entity.Property(x => x.ErrorCode).HasMaxLength(80);
+            entity.Property(x => x.Title).HasMaxLength(Sub2Api.TitleMaxLength);
+            entity.Property(x => x.Summary).HasMaxLength(Sub2Api.SummaryMaxLength);
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.HasIndex(x => new { x.UserId, x.CreatedAt, x.Id });
             entity.HasIndex(x => new { x.UserId, x.RequestId }).IsUnique();
             entity.HasIndex(x => new { x.Status, x.CreatedAt, x.Id });
             entity.HasIndex(x => x.LeaseUntil).HasFilter("\"LeaseUntil\" IS NOT NULL");
         });
+        model.Entity<ChessExplanation>(entity =>
+        {
+            entity.HasKey(x => new { x.GameId, x.Ply, x.Kind, x.Language });
+            entity.HasOne<ChessGame>().WithMany().HasForeignKey(x => x.GameId).OnDelete(DeleteBehavior.Cascade);
+            entity.Property(x => x.Kind).HasMaxLength(10);
+            entity.Property(x => x.Language).HasMaxLength(5);
+            entity.Property(x => x.Text).HasMaxLength(Sub2Api.MaxLength);
+        });
         model.Entity<User>().HasIndex(x => x.TelegramId).IsUnique();
         model.Entity<User>().Property(x => x.Version).IsConcurrencyToken();
         model.Entity<User>().Property(x => x.InputMode).HasDefaultValue("ai");
+        model.Entity<User>().Property(x => x.ChessUsername).HasMaxLength(UserService.ChessUsernameMaxLength);
         model.Entity<Category>().HasIndex(x => x.ConnectionId);
         model.Entity<Category>().HasOne<User>().WithMany().HasForeignKey(x => x.UserId);
         model.Entity<Category>().Property(x => x.Version).IsConcurrencyToken();

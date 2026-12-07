@@ -25,3 +25,10 @@ Dev tooling не копіюється до frontend runtime standalone image.
 Backend використовує [Gera.Chess 1.2.0](https://www.nuget.org/packages/Gera.Chess/1.2.0)
 (MIT) для відтворення й перевірки SAN, генерації FEN і списку легальних
 ходів. Версію та транзитивну залежність зафіксовано у NuGet lockfiles.
+
+
+Шаховий контейнер використовує [Debian stockfish 17-1](https://packages.debian.org/source/trixie/stockfish)
+(GPL-3.0) і [socat](https://packages.debian.org/trixie/socat) для приватного TCP UCI.
+Пакет Debian містить Stockfish 17.1. Сторінка вихідного пакета містить код
+і патчі для встановленої збірки. Інформація про ліцензію є в образі
+за шляхом `/usr/share/doc/stockfish/copyright`.

@@ -4,12 +4,14 @@ using Microsoft.EntityFrameworkCore;
 namespace ExpenseTracker.Api.Features.Users;
 
 public sealed record ProfileDto(Guid Id, string Language, string Theme, string TimeZone, string Currency,
-    bool AiConsent, int Version, DateOnly Today, string InputMode = "ai");
+    bool AiConsent, int Version, DateOnly Today, string InputMode = "ai", string? ChessUsername = null);
 public sealed record PreferencesRequest(string Language, string Theme, string TimeZone, string Currency,
-    bool AiConsent, int Version, string? InputMode = null);
+    bool AiConsent, int Version, string? InputMode = null, string? ChessUsername = null);
 
 public sealed class UserService(Database db, TimeProvider clock, ILogger<UserService>? logger = null)
 {
+    internal const int ChessUsernameMaxLength = 120;
+
     public async Task<User> GetOrCreate(long telegramId, string? language, CancellationToken ct)
     {
         if (telegramId <= 0) throw new ApiError("unauthorized", 401);
@@ -68,7 +70,7 @@ public sealed class UserService(Database db, TimeProvider clock, ILogger<UserSer
     }
 
     public ProfileDto View(User user) => new(user.Id, user.Language, user.Theme, user.TimeZone,
-        user.Currency, user.AiConsent, user.Version, Rules.Today(user, clock), user.InputMode);
+        user.Currency, user.AiConsent, user.Version, Rules.Today(user, clock), user.InputMode, user.ChessUsername);
 
     public async Task<ProfileDto> Update(User user, PreferencesRequest input, CancellationToken ct)
     {
@@ -77,6 +79,10 @@ public sealed class UserService(Database db, TimeProvider clock, ILogger<UserSer
             || !Rules.Currencies.Contains(input.Currency)
             || input.InputMode is not (null or "manual" or "ai")) throw new ApiError("invalid_preferences");
         if (!TimeZoneInfo.TryFindSystemTimeZoneById(input.TimeZone, out _)) throw new ApiError("invalid_timezone");
+        var chessUsername = input.ChessUsername?.Trim();
+        if (chessUsername != null && (chessUsername.Length > ChessUsernameMaxLength || chessUsername.Any(char.IsControl)))
+            throw new ApiError("invalid_chess_username");
+        if (chessUsername != null) user.ChessUsername = chessUsername.Length == 0 ? null : chessUsername;
         user.Language = input.Language;
         user.Theme = input.Theme;
         user.TimeZone = input.TimeZone;

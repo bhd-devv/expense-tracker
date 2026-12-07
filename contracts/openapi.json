@@ -6,7 +6,7 @@
   },
   "servers": [
     {
-      "url": "http://127.0.0.1:5267/"
+      "url": "http://127.0.0.1:5085/"
     }
   ],
   "paths": {
@@ -1533,6 +1533,46 @@
         }
       }
     },
+    "/api/chess/games/{id}/explanations": {
+      "post": {
+        "tags": [
+          "ExpenseTracker.Api"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExplainChessMoveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChessExplanationDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/tasks": {
       "get": {
         "tags": [
@@ -2399,21 +2439,175 @@
           }
         }
       },
-      "ChessAnalysisDto": {
+      "ChessEngineAnalysis": {
         "required": [
-          "overview",
-          "moves"
+          "engine",
+          "nodes",
+          "moves",
+          "white",
+          "black",
+          "keyPlies"
         ],
         "type": "object",
         "properties": {
-          "overview": {
-            "$ref": "#/components/schemas/ChessOverview"
+          "engine": {
+            "type": "string"
+          },
+          "nodes": {
+            "type": "integer",
+            "format": "int32"
           },
           "moves": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/ChessMoveAnalysis"
+              "$ref": "#/components/schemas/ChessEngineMove"
             }
+          },
+          "white": {
+            "$ref": "#/components/schemas/ChessSideReview"
+          },
+          "black": {
+            "$ref": "#/components/schemas/ChessSideReview"
+          },
+          "keyPlies": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        }
+      },
+      "ChessEngineLine": {
+        "required": [
+          "moves",
+          "from",
+          "to",
+          "afterFen"
+        ],
+        "type": "object",
+        "properties": {
+          "moves": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "afterFen": {
+            "type": "string"
+          },
+          "steps": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ChessVariationStep"
+            }
+          },
+          "legalMoves": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ChessEngineMove": {
+        "required": [
+          "ply",
+          "before",
+          "after",
+          "loss",
+          "accuracy",
+          "quality",
+          "recommendation"
+        ],
+        "type": "object",
+        "properties": {
+          "ply": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "before": {
+            "$ref": "#/components/schemas/ChessEvaluation"
+          },
+          "after": {
+            "$ref": "#/components/schemas/ChessEvaluation"
+          },
+          "loss": {
+            "type": "number",
+            "format": "double"
+          },
+          "accuracy": {
+            "type": "number",
+            "format": "double"
+          },
+          "quality": {
+            "type": "string"
+          },
+          "recommendation": {
+            "$ref": "#/components/schemas/ChessEngineLine"
+          }
+        }
+      },
+      "ChessEvaluation": {
+        "required": [
+          "centipawns",
+          "mateIn",
+          "matingSide",
+          "whiteChances"
+        ],
+        "type": "object",
+        "properties": {
+          "centipawns": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "mateIn": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "matingSide": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "whiteChances": {
+            "type": "number",
+            "format": "double"
+          }
+        }
+      },
+      "ChessExplanationDto": {
+        "required": [
+          "ply",
+          "text"
+        ],
+        "type": "object",
+        "properties": {
+          "ply": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "text": {
+            "type": "string"
           }
         }
       },
@@ -2426,7 +2620,9 @@
           "errorCode",
           "version",
           "moves",
-          "analysis"
+          "analysis",
+          "explanations",
+          "summary"
         ],
         "type": "object",
         "properties": {
@@ -2470,8 +2666,20 @@
                 "type": "null"
               },
               {
-                "$ref": "#/components/schemas/ChessAnalysisDto"
+                "$ref": "#/components/schemas/ChessEngineAnalysis"
               }
+            ]
+          },
+          "explanations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChessExplanationDto"
+            }
+          },
+          "summary": {
+            "type": [
+              "null",
+              "string"
             ]
           }
         }
@@ -2503,7 +2711,8 @@
           "playedOn",
           "status",
           "createdAt",
-          "moveCount"
+          "moveCount",
+          "title"
         ],
         "type": "object",
         "properties": {
@@ -2543,30 +2752,12 @@
           "moveCount": {
             "type": "integer",
             "format": "int32"
-          }
-        }
-      },
-      "ChessMoveAnalysis": {
-        "required": [
-          "ply",
-          "quality",
-          "explanation",
-          "bestMove"
-        ],
-        "type": "object",
-        "properties": {
-          "ply": {
-            "type": "integer",
-            "format": "int32"
           },
-          "quality": {
-            "type": "string"
-          },
-          "explanation": {
-            "type": "string"
-          },
-          "bestMove": {
-            "type": "string"
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -2611,25 +2802,56 @@
           }
         }
       },
-      "ChessOverview": {
+      "ChessSideReview": {
         "required": [
-          "summary",
-          "turningPoint",
-          "trainingPlan"
+          "accuracy",
+          "inaccuracies",
+          "mistakes",
+          "blunders"
         ],
         "type": "object",
         "properties": {
-          "summary": {
+          "accuracy": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "inaccuracies": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "mistakes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "blunders": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "ChessVariationStep": {
+        "required": [
+          "san",
+          "from",
+          "to",
+          "fen"
+        ],
+        "type": "object",
+        "properties": {
+          "san": {
             "type": "string"
           },
-          "turningPoint": {
+          "from": {
             "type": "string"
           },
-          "trainingPlan": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
+          "to": {
+            "type": "string"
+          },
+          "fen": {
+            "type": "string"
           }
         }
       },
@@ -3014,6 +3236,18 @@
           },
           "report": {
             "$ref": "#/components/schemas/ReportDto"
+          }
+        }
+      },
+      "ExplainChessMoveRequest": {
+        "required": [
+          "ply"
+        ],
+        "type": "object",
+        "properties": {
+          "ply": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -3490,6 +3724,12 @@
               "null",
               "string"
             ]
+          },
+          "chessUsername": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -3536,6 +3776,12 @@
           "inputMode": {
             "type": "string",
             "default": "ai"
+          },
+          "chessUsername": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },

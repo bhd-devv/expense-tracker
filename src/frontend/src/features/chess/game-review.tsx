@@ -1,18 +1,47 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowDownUp,
   ChevronLeft,
   ChevronRight,
-  ChevronsLeft,
-  ChevronsRight,
+  ScanSearch,
+  Sparkles,
 } from "lucide-react";
 import { dictionaries, type Language } from "@/lib/i18n";
 import type { ChessGame, ChessSummary } from "./api";
-import Board, { initialFen } from "./board";
+import Board, { initialFen, type MoveMark } from "./board";
 import { chessCopy } from "./copy";
+import { useOnlyMyMoves } from "./preferences";
+import {
+  EngineReview,
+  MoveReview,
+  moveLabel,
+  QualityIcon,
+  isError,
+} from "./engine-review";
 
 export function gameName(game: ChessSummary, lang: Language) {
   return `${game.white ?? chessCopy[lang].white} · ${game.black ?? chessCopy[lang].black}`;
+}
+
+/** The user's side when the saved username matches exactly one player. */
+export function playerSide(
+  game: Pick<ChessSummary, "white" | "black">,
+  username?: string | null,
+) {
+  const name = username?.trim().toLowerCase();
+  const white = !!name && name === game.white?.trim().toLowerCase();
+  const black = !!name && name === game.black?.trim().toLowerCase();
+  return white === black ? undefined : white ? "white" : "black";
+}
+
+/** Win, loss or draw from the user's side; a draw needs no side. */
+export function outcome(
+  result: ChessSummary["result"],
+  side?: "white" | "black",
+) {
+  if (result === "1/2-1/2") return "draw";
+  if (result === "*" || !side) return undefined;
+  return (result === "1-0") === (side === "white") ? "win" : "loss";
 }
 
 export function resultLabel(result: ChessSummary["result"]) {
@@ -23,261 +52,362 @@ export function resultLabel(result: ChessSummary["result"]) {
       : result.replace("-", "–");
 }
 
+type Move = ChessGame["moves"][number];
+type Quality = NonNullable<ChessGame["analysis"]>["moves"][number]["quality"];
+
 export default function GameReview({
   game,
   lang,
+  username,
+  aiConsent,
   busy,
   onRetry,
+  onExplain,
+  onOpenSettings,
 }: {
   game: ChessGame;
   lang: Language;
+  username?: string | null;
+  aiConsent: boolean;
   busy: boolean;
   onRetry: () => void;
+  onExplain: (ply: number) => Promise<string | undefined>;
+  onOpenSettings: () => void;
 }) {
   const t = chessCopy[lang];
   const common = dictionaries[lang];
   const [ply, setPly] = useState(0);
-  const [flipped, setFlipped] = useState(false);
-  const [before, setBefore] = useState(false);
+  const [manuallyFlipped, setManuallyFlipped] = useState(false);
+  const [overview, setOverview] = useState(false);
+  const [onlyMyMoves] = useOnlyMyMoves();
+  const boardPosition = useRef<HTMLDivElement>(null);
+  const strip = useRef<HTMLOListElement>(null);
+  const details = useRef<HTMLDivElement>(null);
+  // The overview toggle sits in the move bar; bring its content into view.
+  useEffect(() => {
+    if (overview) details.current?.scrollIntoView({ block: "nearest" });
+  }, [overview]);
+
+  const mySide = playerSide(game.game, username);
+  const identified = !!mySide;
+  const flipped = identified ? mySide === "black" : manuallyFlipped;
+  const names = {
+    white: game.game.white ?? t.white,
+    black: game.game.black ?? t.black,
+  };
+  // With a known side the strip and buttons can step through own half-moves only.
+  const mineOnly = onlyMyMoves && !!mySide;
+  const stripMoves = mineOnly
+    ? game.moves.filter((item) => item.side === mySide)
+    : game.moves;
+  const steps = [0, ...stripMoves.map((item) => item.ply)];
+  const previousStep = steps.findLast((step) => step < ply);
+  const nextStep = steps.find((step) => step > ply);
+  const tone = (side: "white" | "black"): MoveMark["tone"] =>
+    !mySide ? "last" : side === mySide ? "mine" : "opponent";
+  const players = flipped
+    ? { top: names.white, bottom: names.black }
+    : { top: names.black, bottom: names.white };
+
+  const analysis = game.analysis;
   const move = game.moves[ply - 1];
-  const annotation = game.analysis?.moves[ply - 1];
-  const overview = game.analysis?.overview;
-  const fen = move
-    ? before
-      ? move.beforeFen
-      : move.afterFen
-    : (game.moves[0]?.beforeFen ?? initialFen);
-  const playedOn =
-    game.game.playedOn &&
-    new Intl.DateTimeFormat(lang === "uk" ? "uk-UA" : "en-GB", {
-      dateStyle: "medium",
-      timeZone: "UTC",
-    }).format(new Date(game.game.playedOn));
+  const review = analysis?.moves[ply - 1];
+  const recommendation = review?.recommendation;
+  const reanalysis = game.errorCode === "chess_engine_reanalysis_required";
+  const fen = move ? move.afterFen : (game.moves[0]?.beforeFen ?? initialFen);
+  // The opponent's reply context: show the previous half-move next to this one.
+  const previousMove = mySide ? game.moves[ply - 2] : undefined;
+  const marks: MoveMark[] = [];
+  if (previousMove)
+    marks.push({ ...previousMove, tone: tone(previousMove.side) });
+  if (move) marks.push({ ...move, tone: tone(move.side) });
+  const evaluation = !analysis
+    ? undefined
+    : (review?.after ?? analysis.moves[0]?.before);
+
+  // Keep the selected move visible inside the strip without scrolling the page.
+  useEffect(() => {
+    const list = strip.current;
+    const selected = list?.querySelector<HTMLElement>("[aria-current='step']");
+    if (!list) return;
+    if (!selected) {
+      list.scrollTo({ left: 0, top: 0 });
+      return;
+    }
+    const box = list.getBoundingClientRect();
+    const item = selected.getBoundingClientRect();
+    list.scrollBy({
+      left: item.left - box.left - (box.width - item.width) / 2,
+      top:
+        item.top < box.top || item.bottom > box.bottom
+          ? item.top - box.top - (box.height - item.height) / 2
+          : 0,
+    });
+  }, [ply]);
 
   function go(next: number) {
     setPly(Math.max(0, Math.min(next, game.moves.length)));
-    setBefore(false);
+  }
+
+  function jump(next: number) {
+    go(next);
+    setOverview(false);
+    requestAnimationFrame(() =>
+      boardPosition.current?.scrollIntoView({ block: "nearest" }),
+    );
   }
 
   return (
     <article className="chess-review">
-      <header className="chess-game-heading">
-        <div>
-          <h2>{gameName(game.game, lang)}</h2>
-          {(playedOn || game.event || game.site) && (
-            <p>
-              {[playedOn, game.event, game.site].filter(Boolean).join(" · ")}
-            </p>
-          )}
-        </div>
-        <span className="chess-result">{resultLabel(game.game.result)}</span>
-      </header>
+      <h2 className="sr-only">
+        {game.game.title ? `${game.game.title} · ` : ""}
+        {gameName(game.game, lang)} · {resultLabel(game.game.result)}
+      </h2>
+
       <div className="chess-review-grid">
-        <div className="chess-replay">
+        <div className="chess-stage">
           <div
             className="chess-replay-position"
+            ref={boardPosition}
             tabIndex={0}
             aria-label={t.board}
             onKeyDown={(event) => {
+              if (event.target !== event.currentTarget) return;
               if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
                 event.preventDefault();
-                go(ply + (event.key === "ArrowLeft" ? -1 : 1));
+                const step =
+                  event.key === "ArrowLeft" ? previousStep : nextStep;
+                if (step !== undefined) go(step);
               }
             }}
           >
             <Board
               fen={fen}
               flipped={flipped}
+              players={players}
+              whiteChances={evaluation?.whiteChances}
               label={
                 move
-                  ? `${t.board} · ${moveLabel(move)} · ${t[before ? "before" : "after"]}`
+                  ? `${t.board} · ${moveLabel(move)}${recommendation && review.quality !== "best" ? ` · ${t.bestMove}: ${recommendation.moves[0]}` : ""}`
                   : `${t.board} · ${t.start}`
               }
-              from={before ? undefined : move?.from}
-              to={before ? undefined : move?.to}
+              marks={marks}
+              best={
+                recommendation && review.quality !== "best"
+                  ? { from: recommendation.from, to: recommendation.to }
+                  : undefined
+              }
             />
           </div>
-          <div className="chess-controls">
+
+          <div className="chess-moves-bar">
             <button
               type="button"
               className="icon-button"
-              disabled={ply === 0}
-              onClick={() => go(0)}
-              aria-label={t.start}
-            >
-              <ChevronsLeft aria-hidden="true" size={20} />
-            </button>
-            <button
-              type="button"
-              className="icon-button"
-              disabled={ply === 0}
-              onClick={() => go(ply - 1)}
+              disabled={previousStep === undefined}
+              onClick={() => previousStep !== undefined && go(previousStep)}
               aria-label={common.previous}
             >
-              <ChevronLeft aria-hidden="true" size={20} />
+              <ChevronLeft aria-hidden="true" size={22} />
             </button>
-            <output className="chess-ply" aria-live="polite">
-              {ply} / {game.moves.length}
-            </output>
+            <MoveStrip
+              ref={strip}
+              moves={stripMoves}
+              numbered={mineOnly}
+              mySide={mySide}
+              analysis={analysis}
+              ply={ply}
+              label={t.moves}
+              qualities={t.qualities}
+              onSelect={go}
+            />
             <button
               type="button"
               className="icon-button"
-              disabled={ply === game.moves.length}
-              onClick={() => go(ply + 1)}
+              disabled={nextStep === undefined}
+              onClick={() => nextStep !== undefined && go(nextStep)}
               aria-label={common.next}
             >
-              <ChevronRight aria-hidden="true" size={20} />
+              <ChevronRight aria-hidden="true" size={22} />
             </button>
-            <button
-              type="button"
-              className="icon-button"
-              disabled={ply === game.moves.length}
-              onClick={() => go(game.moves.length)}
-              aria-label={lang === "uk" ? "Останній хід" : "Last move"}
-            >
-              <ChevronsRight aria-hidden="true" size={20} />
-            </button>
-            <button
-              type="button"
-              className="icon-button chess-flip"
-              onClick={() => setFlipped((value) => !value)}
-              aria-label={t.flip}
-            >
-              <ArrowDownUp aria-hidden="true" size={18} />
-            </button>
+            {!identified && (
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => setManuallyFlipped((value) => !value)}
+                aria-label={t.flip}
+                aria-pressed={manuallyFlipped}
+                title={t.flip}
+              >
+                <ArrowDownUp aria-hidden="true" size={20} />
+              </button>
+            )}
+            {analysis && (
+              <button
+                type="button"
+                className="icon-button chess-overview-toggle"
+                onClick={() => setOverview((value) => !value)}
+                aria-label={t.tabOverview}
+                aria-pressed={overview}
+                title={t.tabOverview}
+              >
+                <ScanSearch aria-hidden="true" size={20} />
+              </button>
+            )}
+            <output className="sr-only" aria-live="polite">
+              {move ? moveLabel(move) : t.start}
+            </output>
           </div>
         </div>
-        <div className="chess-move-column">
-          {move && (
-            <section
-              className="chess-panel chess-annotation"
-              aria-label={t.analysis}
-            >
-              <div className="chess-panel-header">
-                <h3>{moveLabel(move)}</h3>
+
+        <div className="chess-details" ref={details}>
+          {!analysis && (
+            <section className="chess-status" aria-live="polite">
+              <h3>{reanalysis ? t.overview : t[game.game.status]}</h3>
+              <p>
+                {reanalysis
+                  ? t.reanalysis
+                  : game.game.status !== "failed"
+                    ? t.waiting
+                    : game.errorCode === "chess_engine_invalid_response"
+                      ? t.invalidAnalysis
+                      : t.unavailable}
+              </p>
+              {game.game.status === "failed" && (
                 <button
                   type="button"
-                  className="button secondary"
-                  onClick={() => setBefore((value) => !value)}
+                  disabled={busy}
+                  className="button primary"
+                  onClick={onRetry}
                 >
-                  {t[before ? "after" : "before"]}
+                  {reanalysis ? t.analyzeAgain : common.retry}
                 </button>
-              </div>
-              {annotation && (
-                <>
-                  <p
-                    className="chess-quality"
-                    data-quality={annotation.quality}
-                  >
-                    {t.qualities[annotation.quality]}
-                  </p>
-                  <p>{annotation.explanation}</p>
-                  <div className="chess-recommendation">
-                    <span>{t.best}</span>
-                    <strong>{annotation.bestMove}</strong>
-                  </div>
-                </>
               )}
             </section>
           )}
-          <div className="chess-panel chess-notation">
-            <h3>{t.moves}</h3>
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col">#</th>
-                  <th scope="col">{t.white}</th>
-                  <th scope="col">{t.black}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {moveRows(game.moves).map(({ number, white, black }) => (
-                  <tr key={number}>
-                    <th scope="row">{number}</th>
-                    {[white, black].map((item, index) => (
-                      <td key={index}>
-                        {item ? (
-                          <button
-                            type="button"
-                            data-quality={
-                              game.analysis?.moves[item.ply - 1]?.quality
-                            }
-                            aria-current={item.ply === ply ? "step" : undefined}
-                            aria-label={moveLabel(item)}
-                            onClick={() => go(item.ply)}
-                          >
-                            {item.san}
-                          </button>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+
+          {analysis && !overview && (
+            <section className="chess-tab-panel" aria-label={t.analysis}>
+              {move && review ? (
+                <>
+                  <h3>{moveLabel(move)}</h3>
+                  <MoveReview
+                    key={ply}
+                    review={review}
+                    lang={lang}
+                    ai={{
+                      state: !aiConsent
+                        ? "disabled"
+                        : !mySide
+                          ? "sideUnknown"
+                          : move.side === mySide
+                            ? "mine"
+                            : "opponent",
+                      text: game.explanations.find((item) => item.ply === ply)
+                        ?.text,
+                      onExplain: () => onExplain(ply),
+                      onOpenSettings,
+                    }}
+                  />
+                </>
+              ) : game.summary ? (
+                <GameSummary text={game.summary} lang={lang} />
+              ) : (
+                <p className="chess-muted">{t.selectMove}</p>
+              )}
+            </section>
+          )}
+
+          {analysis && overview && (
+            <section className="chess-tab-panel" aria-label={t.overview}>
+              {game.summary && <GameSummary text={game.summary} lang={lang} />}
+              <EngineReview
+                analysis={analysis}
+                moves={game.moves}
+                names={names}
+                mySide={mySide}
+                ply={ply}
+                lang={lang}
+                onSelect={go}
+                onJump={jump}
+              />
+            </section>
+          )}
         </div>
       </div>
-      {overview ? (
-        <section className="chess-panel chess-overview">
-          <h3>{t.overview}</h3>
-          <p>{overview.summary}</p>
-          <h4>{t.turningPoint}</h4>
-          <p>{overview.turningPoint}</p>
-          <h4>{t.training}</h4>
-          <ul>
-            {overview.trainingPlan.map((text, index) => (
-              <li key={index}>{text}</li>
-            ))}
-          </ul>
-        </section>
-      ) : (
-        <section className="chess-panel chess-overview">
-          <h3>{t[game.game.status]}</h3>
-          <p role="status">
-            {game.game.status !== "failed"
-              ? t.waiting
-              : game.errorCode === "chess_ai_invalid_response"
-                ? t.invalidAnalysis
-                : t.unavailable}
-          </p>
-          {game.game.status === "failed" && (
-            <button
-              type="button"
-              disabled={busy}
-              className="button secondary"
-              onClick={onRetry}
-            >
-              {common.retry}
-            </button>
-          )}
-        </section>
-      )}
-      <details className="chess-panel chess-source">
-        <summary>{t.source}</summary>
-        <pre>{game.pgn}</pre>
-      </details>
     </article>
   );
 }
 
-type Move = ChessGame["moves"][number];
-
-function moveLabel(move: Move) {
-  return `${move.moveNumber}${move.side === "white" ? "." : "…"} ${move.san}`;
+/** AI teaser of the whole game, written once after the Stockfish analysis. */
+function GameSummary({ text, lang }: { text: string; lang: Language }) {
+  return (
+    <div className="chess-ai-note">
+      <p className="chess-ai-label">
+        <Sparkles size={16} aria-hidden="true" />
+        {chessCopy[lang].gameSummary}
+      </p>
+      <p>{text}</p>
+    </div>
+  );
 }
 
-function moveRows(moves: Move[]) {
-  const rows = new Map<
-    number,
-    { number: number; white?: Move; black?: Move }
-  >();
-  for (const move of moves) {
-    const row = rows.get(move.moveNumber) ?? { number: move.moveNumber };
-    row[move.side] = move;
-    rows.set(move.moveNumber, row);
-  }
-  return Array.from(rows.values());
+function MoveStrip({
+  ref,
+  moves,
+  numbered,
+  mySide,
+  analysis,
+  ply,
+  label,
+  qualities,
+  onSelect,
+}: {
+  ref: React.Ref<HTMLOListElement>;
+  moves: Move[];
+  /** Number every move (needed when only one side is listed). */
+  numbered: boolean;
+  mySide?: "white" | "black";
+  analysis: ChessGame["analysis"];
+  ply: number;
+  label: string;
+  qualities: Record<Quality, string>;
+  onSelect: (ply: number) => void;
+}) {
+  return (
+    <ol className="chess-strip" ref={ref} aria-label={label}>
+      {moves.map((item) => {
+        const quality = analysis?.moves[item.ply - 1]?.quality;
+        const flagged = quality && isError(quality) ? quality : undefined;
+        return (
+          <li
+            key={item.ply}
+            data-side={item.side}
+            data-owner={mySide && (item.side === mySide ? "mine" : "opponent")}
+          >
+            {(numbered || item.side === "white") && (
+              <span className="chess-strip-number" aria-hidden="true">
+                {item.moveNumber}
+                {item.side === "white" ? "." : "…"}
+              </span>
+            )}
+            <button
+              type="button"
+              data-quality={flagged}
+              aria-current={item.ply === ply ? "step" : undefined}
+              aria-label={
+                flagged
+                  ? `${moveLabel(item)} · ${qualities[flagged]}`
+                  : moveLabel(item)
+              }
+              onClick={() => onSelect(item.ply)}
+            >
+              {item.san}
+              {flagged && <QualityIcon quality={flagged} size={15} />}
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
 }

@@ -17,6 +17,7 @@ Compose Location — `/deploy/compose.yaml`. Перевір реальний bui
 | --- | --- | --- |
 | `frontend` | Next.js production server, standalone output | Публічний HTTPS через proxy |
 | `backend` | ASP.NET Core API, нагадування Планера, persistence та приватний bot API | Лише `/api/*` через proxy; `/internal/bot/*` приватно |
+| `stockfish` | Шаховий рушій, TCP UCI | Лише мережа `chess-engine` між рушієм та API |
 | `bot` | Python / aiogram, webhook і один inbox worker для чотирьох launch-кнопок | Лише webhook через proxy; backend доступний у Docker network |
 | `postgres` | Дані, сесії, inbox | Лише приватна Docker network |
 | `migrate` | Одноразові EF Core migrations | Deployment job, без публічного порту |
@@ -57,7 +58,8 @@ Gateway звертається до backend через alias `expense-tracker-ap
 - Серверний OpenRouter API key; model IDs для транскрипції та текстового
   розбору версіонуються в `appsettings.json`, а не env. Поточний вибір —
   у [product.md](product.md). Таймаути, ліміти вартості/обсягу й підтримувані audio formats.
-- Для шахів адреса Sub2API з `/v1/` та окремий серверний API key.
+- Для шахів Compose запускає Stockfish у мережі `chess-engine`.
+  Необов'язковий Sub2API (`SUB2API_*`) отримує лише backend для пояснень ходів.
 - Публічний origin, довірені proxy, строки auth proof/session/draft.
 - Захищене сховище ASP.NET Core Data Protection keys.
 - PostgreSQL credentials; моніторинг і рівень logging без персональних payloads.

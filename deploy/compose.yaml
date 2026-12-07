@@ -26,9 +26,6 @@ x-backend: &backend
     Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:?required}
     Telegram__ServiceKey: ${BOT_SERVICE_KEY:?required}
     OpenRouter__ApiKey: ${OPENROUTER_API_KEY:?required}
-    Sub2Api__BaseUrl: ${SUB2API_BASE_URL:-}
-    Sub2Api__ApiKey: ${SUB2API_API_KEY:-}
-    Sub2Api__Model: ${SUB2API_MODEL:-gpt-6.2-sol}
   volumes:
     - data-protection:/keys
     - backend-logs:/logs
@@ -78,12 +75,20 @@ services:
         condition: service_healthy
   backend:
     <<: *backend
+    environment:
+      <<: *backend-env
+      Stockfish__Host: stockfish
+      # Optional: AI explanations of the player's own chess moves.
+      Sub2Api__BaseUrl: ${SUB2API_BASE_URL:-}
+      Sub2Api__ApiKey: ${SUB2API_API_KEY:-}
+      Sub2Api__Model: ${SUB2API_MODEL:-gpt-6.2-sol}
     # Coolify also attaches services to its application network. Keep the
     # gateway's API upstream on this network, where its trusted IP is fixed.
     networks:
       private:
         aliases:
           - expense-tracker-api-private
+      chess-engine: {}
     restart: unless-stopped
     depends_on:
       migrate:
@@ -91,6 +96,24 @@ services:
     healthcheck:
       test: [CMD, curl, --fail, --silent, http://localhost:8080/api/health/ready]
       interval: 15s
+      timeout: 5s
+      retries: 5
+  stockfish:
+    image: expense-tracker-stockfish:${RELEASE_TAG:-local}
+    build:
+      context: .
+      dockerfile: deploy/stockfish.Dockerfile
+    networks: [chess-engine]
+    restart: unless-stopped
+    init: true
+    cpus: 1.0
+    mem_limit: 384m
+    read_only: true
+    cap_drop: [ALL]
+    logging: *docker-logging
+    healthcheck:
+      test: [CMD-SHELL, 'printf "isready\n" | socat -t 2 -T 3 - TCP:127.0.0.1:8765 | grep -q "^readyok$"']
+      interval: 30s
       timeout: 5s
       retries: 5
   frontend:
@@ -172,6 +195,8 @@ services:
       timeout: 5s
       retries: 5
 networks:
+  chess-engine:
+    internal: true
   private:
     ipam:
       config:

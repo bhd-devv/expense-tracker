@@ -1755,6 +1755,47 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/chess/games/{id}/explanations": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["ExplainChessMoveRequest"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ChessExplanationDto"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/tasks": {
     parameters: {
       query?: never;
@@ -2462,9 +2503,48 @@ export interface components {
       /** Format: int32 */
       version: number;
     };
-    ChessAnalysisDto: {
-      overview: components["schemas"]["ChessOverview"];
-      moves: components["schemas"]["ChessMoveAnalysis"][];
+    ChessEngineAnalysis: {
+      engine: string;
+      /** Format: int32 */
+      nodes: number;
+      moves: components["schemas"]["ChessEngineMove"][];
+      white: components["schemas"]["ChessSideReview"];
+      black: components["schemas"]["ChessSideReview"];
+      keyPlies: number[];
+    };
+    ChessEngineLine: {
+      moves: string[];
+      from: string;
+      to: string;
+      afterFen: string;
+      steps?: null | components["schemas"]["ChessVariationStep"][];
+      legalMoves?: null | string[];
+    };
+    ChessEngineMove: {
+      /** Format: int32 */
+      ply: number;
+      before: components["schemas"]["ChessEvaluation"];
+      after: components["schemas"]["ChessEvaluation"];
+      /** Format: double */
+      loss: number;
+      /** Format: double */
+      accuracy: number;
+      quality: string;
+      recommendation: components["schemas"]["ChessEngineLine"];
+    };
+    ChessEvaluation: {
+      /** Format: int32 */
+      centipawns: null | number;
+      /** Format: int32 */
+      mateIn: null | number;
+      matingSide: null | string;
+      /** Format: double */
+      whiteChances: number;
+    };
+    ChessExplanationDto: {
+      /** Format: int32 */
+      ply: number;
+      text: string;
     };
     ChessGameDto: {
       game: components["schemas"]["ChessGameSummaryDto"];
@@ -2475,7 +2555,9 @@ export interface components {
       /** Format: int32 */
       version: number;
       moves: components["schemas"]["ChessMoveDto"][];
-      analysis: null | components["schemas"]["ChessAnalysisDto"];
+      analysis: null | components["schemas"]["ChessEngineAnalysis"];
+      explanations: components["schemas"]["ChessExplanationDto"][];
+      summary: null | string;
     };
     ChessGamePage: {
       items: components["schemas"]["ChessGameSummaryDto"][];
@@ -2494,13 +2576,7 @@ export interface components {
       createdAt: string;
       /** Format: int32 */
       moveCount: number;
-    };
-    ChessMoveAnalysis: {
-      /** Format: int32 */
-      ply: number;
-      quality: string;
-      explanation: string;
-      bestMove: string;
+      title: null | string;
     };
     ChessMoveDto: {
       /** Format: int32 */
@@ -2514,10 +2590,21 @@ export interface components {
       from: string;
       to: string;
     };
-    ChessOverview: {
-      summary: string;
-      turningPoint: string;
-      trainingPlan: string[];
+    ChessSideReview: {
+      /** Format: double */
+      accuracy: null | number;
+      /** Format: int32 */
+      inaccuracies: number;
+      /** Format: int32 */
+      mistakes: number;
+      /** Format: int32 */
+      blunders: number;
+    };
+    ChessVariationStep: {
+      san: string;
+      from: string;
+      to: string;
+      fen: string;
     };
     CreateChessGameRequest: {
       pgn: string;
@@ -2631,6 +2718,10 @@ export interface components {
       catalog: components["schemas"]["CatalogDto"];
       page: components["schemas"]["ExpensePage"];
       report: components["schemas"]["ReportDto"];
+    };
+    ExplainChessMoveRequest: {
+      /** Format: int32 */
+      ply: number;
     };
     InboxRequest: {
       /** Format: int64 */
@@ -2770,6 +2861,7 @@ export interface components {
       /** Format: int32 */
       version: number;
       inputMode?: null | string;
+      chessUsername?: null | string;
     };
     ProfileDto: {
       /** Format: uuid */
@@ -2785,6 +2877,7 @@ export interface components {
       today: string;
       /** @default ai */
       inputMode: string;
+      chessUsername?: null | string;
     };
     PublicConfigDto: {
       botUsername: string;

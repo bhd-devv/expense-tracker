@@ -12,6 +12,7 @@ export const profileSchema: z.ZodType<components["schemas"]["ProfileDto"]> =
     currency: z.string(),
     aiConsent: z.boolean(),
     inputMode: z.enum(["manual", "ai"]).default("ai"),
+    chessUsername: z.string().nullable().optional(),
     version: z.number().int(),
     today: z.string(),
   });

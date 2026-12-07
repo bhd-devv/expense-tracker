@@ -218,11 +218,17 @@
   white-space: nowrap;
 }
 
-/* Result from the user's side as an emoji: lime win, red loss, neutral draw. */
+/* Result from the user's side as an icon: lime win, red loss, neutral draw. */
 .chess-result[data-outcome] {
+  display: inline-grid;
+  place-items: center;
   min-width: 2.5rem;
-  font-size: 1.05rem;
-  line-height: 1.2;
+  min-height: 1.85rem;
+}
+
+.chess-shell .chess-result svg {
+  width: 18px;
+  height: 18px;
 }
 
 .chess-result[data-outcome="win"] {

@@ -3,7 +3,7 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
-- 104 — [Шахи: результат емодзі, AI-назви та опис партії](../.agents/changelog/104-chess-ai-titles-and-results.md)
+- 104 — [Шахи: іконки результату, AI-назви та опис партії](../.agents/changelog/104-chess-ai-titles-and-results.md)
 - 103 — [Шахи: переломні ходи лише мої](../.agents/changelog/103-chess-my-turning-points.md)
 - 102 — [Одне AI-пояснення ходу в шахах](../.agents/changelog/102-chess-single-ai-explanation.md)
 - 101 — [Шахи: лише мої ходи та кольори сторін](../.agents/changelog/101-chess-only-my-moves.md)

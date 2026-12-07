@@ -212,7 +212,6 @@ export default function GameReview({
             <MoveStrip
               ref={strip}
               moves={stripMoves}
-              numbered={mineOnly}
               mySide={mySide}
               analysis={analysis}
               ply={ply}
@@ -354,7 +353,6 @@ function GameSummary({ text, lang }: { text: string; lang: Language }) {
 function MoveStrip({
   ref,
   moves,
-  numbered,
   mySide,
   analysis,
   ply,
@@ -364,8 +362,6 @@ function MoveStrip({
 }: {
   ref: React.Ref<HTMLOListElement>;
   moves: Move[];
-  /** Number every move (needed when only one side is listed). */
-  numbered: boolean;
   mySide?: "white" | "black";
   analysis: ChessGame["analysis"];
   ply: number;
@@ -384,11 +380,6 @@ function MoveStrip({
             data-side={item.side}
             data-owner={mySide && (item.side === mySide ? "mine" : "opponent")}
           >
-            {(numbered || item.side === "white") && (
-              <span className="chess-strip-number" aria-hidden="true">
-                {item.moveNumber}
-              </span>
-            )}
             <button
               type="button"
               data-quality={quality}
@@ -400,7 +391,9 @@ function MoveStrip({
               }
               onClick={() => onSelect(item.ply)}
             >
-              {item.san}
+              <span className="chess-strip-number" aria-hidden="true">
+                {item.moveNumber}
+              </span>
               {quality && <QualityIcon quality={quality} size={15} />}
             </button>
           </li>

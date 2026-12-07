@@ -1,69 +1,88 @@
-import { Swords } from "lucide-react";
+/**
+ * Sword-themed result marks, drawn as solid glyphs on a 24×24 grid and
+ * cropped to its middle so the diagonal blades fill the small result chip:
+ * win — crossed swords, draw — crossed swords behind a shield,
+ * loss — a sword snapped in two.
+ */
 
-const stroke = {
-  fill: "none",
-  stroke: "currentColor",
-  strokeWidth: 2.25,
-  strokeLinecap: "round",
-  strokeLinejoin: "round",
-} as const;
-
-/** Drawn in Lucide's 24×24 stroke style so it sits beside the other icons. */
-function Svg({ children }: { children: React.ReactNode }) {
+/** One sword, tip up, centred on x = 12. */
+function Sword() {
   return (
-    <svg
-      width={18}
-      height={18}
-      viewBox="0 0 24 24"
-      aria-hidden="true"
-      focusable="false"
-      {...stroke}
-    >
-      {children}
-    </svg>
+    <>
+      <path d="M12 1.6 13.55 3.7V13.6H10.45V3.7Z" />
+      <rect x="7.4" y="13.6" width="9.2" height="2" rx="1" />
+      <rect x="11.05" y="15.6" width="1.9" height="4.3" rx="0.5" />
+      <circle cx="12" cy="21.2" r="1.45" />
+    </>
   );
 }
 
-/** A sword snapped in two: the tip drifts away from the hilt. */
+function CrossedSwords() {
+  return (
+    <>
+      <g transform="rotate(-42 12 12)">
+        <Sword />
+      </g>
+      <g transform="rotate(42 12 12)">
+        <Sword />
+      </g>
+    </>
+  );
+}
+
 function BrokenSword() {
   return (
-    <Svg>
-      <polyline points="11 14 14.5 17.5 17.5 14.5 14 11" />
-      <polyline points="11 14 13.1 12.9 14 11" />
-      <polyline points="6 9 2.5 5.5 2.5 2.5 5.5 2.5 9 6" />
-      <polyline points="6 9 7.1 7.1 9 6" />
-      <line x1="13" x2="19" y1="19" y2="13" />
-      <line x1="16" x2="20" y1="16" y2="20" />
-      <line x1="19" x2="21" y1="21" y2="19" />
-    </Svg>
+    <g transform="rotate(42 12 12)">
+      {/* Hilt half with a jagged break. */}
+      <path d="M10.45 13.6V8.9L11.35 8.1 12.25 9 13.55 8.2V13.6Z" />
+      <rect x="7.4" y="13.6" width="9.2" height="2" rx="1" />
+      <rect x="11.05" y="15.6" width="1.9" height="4.3" rx="0.5" />
+      <circle cx="12" cy="21.2" r="1.45" />
+      {/* The tip, knocked aside. */}
+      <path
+        transform="translate(-1.5 0.6) rotate(-22 12 5)"
+        d="M12 1.6 13.55 3.7V6.4L12.6 7.2 11.6 6.3 10.45 7V3.7Z"
+      />
+    </g>
   );
 }
 
-/** Two swords standing side by side: nobody struck the last blow. */
-function SheathedSwords() {
+function ShieldedSwords() {
   return (
-    <Svg>
-      {[8, 16].map((x) => (
-        <g key={x}>
-          <polyline
-            points={`${x - 1.4} 14 ${x - 1.4} 4.6 ${x} 3 ${x + 1.4} 4.6 ${x + 1.4} 14`}
-          />
-          <line x1={x - 2.8} x2={x + 2.8} y1={14.5} y2={14.5} />
-          <line x1={x} x2={x} y1={14.5} y2={19} />
-          <line x1={x - 1} x2={x + 1} y1={21} y2={21} />
-        </g>
-      ))}
-    </Svg>
+    <>
+      <CrossedSwords />
+      {/* The chip colour outlines the shield so it reads in front. */}
+      <path
+        d="M12 7.2 16.6 8.9V12.6C16.6 15.5 14.6 17.4 12 18.5 9.4 17.4 7.4 15.5 7.4 12.6V8.9Z"
+        stroke="var(--result-bg)"
+        strokeWidth="1.6"
+        strokeLinejoin="round"
+      />
+    </>
   );
 }
 
-/** Sword-themed result mark: crossed (win), broken (loss), standing (draw). */
 export default function OutcomeIcon({
   value,
 }: {
   value: "win" | "loss" | "draw";
 }) {
-  if (value === "win")
-    return <Swords size={18} strokeWidth={2.25} aria-hidden="true" />;
-  return value === "loss" ? <BrokenSword /> : <SheathedSwords />;
+  return (
+    <svg
+      width={18}
+      height={18}
+      viewBox="3 3 18 18"
+      fill="currentColor"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {value === "win" ? (
+        <CrossedSwords />
+      ) : value === "loss" ? (
+        <BrokenSword />
+      ) : (
+        <ShieldedSwords />
+      )}
+    </svg>
+  );
 }

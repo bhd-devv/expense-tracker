@@ -3,6 +3,7 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 106 — [Шахи: номери в стрічці та нові іконки результату](../.agents/changelog/106-chess-strip-numbers-and-sword-icons.md)
 - 105 — [Шахи: іконка якості для кожного ходу та всі переломні ходи](../.agents/changelog/105-chess-strip-qualities.md)
 - 104 — [Шахи: іконки результату, AI-назви та опис партії](../.agents/changelog/104-chess-ai-titles-and-results.md)
 - 103 — [Шахи: переломні ходи лише мої](../.agents/changelog/103-chess-my-turning-points.md)

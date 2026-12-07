@@ -227,22 +227,25 @@
 }
 
 .chess-shell .chess-result svg {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
 }
 
 .chess-result[data-outcome="win"] {
-  background: var(--accent-soft);
+  --result-bg: var(--accent-soft);
+  background: var(--result-bg);
   color: var(--income);
 }
 
 .chess-result[data-outcome="loss"] {
-  background: var(--danger-soft);
+  --result-bg: var(--danger-soft);
+  background: var(--result-bg);
   color: var(--danger);
 }
 
 .chess-result[data-outcome="draw"] {
-  background: var(--surface);
+  --result-bg: var(--surface);
+  background: var(--result-bg);
   color: var(--text);
 }
 
@@ -547,29 +550,25 @@
   align-items: center;
 }
 
-.chess-strip li[data-side="white"]:not(:first-child) {
-  margin-inline-start: 0.35rem;
-}
-
+/* Each chip: move number and the quality icon; the SAN is only announced. */
 .chess-strip-number {
-  padding-inline: 0.2rem 0.1rem;
-  color: var(--muted);
-  font-size: 0.8125rem;
+  min-width: 1.1em;
+  font-size: 0.9375rem;
   font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 .chess-strip button {
   display: inline-flex;
-  align-items: baseline;
-  gap: 1px;
+  align-items: center;
+  gap: 0.3rem;
   min-height: 40px;
-  padding: 0 0.5rem;
+  padding: 0 0.45rem;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--text);
-  font-family: ui-monospace, monospace;
-  font-size: 0.9375rem;
+  font-weight: 600;
   line-height: 40px;
 }
 
@@ -636,7 +635,6 @@
 
 .chess-strip button .chess-quality-icon {
   align-self: center;
-  margin-inline-start: 0.25rem;
 }
 
 .chess-strip button[aria-current] .chess-quality-icon {

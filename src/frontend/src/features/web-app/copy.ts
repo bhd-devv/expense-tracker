@@ -1,4 +1,4 @@
-export type WebAppPath = "/" | "/tasks" | "/planner";
+export type WebAppPath = "/" | "/tasks" | "/planner" | "/chess";
 
 export const webAppCopy = {
   uk: {
@@ -10,6 +10,7 @@ export const webAppCopy = {
       "/": "Витрати",
       "/tasks": "Регулярні завдання",
       "/planner": "Планер",
+      "/chess": "Шахи",
     },
     openSafari: "Відкрийте цю адресу в Safari на iPhone.",
     openBrowser: "Відкрити сайт",
@@ -57,6 +58,7 @@ export const webAppCopy = {
       "/": "Expenses",
       "/tasks": "Recurring tasks",
       "/planner": "Planner",
+      "/chess": "Chess",
     },
     openSafari: "Open this address in Safari on your iPhone.",
     openBrowser: "Open website",

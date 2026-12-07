@@ -63,7 +63,7 @@ Antiforgery. Одного власного `user_id` недостатньо дл
 
 - Aiogram перевіряє `X-Telegram-Bot-Api-Secret-Token` проти окремого
   випадкового секрету. Bot token не використовується в URL webhook.
-- Приватне повідомлення людини використовується лише для відповіді двома
+- Приватне повідомлення людини використовується лише для відповіді чотирма
   кнопками. Групи й callbacks ігноруються. До inbox не потрапляють тексти,
   аудіо, імена чи callback data; ID потрібні лише для доставки меню.
 - Бот має окремий випадковий service API key у Authorization, відмінний
@@ -81,7 +81,7 @@ Antiforgery. Одного власного `user_id` недостатньо дл
   protection, cookie та CSRF перевіряє .NET.
 - Bot token потрібний aiogram для Telegram API та backend для перевірки
   Mini App; webhook secret — лише aiogram. DB credentials, Data Protection
-  keys і OpenRouter key доступні лише backend.
+  keys, OpenRouter key і Sub2API key доступні лише backend.
 
 ## Захист API та даних
 
@@ -147,6 +147,14 @@ Lime. Для нової сесії вебзастосунку cookie діє до
 [Mini Apps](https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app),
 [webhooks](https://core.telegram.org/bots/api#setwebhook),
 [ASP.NET Core security](https://learn.microsoft.com/aspnet/core/security/).
+
+## Шахи
+
+Шахові партії та їх аналіз доступні лише власнику із чинною browser
+session. Імпорт і повтор аналізу проходять origin/CSRF та лімітування.
+Sub2API отримує виведені шахові позиції, ходи, легальні варіанти, результат
+і потрібні для підсумку коментарі. Імена гравців, посилання, PGN-коментарі,
+Telegram identity й дані інших застосунків лишаються поза запитом до AI.
 
 ## Планер
 

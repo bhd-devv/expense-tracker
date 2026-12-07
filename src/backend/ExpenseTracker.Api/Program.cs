@@ -14,6 +14,7 @@ using ExpenseTracker.Api.Features.Savings;
 using ExpenseTracker.Api.Features.Tasks;
 using ExpenseTracker.Api.Features.Planner;
 using ExpenseTracker.Api.Features.Incomes;
+using ExpenseTracker.Api.Features.Chess;
 using ExpenseTracker.Api.Infrastructure;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
@@ -67,6 +68,8 @@ try
     builder.Services.AddScoped<PlannerDrafts>();
     builder.Services.AddHostedService<PlannerNotifications>();
     builder.Services.AddScoped<IncomeService>();
+    builder.Services.AddScoped<ChessService>();
+    builder.Services.AddHostedService<ChessAnalysisWorker>();
     builder.Services.AddScoped<ExpenseService>();
     builder.Services.AddScoped<ExpenseSharingService>();
     builder.Services.AddScoped<Partnerships>();
@@ -84,6 +87,11 @@ try
         client.Timeout = TimeSpan.FromSeconds(75);
         client.MaxResponseContentBufferSize = 64 * 1024;
     });
+    builder.Services.AddHttpClient<Sub2Api>(client =>
+    {
+        client.Timeout = TimeSpan.FromSeconds(120);
+        client.MaxResponseContentBufferSize = 256 * 1024;
+    }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
     builder.Services.AddOpenApi();
     builder.Services.ConfigureHttpJsonOptions(options =>
     {
@@ -208,6 +216,7 @@ try
     workspace.MapWorkspace();
     workspace.MapPlanner();
     workspace.MapExpenseSharing();
+    workspace.MapChess();
     app.MapGroup("/api").RequireAuthorization("Browser").RequireRateLimiting("workspace").MapTasks();
     app.MapGroup("/api").RequireAuthorization("Browser").RequireRateLimiting("workspace").MapIncomes();
     app.MapBot();

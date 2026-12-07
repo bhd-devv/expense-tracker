@@ -19,3 +19,9 @@ peer warnings. ESLint 9 уже позначений unsupported, тому йог
 як довготривале рішення. При оновленні config/plugins звірте peer ranges,
 повторіть lint і audit; не примушуйте minimatch 11 поверх несумісних API.
 Dev tooling не копіюється до frontend runtime standalone image.
+
+## Шахи
+
+Backend використовує [Gera.Chess 1.2.0](https://www.nuget.org/packages/Gera.Chess/1.2.0)
+(MIT) для відтворення й перевірки SAN, генерації FEN і списку легальних
+ходів. Версію та транзитивну залежність зафіксовано у NuGet lockfiles.

@@ -1,3 +1,4 @@
+using ExpenseTracker.Api.Features.Chess;
 using ExpenseTracker.Api.Features.Planner;
 using Microsoft.EntityFrameworkCore;
 using ExpenseTracker.Api.Features.ExpenseSharing;
@@ -209,6 +210,7 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
     public DbSet<RecurringTask> RecurringTasks => Set<RecurringTask>();
     public DbSet<PlannerItem> PlannerItems => Set<PlannerItem>();
     public DbSet<TaskCompletion> TaskCompletions => Set<TaskCompletion>();
+    public DbSet<ChessGame> ChessGames => Set<ChessGame>();
 
     // Serialize short mutations for an owner. Acquire two owner locks in a consistent order.
     public async Task<Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction> LockUser(User user, CancellationToken ct, long? otherTelegramId = null)
@@ -298,6 +300,27 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
             entity.HasIndex(x => new { x.UserId, x.TaskId });
             entity.HasOne<RecurringTask>().WithMany().HasForeignKey(x => new { x.UserId, x.TaskId })
                 .HasPrincipalKey(x => new { x.UserId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+        });
+        model.Entity<ChessGame>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Cascade);
+            entity.Property(x => x.Pgn).HasMaxLength(20000);
+            entity.Property(x => x.MovesJson).HasColumnType("jsonb");
+            entity.Property(x => x.White).HasMaxLength(120);
+            entity.Property(x => x.Black).HasMaxLength(120);
+            entity.Property(x => x.Result).HasMaxLength(10);
+            entity.Property(x => x.Site).HasMaxLength(200);
+            entity.Property(x => x.Event).HasMaxLength(200);
+            entity.Property(x => x.Status).HasMaxLength(20);
+            entity.Property(x => x.AnalysisJson).HasColumnType("jsonb");
+            entity.Property(x => x.Language).HasMaxLength(2);
+            entity.Property(x => x.ErrorCode).HasMaxLength(80);
+            entity.Property(x => x.Version).IsConcurrencyToken();
+            entity.HasIndex(x => new { x.UserId, x.CreatedAt, x.Id });
+            entity.HasIndex(x => new { x.UserId, x.RequestId }).IsUnique();
+            entity.HasIndex(x => new { x.Status, x.CreatedAt, x.Id });
+            entity.HasIndex(x => x.LeaseUntil).HasFilter("\"LeaseUntil\" IS NOT NULL");
         });
         model.Entity<User>().HasIndex(x => x.TelegramId).IsUnique();
         model.Entity<User>().Property(x => x.Version).IsConcurrencyToken();

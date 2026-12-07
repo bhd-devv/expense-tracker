@@ -40,6 +40,19 @@
         "resolved": "3.1.4",
         "contentHash": "5mj99LvCqrq3CNi06xYdyIAXOEh+5b33F2nErCzI5zWiDdLHXiPXEWFSUAF8zlIv0ZWqjZNCwHTQeAPYbF3pCg=="
       },
+      "Ardalis.SmartEnum": {
+        "type": "Transitive",
+        "resolved": "2.0.1",
+        "contentHash": "tukxECzQuEXRGUzalYGF90CrD0hqW+308J3IaDKUoIavF3npUGVGn2ptumDSMIdZWInjPTlk3eJrrZuAePQbYA=="
+      },
+      "Gera.Chess": {
+        "type": "Transitive",
+        "resolved": "1.2.0",
+        "contentHash": "zinzizUTdkhGMMwt/f7J/AoldRvpbND5zBZrB9b8B/SLhi93lCrLnaQg5KAT4JUpDptNVUHtfggQIk6xQHD4kw==",
+        "dependencies": {
+          "Ardalis.SmartEnum": "2.0.1"
+        }
+      },
       "Microsoft.AspNetCore.OpenApi": {
         "type": "Transitive",
         "resolved": "10.0.12",
@@ -484,6 +497,7 @@
       "expensetracker.api": {
         "type": "Project",
         "dependencies": {
+          "Gera.Chess": "[1.2.0, )",
           "Microsoft.AspNetCore.OpenApi": "[10.0.12, )",
           "Microsoft.EntityFrameworkCore": "[10.0.12, )",
           "Microsoft.EntityFrameworkCore.Relational": "[10.0.12, )",

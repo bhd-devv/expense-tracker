@@ -19,7 +19,7 @@ import SafariSteps from "./safari-steps";
 
 type LoginCode = components["schemas"]["WebAppLoginCodeDto"];
 
-const appPaths: WebAppPath[] = ["/", "/tasks", "/planner"];
+const appPaths: WebAppPath[] = ["/", "/tasks", "/planner", "/chess"];
 
 const loginCodeSchema: z.ZodType<LoginCode> = z.object({
   code: z.string().regex(/^[\da-f]{32}$/i),

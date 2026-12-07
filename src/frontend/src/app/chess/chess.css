@@ -1,0 +1,459 @@
+.chess-shell {
+  width: min(100% - 2rem, 76rem);
+  margin-inline: auto;
+  padding: max(1.25rem, env(safe-area-inset-top)) 0
+    max(2rem, env(safe-area-inset-bottom));
+}
+
+.chess-skip {
+  position: absolute;
+  z-index: 3;
+  padding: 0.75rem;
+  background: var(--panel);
+}
+
+.chess-skip:not(:focus) {
+  clip-path: inset(50%);
+}
+
+.chess-header,
+.chess-heading,
+.chess-header-actions,
+.chess-panel-header,
+.chess-game-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.chess-header {
+  padding-bottom: 1.15rem;
+  margin-bottom: 1.25rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.chess-heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.825rem;
+}
+
+.chess-heading h1,
+.chess-game-heading h2 {
+  margin: 0;
+  font-size: clamp(1.4rem, 3vw, 2rem);
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+
+.chess-mark {
+  display: grid;
+  place-items: center;
+  flex: 0 0 3rem;
+  height: 3rem;
+  color: var(--focus);
+  background: var(--accent-soft);
+  border-radius: var(--radius-control);
+}
+
+.chess-workspace {
+  display: grid;
+  grid-template-columns: minmax(12rem, 0.94fr) minmax(0, 3.8fr);
+  align-items: start;
+  gap: 1.25rem;
+  animation: chess-enter var(--motion-enter) var(--ease-out) both;
+}
+
+.chess-history {
+  min-width: 0;
+  padding: 0.95rem 0;
+}
+
+.chess-history h2,
+.chess-panel h2,
+.chess-panel h3 {
+  margin: 0 0 0.65rem;
+  font-size: 1.075rem;
+  line-height: 1.25;
+}
+
+.chess-history ul {
+  margin: 0.65rem 0 0;
+  padding: 0;
+  border-block: 1px solid var(--border);
+  list-style: none;
+}
+
+.chess-history li + li {
+  border-top: 1px solid var(--border);
+}
+
+.chess-history li button {
+  display: grid;
+  width: 100%;
+  gap: 0.1rem;
+  padding: 0.6rem 0.7rem;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  border-inline-start: 3px solid transparent;
+}
+
+.chess-history li button:hover {
+  background: var(--surface-hover);
+}
+
+.chess-history li button[aria-current] {
+  border-inline-start-color: var(--focus);
+  background: var(--accent-soft);
+}
+
+.chess-history button strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chess-history button span,
+.chess-history p,
+.chess-game-heading p,
+.chess-privacy {
+  color: var(--muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.chess-pagination,
+.chess-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.chess-feedback {
+  align-items: center;
+  margin: 0 0 1rem;
+  color: var(--danger);
+}
+
+.chess-import-workspace,
+.chess-review-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.chess-panel,
+.chess-auth {
+  min-width: 0;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  background: var(--panel);
+}
+
+.chess-auth {
+  width: min(100%, 28rem);
+  margin-inline: auto;
+}
+
+.chess-import {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.chess-panel-header h2,
+.chess-panel-header h3,
+.chess-panel p,
+.chess-game-heading p {
+  margin: 0;
+}
+
+.chess-import > label {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.chess-import textarea,
+.chess-source pre,
+.chess-ply {
+  font-family: ui-monospace, monospace;
+  font-size: 0.9rem;
+}
+
+.chess-import textarea {
+  min-width: 0;
+  min-height: 8rem;
+  resize: vertical;
+}
+
+.chess-error {
+  color: var(--danger);
+}
+
+.chess-game-heading {
+  align-items: flex-start;
+  margin-bottom: 1rem;
+}
+
+.chess-game-heading p {
+  margin-top: 0.25rem;
+}
+
+.chess-result {
+  flex: 0 0 auto;
+  padding: 0.35rem 0.7rem;
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--secondary-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.chess-board {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+  overflow: hidden;
+  aspect-ratio: 1;
+  border-radius: var(--radius-control);
+  container-type: inline-size;
+  background: #e8ebd9;
+}
+
+.chess-square {
+  position: relative;
+  display: grid;
+  place-items: center;
+  color: #233920;
+  background: #e8ebd9;
+}
+
+.chess-square[data-dark="true"] {
+  color: #15291a;
+  background: #8ca681;
+}
+
+.chess-square[data-last="true"] {
+  background: #bed76c;
+}
+
+.chess-square small {
+  position: absolute;
+  top: 0.16rem;
+  left: 0.22rem;
+  font-size: clamp(0.55rem, 2.4cqi, 0.72rem);
+  line-height: 1;
+  font-weight: 600;
+}
+
+.chess-square small:nth-of-type(2),
+.chess-square:nth-last-child(-n + 7) small {
+  inset: auto 0.22rem 0.15rem auto;
+}
+
+.chess-piece {
+  color: #19241b;
+  font-family: "DejaVu Sans", "Apple Symbols", "Segoe UI Symbol", serif;
+  font-size: 9.5cqi;
+  font-variant-emoji: text;
+  line-height: 1;
+  user-select: none;
+}
+
+.chess-piece[data-white="true"] {
+  color: #fffef4;
+  -webkit-text-stroke: 0.035em #283724;
+}
+
+.chess-controls {
+  display: grid;
+  grid-template-columns: 2.75rem 2.75rem minmax(0, 1fr) repeat(3, 2.75rem);
+  align-items: center;
+  justify-items: center;
+  gap: 0.2rem;
+  margin-top: 0.55rem;
+}
+
+.chess-ply {
+  color: var(--muted);
+}
+
+.chess-notation {
+  max-height: 28rem;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+
+.chess-notation table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.chess-notation :is(th, td) {
+  padding: 0.12rem 0.2rem;
+}
+
+.chess-notation th:first-child {
+  width: 2.5rem;
+}
+
+.chess-notation th {
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.chess-notation td button {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.25rem 0.4rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  text-align: left;
+  font-family: ui-monospace, monospace;
+}
+
+.chess-notation td button:hover {
+  background: var(--surface-hover);
+}
+
+.chess-notation td button[aria-current] {
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.chess-notation [data-quality="blunder"] {
+  color: var(--danger);
+}
+
+.chess-move-column {
+  min-width: 0;
+  display: grid;
+  gap: 1rem;
+}
+
+.chess-annotation p,
+.chess-overview p,
+.chess-overview ul {
+  margin: 0.45rem 0;
+}
+
+.chess-quality {
+  color: var(--secondary-text);
+  font-weight: 600;
+}
+
+.chess-quality[data-quality="blunder"] {
+  color: var(--danger);
+}
+
+.chess-recommendation {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-top: 0.7rem;
+}
+
+.chess-recommendation strong {
+  padding: 0.25rem 0.6rem;
+  border-radius: 0.5rem;
+  background: var(--accent-soft);
+  font-family: ui-monospace, monospace;
+}
+
+.chess-overview,
+.chess-source {
+  margin-top: 1rem;
+}
+
+.chess-overview h4 {
+  margin: 1rem 0 0.25rem;
+}
+
+.chess-source summary {
+  display: list-item;
+  min-height: 44px;
+  cursor: pointer;
+  align-content: center;
+}
+
+.chess-source pre {
+  padding: 0.75rem;
+  background: var(--surface);
+  border-radius: var(--radius-control);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@keyframes chess-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 68rem) {
+  .chess-workspace {
+    grid-template-columns: minmax(10rem, 0.9fr) minmax(0, 3.6fr);
+  }
+}
+
+@media (max-width: 52rem) {
+  .chess-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chess-history {
+    grid-row: 2;
+  }
+}
+
+@media (max-width: 40rem) {
+  .chess-shell {
+    width: min(100% - 1.5rem, 76rem);
+  }
+  .chess-header {
+    gap: 0.4rem;
+  }
+  .chess-heading {
+    gap: 0.5rem;
+  }
+  .chess-header-actions {
+    gap: 0.25rem;
+  }
+  .chess-mark {
+    display: none;
+  }
+  .chess-header-actions > .primary {
+    padding-inline: 0.6rem;
+    font-size: 0.875rem;
+  }
+  .chess-import-workspace,
+  .chess-review-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chess-board-preview {
+    display: none;
+  }
+  .chess-notation {
+    max-height: 15rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chess-workspace {
+    animation: none;
+  }
+}

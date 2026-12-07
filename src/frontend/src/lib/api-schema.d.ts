@@ -1617,6 +1617,144 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/chess/games": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: {
+          page?: number;
+        };
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ChessGamePage"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path?: never;
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["CreateChessGameRequest"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ChessGameDto"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/chess/games/{id}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody?: never;
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ChessGameDto"];
+          };
+        };
+      };
+    };
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/chess/games/{id}/analysis": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    post: {
+      parameters: {
+        query?: never;
+        header?: never;
+        path: {
+          id: string;
+        };
+        cookie?: never;
+      };
+      requestBody: {
+        content: {
+          "application/json": components["schemas"]["RetryChessAnalysisRequest"];
+        };
+      };
+      responses: {
+        /** @description OK */
+        200: {
+          headers: {
+            [name: string]: unknown;
+          };
+          content: {
+            "application/json": components["schemas"]["ChessGameDto"];
+          };
+        };
+      };
+    };
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/tasks": {
     parameters: {
       query?: never;
@@ -2324,6 +2462,68 @@ export interface components {
       /** Format: int32 */
       version: number;
     };
+    ChessAnalysisDto: {
+      overview: components["schemas"]["ChessOverview"];
+      moves: components["schemas"]["ChessMoveAnalysis"][];
+    };
+    ChessGameDto: {
+      game: components["schemas"]["ChessGameSummaryDto"];
+      pgn: string;
+      site: null | string;
+      event: null | string;
+      errorCode: null | string;
+      /** Format: int32 */
+      version: number;
+      moves: components["schemas"]["ChessMoveDto"][];
+      analysis: null | components["schemas"]["ChessAnalysisDto"];
+    };
+    ChessGamePage: {
+      items: components["schemas"]["ChessGameSummaryDto"][];
+      hasMore: boolean;
+    };
+    ChessGameSummaryDto: {
+      /** Format: uuid */
+      id: string;
+      white: null | string;
+      black: null | string;
+      result: string;
+      /** Format: date */
+      playedOn: null | string;
+      status: string;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: int32 */
+      moveCount: number;
+    };
+    ChessMoveAnalysis: {
+      /** Format: int32 */
+      ply: number;
+      quality: string;
+      explanation: string;
+      bestMove: string;
+    };
+    ChessMoveDto: {
+      /** Format: int32 */
+      ply: number;
+      /** Format: int32 */
+      moveNumber: number;
+      side: string;
+      san: string;
+      beforeFen: string;
+      afterFen: string;
+      from: string;
+      to: string;
+    };
+    ChessOverview: {
+      summary: string;
+      turningPoint: string;
+      trainingPlan: string[];
+    };
+    CreateChessGameRequest: {
+      pgn: string;
+      /** Format: uuid */
+      requestId: string;
+    };
     CreateDraftRequest: {
       /** Format: uuid */
       requestId: string;
@@ -2627,6 +2827,10 @@ export interface components {
       amount: string;
       /** Format: int32 */
       count: number;
+    };
+    RetryChessAnalysisRequest: {
+      /** Format: int32 */
+      version: number;
     };
     SavingsAccountDto: {
       /** Format: uuid */

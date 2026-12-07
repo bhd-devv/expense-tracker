@@ -19,6 +19,7 @@ def app_keyboard(t: dict[str, str], url: str) -> InlineKeyboardMarkup:
             [InlineKeyboardButton(text=t["expenses"], web_app=WebAppInfo(url=origin))],
             [InlineKeyboardButton(text=t["tasks"], web_app=WebAppInfo(url=origin + "/tasks"))],
             [InlineKeyboardButton(text=t["planner"], web_app=WebAppInfo(url=origin + "/planner"))],
+            [InlineKeyboardButton(text=t["chess"], web_app=WebAppInfo(url=origin + "/chess"))],
         ]
     )
 

@@ -26,6 +26,9 @@ x-backend: &backend
     Telegram__BotToken: ${TELEGRAM_BOT_TOKEN:?required}
     Telegram__ServiceKey: ${BOT_SERVICE_KEY:?required}
     OpenRouter__ApiKey: ${OPENROUTER_API_KEY:?required}
+    Sub2Api__BaseUrl: ${SUB2API_BASE_URL:-}
+    Sub2Api__ApiKey: ${SUB2API_API_KEY:-}
+    Sub2Api__Model: ${SUB2API_MODEL:-gpt-6.2-sol}
   volumes:
     - data-protection:/keys
     - backend-logs:/logs

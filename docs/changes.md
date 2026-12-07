@@ -3,6 +3,7 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 094 — [Шаховий вебзастосунок і аналіз через Sub2API](../.agents/changelog/094-chess-review.md)
 - 093 — [Ліміти та витрати категорій партнера](../.agents/changelog/093-partner-category-limits.md)
 - 092 — [Велика перша літера описів витрат і доходів](../.agents/changelog/092-entry-description-capitalization.md)
 - 091 — [Компактні кнопки додавання в Mini Apps](../.agents/changelog/091-add-buttons.md)

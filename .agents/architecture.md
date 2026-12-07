@@ -7,7 +7,7 @@ Telegram Mini App (Next.js) ── HTTPS /api/* ──> ASP.NET Core ──> Pos
                                                   ^
 Telegram Bot API ── HTTPS webhook ──> Python / aiogram
                                      приватний API
-Telegram Bot API <── aiogram (три кнопки, durable inbox через API)
+Telegram Bot API <── aiogram (чотири кнопки, durable inbox через API)
 Telegram Bot API <── ASP.NET Core (нагадування Планера)
 ```
 
@@ -21,7 +21,7 @@ Frontend: Next.js App Router, React, strict TypeScript. Server Components
 Mini App передає автентифікаційні дані backend і працює з API через той самий
 origin. Не перенось бізнес-операції або доступ до БД у Next.js Server Actions.
 
-Telegram-бот — окремий Python-сервіс на aiogram 3.x із трьома inline
+Telegram-бот — окремий Python-сервіс на aiogram 3.x із чотирма inline
 `web_app` кнопками. Router лише показує меню на приватне повідомлення.
 Один async HTTP client звертається до приватного .NET API для durable inbox;
 бот не читає профіль, не встановлює actor і не викликає бізнес-сценарії.
@@ -39,6 +39,15 @@ Telegram-бот — окремий Python-сервіс на aiogram 3.x із т�
 конкретній версії чернетки: запізніла відповідь не відновлює скасовану
 чернетку й не перезаписує виправлення користувача. Перед збереженням витрати
 backend повторно перевіряє всі інваріанти.
+
+## Шаховий аналіз
+
+`Features/Chess` перевіряє та відтворює PGN на backend. Коротка транзакція
+зберігає PGN, позиції і стан черги в PostgreSQL. `ChessAnalysisWorker`
+атомарно бере завдання, викликає Sub2API поза транзакцією й зберігає
+підсумок після перевірки повного набору ходів. Lease разом із версією
+захищає від конкурентної або запізнілої відповіді. Прострочена спроба
+переходить у помилку й доступна для явного повтору.
 
 ## Цільова структура
 

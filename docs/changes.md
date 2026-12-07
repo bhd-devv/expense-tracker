@@ -3,6 +3,8 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 093 — [Ліміти та витрати категорій партнера](../.agents/changelog/093-partner-category-limits.md)
+- 092 — [Велика перша літера описів витрат і доходів](../.agents/changelog/092-entry-description-capitalization.md)
 - 091 — [Компактні кнопки додавання в Mini Apps](../.agents/changelog/091-add-buttons.md)
 - 090 — [Місячний ліміт у редакторі категорії](../.agents/changelog/090-category-limit-editor.md)
 - 089 — [Єдине оформлення кнопки повернення](../.agents/changelog/089-back-navigation.md)

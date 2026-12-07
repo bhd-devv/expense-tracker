@@ -921,7 +921,17 @@ export default function Workspace() {
               </details>
             )}
             {tab === "expenses" && (
-              <section aria-busy={!recordsCurrent && !fault}>
+              <section
+                className="category-expenses"
+                aria-busy={!recordsCurrent && !fault}
+              >
+                {recordsCurrent && filteredCategory && (
+                  <CategoryLimitProgress
+                    item={filteredCategory}
+                    lang={lang}
+                    t={t}
+                  />
+                )}
                 {!recordsCurrent ? (
                   fault ? null : (
                     <div className="list-skeleton" role="status">
@@ -1610,9 +1620,7 @@ function CatalogEditor({
                 </div>
               )}
             </div>
-            {(item.scope === "mine" || item.scope === "shared") && (
-              <CategoryLimitProgress item={item} lang={lang} t={t} />
-            )}
+            <CategoryLimitProgress item={item} lang={lang} t={t} />
           </div>
         ))}
       </section>

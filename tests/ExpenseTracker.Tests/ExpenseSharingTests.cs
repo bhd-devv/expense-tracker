@@ -6,6 +6,7 @@ using ExpenseTracker.Api.Features.ExpenseSharing;
 using ExpenseTracker.Api.Features.Users;
 using ExpenseTracker.Api.Features.Incomes;
 using ExpenseTracker.Api.Features.Reports;
+using ExpenseTracker.Api.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -66,6 +67,76 @@ public sealed partial class PostgresTests
             new CategoryLimitRequest("50", "UAH", shared.Version))).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await first.PutAsJsonAsync(path,
             new CategoryLimitRequest("50", "UAH", shared.Version))).StatusCode);
+    }
+
+    [PostgresFact]
+    public async Task PartnerCategoryLimitsAndFilteredExpensesAreReadOnlyAndRequireActivePartnership()
+    {
+        await using var factory = await Factory();
+        var id = Random.Shared.NextInt64(10_000_000_000, 90_000_000_000);
+        using var viewer = await Browser(factory, id);
+        using var partner = await Browser(factory, id + 1);
+        using var stranger = await Browser(factory, id + 2);
+        var profile = await partner.GetFromJsonAsync<ProfileDto>("/api/profile") ?? throw new InvalidOperationException();
+        (await partner.PutAsJsonAsync("/api/profile", new PreferencesRequest(profile.Language, profile.Theme, profile.TimeZone,
+            "EUR", profile.AiConsent, profile.Version))).EnsureSuccessStatusCode();
+        var ownCategory = await CreateSharedTestCategory(viewer, "Personal budget", "tags");
+        var category = await CreateSharedTestCategory(partner, "Personal budget", "tags");
+        var emptyCategory = await CreateSharedTestCategory(partner, "Empty budget", "tags");
+        var limitPath = $"/api/categories/{category.Id}/limit";
+        var savedLimit = await partner.PutAsJsonAsync(limitPath, new CategoryLimitRequest("10", "EUR", category.Version));
+        savedLimit.EnsureSuccessStatusCode();
+        category = await savedLimit.Content.ReadFromJsonAsync<CatalogItemDto>() ?? throw new InvalidOperationException();
+        (await partner.PutAsJsonAsync($"/api/categories/{emptyCategory.Id}/limit",
+            new CategoryLimitRequest("30", "EUR", emptyCategory.Version))).EnsureSuccessStatusCode();
+        await SharedTestExpense(viewer, "Own expense", ownCategory.Id);
+        var expense = await SharedTestExpense(partner, "Partner expense", category.Id);
+        var deleted = await SharedTestExpense(partner, "Deleted expense", category.Id);
+        (await partner.DeleteAsync($"/api/expenses/{deleted.Id}?version={deleted.Version}")).EnsureSuccessStatusCode();
+        var connection = await ConnectSavingsPartners(viewer, partner);
+        var shared = await CreateSharedTestCategory(viewer, "Shared expenses", "tags", connection);
+        await SharedTestExpense(partner, "Another category", shared.Id);
+
+        foreach (var scope in new[] { "mine", "partner", "both" })
+        {
+            var view = await ReadExpenseView(viewer, $"?scope={scope}&categoryId={category.Id}");
+            var item = Assert.Single(view.Catalog.Categories, x => x.Id == category.Id);
+            Assert.Equal("partner", item.Scope);
+            var limit = item.Limit ?? throw new InvalidOperationException();
+            Assert.Equal("10", limit.Amount);
+            Assert.Equal("EUR", limit.Currency);
+            Assert.Equal("12.5", limit.Spent);
+            Assert.Equal(125m, limit.UsedPercent);
+            Assert.True(limit.Exceeded);
+            Assert.Equal(Rules.MonthBounds(profile.Today), (limit.From, limit.To));
+            if (scope == "mine") Assert.Empty(view.Page.Items);
+            else
+            {
+                var row = Assert.Single(view.Page.Items);
+                Assert.Equal(expense.Id, row.Id);
+                Assert.True(row.IsPartner);
+                Assert.Equal("EUR", row.Currency);
+                Assert.Equal(new ReportTotal("EUR", "12.5", 1), Assert.Single(view.Report.Totals));
+                Assert.Equal(category.Id, Assert.Single(view.Report.Categories).CategoryId);
+            }
+        }
+        var catalog = await viewer.GetFromJsonAsync<CatalogDto>("/api/catalog") ?? throw new InvalidOperationException();
+        Assert.Equal("12.5", Assert.Single(catalog.Categories, x => x.Id == category.Id).Limit?.Spent);
+        Assert.Equal("0", Assert.Single(catalog.Categories, x => x.Id == emptyCategory.Id).Limit?.Spent);
+        Assert.Null(Assert.Single(catalog.Categories, x => x.Id == ownCategory.Id).Limit);
+        Assert.Equal(HttpStatusCode.NotFound, (await viewer.PutAsJsonAsync(limitPath,
+            new CategoryLimitRequest("50", "EUR", category.Version))).StatusCode);
+        await CannotConfirmExpense(viewer, category.Id);
+        var outsider = await ReadExpenseView(stranger, $"?scope=partner&categoryId={category.Id}");
+        Assert.DoesNotContain(outsider.Catalog.Categories, x => x.Id == category.Id);
+        Assert.Empty(outsider.Page.Items);
+
+        (await viewer.DeleteAsync($"/api/expense-sharing/connection/{connection}")).EnsureSuccessStatusCode();
+        var disconnected = await ReadExpenseView(viewer, $"?scope=partner&categoryId={category.Id}");
+        Assert.DoesNotContain(disconnected.Catalog.Categories, x => x.Id == category.Id);
+        Assert.Empty(disconnected.Page.Items);
+        Assert.Empty(disconnected.Report.Totals);
+        Assert.Equal("12.5", Assert.Single((await ReadExpenseView(partner)).Catalog.Categories, x => x.Id == category.Id).Limit?.Spent);
     }
 
     [PostgresFact]

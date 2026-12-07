@@ -29,19 +29,22 @@ public sealed class CatalogService(Database db, TimeProvider clock, Partnerships
         var (from, to) = Month(user);
         var limitedCategoryIds = categories.Where(x => x.Category.MonthlyLimit is not null)
             .Select(x => x.Category.Id).ToArray();
-        var sharedCategoryIds = categories.Where(x => x.Active && x.Category.ConnectionId is not null)
+        var partnerCategoryIds = categories.Where(x => x.Active
+                || (x.Category.ConnectionId is null && x.Category.UserId == partnerId))
             .Select(x => x.Category.Id).ToArray();
         var totals = limitedCategoryIds.Length > 0
             ? await db.Expenses.AsNoTracking().Where(x => !x.Deleted && x.Date >= from && x.Date <= to
                     && limitedCategoryIds.Contains(x.CategoryId)
                     && (x.UserId == user.Id
-                        || (partnerId != null && x.UserId == partnerId && sharedCategoryIds.Contains(x.CategoryId))))
+                        || (partnerId != null && x.UserId == partnerId && partnerCategoryIds.Contains(x.CategoryId))))
                 .GroupBy(x => x.CategoryId)
                 .Select(g => new { CategoryId = g.Key, Spent = g.Sum(x => x.Amount) })
                 .ToDictionaryAsync(x => x.CategoryId, x => x.Spent, ct)
             : [];
         return new(categories.Select(x => View(user, x.Category, from, to,
-            x.Active ? x.Category.ConnectionId : null, totals.GetValueOrDefault(x.Category.Id))).ToArray());
+            x.Active ? x.Category.ConnectionId : null, totals.GetValueOrDefault(x.Category.Id),
+            x.Category.ConnectionId is null && connection is not null && x.Category.UserId == connection.Partner.Id
+                ? connection.Partner.Currency : user.Currency)).ToArray());
     }
 
     private (DateOnly From, DateOnly To) Month(User user) => Rules.MonthBounds(Rules.Today(user, clock));
@@ -58,13 +61,14 @@ public sealed class CatalogService(Database db, TimeProvider clock, Partnerships
         return await expenses.SumAsync(x => x.Amount, ct);
     }
 
-    private static CatalogItemDto View(User user, Category category, DateOnly from, DateOnly to, Guid? activeConnectionId, decimal spent)
+    private static CatalogItemDto View(User user, Category category, DateOnly from, DateOnly to, Guid? activeConnectionId, decimal spent,
+        string currency)
     {
         var scope = Partnerships.CategoryScope(user.Id, category.UserId, category.ConnectionId, activeConnectionId);
         return new(category.Id, category.Name, category.Code, category.Archived || scope == "history", category.Version,
             category.Icon ?? CategoryIcons.Default(category.Code),
-            (scope is "mine" or "shared") && category.MonthlyLimit is { } amount
-                ? new(Rules.Money(amount), user.Currency, Rules.Money(spent), decimal.Round(spent / amount * 100, 1, MidpointRounding.AwayFromZero), spent > amount, from, to)
+            (scope is "mine" or "shared" or "partner") && category.MonthlyLimit is { } amount
+                ? new(Rules.Money(amount), currency, Rules.Money(spent), decimal.Round(spent / amount * 100, 1, MidpointRounding.AwayFromZero), spent > amount, from, to)
                 : null, scope == "partner", scope);
     }
 
@@ -72,7 +76,7 @@ public sealed class CatalogService(Database db, TimeProvider clock, Partnerships
     {
         var (from, to) = Month(user);
         var spent = category.MonthlyLimit is null ? 0 : await Spent(user, category, from, to, ct);
-        return View(user, category, from, to, category.ConnectionId, spent);
+        return View(user, category, from, to, category.ConnectionId, spent, user.Currency);
     }
 
     private IQueryable<Category> ManageableCategories(User user, Guid? connectionId) => db.Categories

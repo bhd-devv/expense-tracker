@@ -30,6 +30,7 @@ import { RibbonButton, ribbonSegments } from "@/components/ribbon";
 import { CategoryIcon } from "@/features/categories/category-icon";
 import CategoryEditor from "@/features/categories/category-editor";
 import { EntryCategory, EntryDate } from "@/features/finance/entry-fields";
+import { formatEntryDescription } from "@/features/finance/entry-description";
 import {
   incomeScopes,
   sharingCopy,
@@ -588,10 +589,13 @@ export default function Incomes({
                       const category = items.find(
                         (item) => item.id === income.categoryId,
                       );
+                      const description = formatEntryDescription(
+                        income.description,
+                      );
                       return {
                         id: income.id,
                         date: income.date,
-                        title: income.description,
+                        title: description,
                         meta: (
                           <>
                             {category?.name ?? t.category}
@@ -612,7 +616,7 @@ export default function Incomes({
                         sign: "+",
                         tone: "income",
                         tile: <CategoryIcon icon={category?.icon} />,
-                        openLabel: `${t.edit}: ${income.description}`,
+                        openLabel: `${t.edit}: ${description}`,
                         onOpen: income.isPartner
                           ? undefined
                           : () => setEditor(income),

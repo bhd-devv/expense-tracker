@@ -227,8 +227,8 @@
 }
 
 .chess-shell .chess-result svg {
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
 }
 
 .chess-result[data-outcome="win"] {
@@ -510,18 +510,61 @@
   inset: auto 0.22rem 0.15rem auto;
 }
 
+/* cburnett pieces, BSD: public/chess/pieces/LICENSE.md */
 .chess-piece {
-  color: #19241b;
-  font-family: "DejaVu Sans", "Apple Symbols", "Segoe UI Symbol", serif;
-  font-size: 9.5cqi;
-  font-variant-emoji: text;
-  line-height: 1;
+  width: 100%;
+  height: 100%;
+  background: center / 100% no-repeat;
+  pointer-events: none;
   user-select: none;
 }
 
-.chess-piece[data-white="true"] {
-  color: #fffef4;
-  -webkit-text-stroke: 0.035em #283724;
+.chess-piece[data-piece="wk"] {
+  background-image: url("/chess/pieces/wk.svg");
+}
+
+.chess-piece[data-piece="wq"] {
+  background-image: url("/chess/pieces/wq.svg");
+}
+
+.chess-piece[data-piece="wr"] {
+  background-image: url("/chess/pieces/wr.svg");
+}
+
+.chess-piece[data-piece="wb"] {
+  background-image: url("/chess/pieces/wb.svg");
+}
+
+.chess-piece[data-piece="wn"] {
+  background-image: url("/chess/pieces/wn.svg");
+}
+
+.chess-piece[data-piece="wp"] {
+  background-image: url("/chess/pieces/wp.svg");
+}
+
+.chess-piece[data-piece="bk"] {
+  background-image: url("/chess/pieces/bk.svg");
+}
+
+.chess-piece[data-piece="bq"] {
+  background-image: url("/chess/pieces/bq.svg");
+}
+
+.chess-piece[data-piece="br"] {
+  background-image: url("/chess/pieces/br.svg");
+}
+
+.chess-piece[data-piece="bb"] {
+  background-image: url("/chess/pieces/bb.svg");
+}
+
+.chess-piece[data-piece="bn"] {
+  background-image: url("/chess/pieces/bn.svg");
+}
+
+.chess-piece[data-piece="bp"] {
+  background-image: url("/chess/pieces/bp.svg");
 }
 
 /* Move strip */

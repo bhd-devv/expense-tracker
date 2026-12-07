@@ -1,11 +1,3 @@
-const pieces: Record<string, string> = {
-  k: "♚",
-  q: "♛",
-  r: "♜",
-  b: "♝",
-  n: "♞",
-  p: "♟",
-};
 const files = "abcdefgh";
 const ranks = "87654321";
 export const initialFen =
@@ -114,10 +106,11 @@ export default function Board({
             {piece !== "." && (
               <span
                 className="chess-piece"
-                data-white={piece === piece.toUpperCase()}
-              >
-                {pieces[piece.toLowerCase()]}
-              </span>
+                data-piece={
+                  (piece === piece.toUpperCase() ? "w" : "b") +
+                  piece.toLowerCase()
+                }
+              />
             )}
           </>
         );

@@ -635,6 +635,19 @@
   color: #fff;
 }
 
+/* Second tap on the selected move: the position before it, as an outline. */
+.chess-strip button[aria-current][data-before] {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--accent);
+  color: var(--text);
+}
+
+.chess-strip li[data-owner="opponent"] button[aria-current][data-before] {
+  background: transparent;
+  box-shadow: inset 0 0 0 2px var(--chess-down);
+  color: var(--chess-down);
+}
+
 /* Move-quality badges: colour, shape and text together. */
 
 .chess-quality-icon {

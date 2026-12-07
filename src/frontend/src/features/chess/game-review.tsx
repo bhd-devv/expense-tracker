@@ -78,6 +78,9 @@ export default function GameReview({
   const [ply, setPly] = useState(0);
   const [manuallyFlipped, setManuallyFlipped] = useState(false);
   const [overview, setOverview] = useState(false);
+  // Each move has two positions: before it and after it. The arrows walk
+  // through both; a second tap on the selected move toggles between them.
+  const [showBefore, setShowBefore] = useState(false);
   const [onlyMyMoves] = useOnlyMyMoves();
   const boardPosition = useRef<HTMLDivElement>(null);
   const strip = useRef<HTMLOListElement>(null);
@@ -113,16 +116,25 @@ export default function GameReview({
   const review = analysis?.moves[ply - 1];
   const recommendation = review?.recommendation;
   const reanalysis = game.errorCode === "chess_engine_reanalysis_required";
-  const fen = move ? move.afterFen : (game.moves[0]?.beforeFen ?? initialFen);
+  const before = showBefore && !!move;
+  const fen = move
+    ? before
+      ? move.beforeFen
+      : move.afterFen
+    : (game.moves[0]?.beforeFen ?? initialFen);
   // The opponent's reply context: show the previous half-move next to this one.
-  const previousMove = mySide ? game.moves[ply - 2] : undefined;
+  // Before the move only the half-move that led to that position is marked.
+  const previousMove = mySide || before ? game.moves[ply - 2] : undefined;
   const marks: MoveMark[] = [];
   if (previousMove)
     marks.push({ ...previousMove, tone: tone(previousMove.side) });
-  if (move) marks.push({ ...move, tone: tone(move.side) });
+  if (move && !before) marks.push({ ...move, tone: tone(move.side) });
   const evaluation = !analysis
     ? undefined
-    : (review?.after ?? analysis.moves[0]?.before);
+    : before
+      ? review?.before
+      : (review?.after ?? analysis.moves[0]?.before);
+  const bestShown = !before && recommendation && review.quality !== "best";
 
   // Keep the selected move visible inside the strip without scrolling the page.
   useEffect(() => {
@@ -145,7 +157,29 @@ export default function GameReview({
   }, [ply]);
 
   function go(next: number) {
+    setShowBefore(false);
     setPly(Math.max(0, Math.min(next, game.moves.length)));
+  }
+
+  // Forward: before → after → the next move's before; back mirrors it.
+  const canStepBack = !!move;
+  const canStepForward = before || nextStep !== undefined;
+
+  function stepForward() {
+    if (before) setShowBefore(false);
+    else if (nextStep !== undefined) {
+      setPly(nextStep);
+      setShowBefore(true);
+    }
+  }
+
+  function stepBack() {
+    if (!move) return;
+    if (!before) setShowBefore(true);
+    else {
+      setPly(previousStep ?? 0);
+      setShowBefore(false);
+    }
   }
 
   function jump(next: number) {
@@ -174,9 +208,8 @@ export default function GameReview({
               if (event.target !== event.currentTarget) return;
               if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
                 event.preventDefault();
-                const step =
-                  event.key === "ArrowLeft" ? previousStep : nextStep;
-                if (step !== undefined) go(step);
+                if (event.key === "ArrowLeft") stepBack();
+                else stepForward();
               }
             }}
           >
@@ -187,12 +220,12 @@ export default function GameReview({
               whiteChances={evaluation?.whiteChances}
               label={
                 move
-                  ? `${t.board} · ${moveLabel(move)}${recommendation && review.quality !== "best" ? ` · ${t.bestMove}: ${recommendation.moves[0]}` : ""}`
+                  ? `${t.board} · ${before ? `${t.beforeMove} ` : ""}${moveLabel(move)}${bestShown ? ` · ${t.bestMove}: ${recommendation.moves[0]}` : ""}`
                   : `${t.board} · ${t.start}`
               }
               marks={marks}
               best={
-                recommendation && review.quality !== "best"
+                bestShown
                   ? { from: recommendation.from, to: recommendation.to }
                   : undefined
               }
@@ -203,8 +236,8 @@ export default function GameReview({
             <button
               type="button"
               className="icon-button"
-              disabled={previousStep === undefined}
-              onClick={() => previousStep !== undefined && go(previousStep)}
+              disabled={!canStepBack}
+              onClick={stepBack}
               aria-label={common.previous}
             >
               <ChevronLeft aria-hidden="true" size={22} />
@@ -217,13 +250,16 @@ export default function GameReview({
               ply={ply}
               label={t.moves}
               qualities={t.qualities}
-              onSelect={go}
+              before={before}
+              onSelect={(next) =>
+                next === ply ? setShowBefore((value) => !value) : go(next)
+              }
             />
             <button
               type="button"
               className="icon-button"
-              disabled={nextStep === undefined}
-              onClick={() => nextStep !== undefined && go(nextStep)}
+              disabled={!canStepForward}
+              onClick={stepForward}
               aria-label={common.next}
             >
               <ChevronRight aria-hidden="true" size={22} />
@@ -253,7 +289,9 @@ export default function GameReview({
               </button>
             )}
             <output className="sr-only" aria-live="polite">
-              {move ? moveLabel(move) : t.start}
+              {move
+                ? `${before ? `${t.beforeMove} ` : ""}${moveLabel(move)}`
+                : t.start}
             </output>
           </div>
         </div>
@@ -358,6 +396,7 @@ function MoveStrip({
   ply,
   label,
   qualities,
+  before,
   onSelect,
 }: {
   ref: React.Ref<HTMLOListElement>;
@@ -367,6 +406,8 @@ function MoveStrip({
   ply: number;
   label: string;
   qualities: Record<Quality, string>;
+  /** The selected move is shown as the position before it. */
+  before: boolean;
   onSelect: (ply: number) => void;
 }) {
   return (
@@ -384,6 +425,7 @@ function MoveStrip({
               type="button"
               data-quality={quality}
               aria-current={item.ply === ply ? "step" : undefined}
+              data-before={(item.ply === ply && before) || undefined}
               aria-label={
                 quality
                   ? `${moveLabel(item)} · ${qualities[quality]}`

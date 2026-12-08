@@ -13,9 +13,16 @@ import {
   LoaderCircle,
   Plus,
   Settings,
+  Trash2,
 } from "lucide-react";
 import BackButton from "@/components/back-button";
-import { ApiError, authenticate, request, type Profile } from "@/lib/api";
+import {
+  ApiError,
+  authenticate,
+  nothing,
+  request,
+  type Profile,
+} from "@/lib/api";
 import { dictionaries, language, type Language } from "@/lib/i18n";
 import { applyTheme } from "@/lib/theme";
 import { telegram } from "@/lib/telegram";
@@ -458,6 +465,34 @@ function ChessWorkspace({
     }
   }
 
+  async function remove(target: ChessGame): Promise<string | undefined> {
+    try {
+      await request(`${gamesPath}/${target.game.id}`, nothing, "DELETE");
+    } catch (error) {
+      // Already gone (another device): the result is the same.
+      if (!(error instanceof ApiError && error.status === 404))
+        return errorText(error);
+    }
+    setData(
+      (current) =>
+        current && {
+          ...current,
+          value: {
+            ...current.value,
+            items: current.value.items.filter(
+              (item) => item.id !== target.game.id,
+            ),
+          },
+        },
+    );
+    setGame(undefined);
+    setSelectedId(undefined);
+    setOpened(false);
+    setRefresh((value) => value + 1);
+    window.scrollTo({ top: 0 });
+    return undefined;
+  }
+
   const reload = () => {
     setRefresh((value) => value + 1);
   };
@@ -659,17 +694,24 @@ function ChessWorkspace({
                 </div>
               )}
               {activeGame ? (
-                <GameReview
-                  key={activeGame.game.id}
-                  game={activeGame}
-                  lang={lang}
-                  username={profile.chessUsername}
-                  aiConsent={profile.aiConsent}
-                  busy={busy}
-                  onRetry={() => void retry(activeGame)}
-                  onExplain={(ply) => explain(activeGame, ply)}
-                  onOpenSettings={() => setSettingsOpen(true)}
-                />
+                <>
+                  <GameReview
+                    key={activeGame.game.id}
+                    game={activeGame}
+                    lang={lang}
+                    username={profile.chessUsername}
+                    aiConsent={profile.aiConsent}
+                    busy={busy}
+                    onRetry={() => void retry(activeGame)}
+                    onExplain={(ply) => explain(activeGame, ply)}
+                    onOpenSettings={() => setSettingsOpen(true)}
+                  />
+                  <DeleteGame
+                    key={`delete-${activeGame.game.id}`}
+                    lang={lang}
+                    onDelete={() => remove(activeGame)}
+                  />
+                </>
               ) : selectedId && !gameError ? (
                 <p role="status">{common.loading}</p>
               ) : null}
@@ -678,6 +720,76 @@ function ChessWorkspace({
         </div>
       </main>
     </>
+  );
+}
+
+/** Two-step delete: the first tap asks, the second removes the game for good. */
+function DeleteGame({
+  lang,
+  onDelete,
+}: {
+  lang: Language;
+  onDelete: () => Promise<string | undefined>;
+}) {
+  const t = chessCopy[lang];
+  const common = dictionaries[lang];
+  const [asking, setAsking] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [error, setError] = useState("");
+
+  async function confirm() {
+    setDeleting(true);
+    setError("");
+    const failure = await onDelete();
+    if (failure) {
+      setError(failure);
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <section className="chess-delete" aria-label={t.deleteGame}>
+      {asking ? (
+        <>
+          <p>{t.deleteConfirm}</p>
+          {error && (
+            <p role="alert" className="chess-error">
+              {error}
+            </p>
+          )}
+          <div className="chess-delete-actions">
+            <button
+              type="button"
+              className="button secondary"
+              disabled={deleting}
+              onClick={() => {
+                setAsking(false);
+                setError("");
+              }}
+            >
+              {common.cancel}
+            </button>
+            <button
+              type="button"
+              className="button secondary danger"
+              disabled={deleting}
+              onClick={() => void confirm()}
+            >
+              {deleting ? common.loading : t.deleteAction}
+            </button>
+          </div>
+        </>
+      ) : (
+        <button
+          type="button"
+          className="quiet danger"
+          onClick={() => setAsking(true)}
+        >
+          <Trash2 size={18} aria-hidden="true" />
+          {t.deleteGame}
+        </button>
+      )}
+    </section>
   );
 }
 

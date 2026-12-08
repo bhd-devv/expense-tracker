@@ -3,6 +3,7 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 110 — [Шахи: видалення партій і «до ходу» за замовчуванням](../.agents/changelog/110-chess-delete-and-before-first.md)
 - 109 — [Тести міграцій: користувачі без поточної моделі EF](../.agents/changelog/109-migration-tests-legacy-users.md)
 - 108 — [Шахи: позиція до ходу повторним натисканням](../.agents/changelog/108-chess-before-move-toggle.md)
 - 107 — [Шахи: фігури cburnett і тонкі іконки результату](../.agents/changelog/107-chess-cburnett-pieces.md)

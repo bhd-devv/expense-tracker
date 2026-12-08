@@ -213,6 +213,16 @@ public sealed class ChessService(Database db, TimeProvider clock)
         return View(game);
     }
 
+    /// <summary>
+    /// Removes the game for good; its AI notes go with it by the cascading key.
+    /// A running analysis finishes against a missing row and changes nothing.
+    /// </summary>
+    public async Task Delete(User user, Guid id, CancellationToken ct)
+    {
+        var deleted = await db.ChessGames.Where(x => x.UserId == user.Id && x.Id == id).ExecuteDeleteAsync(ct);
+        if (deleted == 0) throw new ApiError("not_found", 404);
+    }
+
     public async Task<ChessGameDto> Retry(User user, Guid id, int version, CancellationToken ct)
     {
         await using var transaction = await db.LockUser(user, ct);
@@ -289,6 +299,11 @@ public static class ChessEndpoints
             await chess.List(await users.Current(context, ct), page ?? 0, ct));
         games.MapGet("/{id:guid}", async (Guid id, HttpContext context, UserService users, ChessService chess, CancellationToken ct) =>
             await chess.Find(await users.Current(context, ct), id, ct));
+        games.MapDelete("/{id:guid}", async (Guid id, HttpContext context, UserService users, ChessService chess, CancellationToken ct) =>
+        {
+            await chess.Delete(await users.Current(context, ct), id, ct);
+            return Results.NoContent();
+        }).Produces(StatusCodes.Status204NoContent);
         games.MapPost("", async (CreateChessGameRequest input, HttpContext context, UserService users, ChessService chess, CancellationToken ct) =>
             await chess.Create(await users.Current(context, ct), input, ct)).RequireRateLimiting("ai");
         games.MapPost("/{id:guid}/analysis", async (Guid id, RetryChessAnalysisRequest input, HttpContext context,

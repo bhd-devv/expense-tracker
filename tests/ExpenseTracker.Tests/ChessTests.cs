@@ -174,6 +174,17 @@ public sealed partial class PostgresTests
         });
         var game = await owner.GetFromJsonAsync<ChessGameDto>($"/api/chess/games/{gameId}") ?? throw new InvalidOperationException();
         Assert.Equal([new ChessExplanationDto(3, "Пояснення 1.")], game.Explanations);
+
+        // Deleting is owner-only and removes the stored notes with the game.
+        var gamePath = $"/api/chess/games/{gameId}";
+        Assert.Equal(HttpStatusCode.NotFound, (await stranger.DeleteAsync(gamePath)).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await owner.DeleteAsync(gamePath)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync(gamePath)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.DeleteAsync(gamePath)).StatusCode);
+        Assert.Empty((await owner.GetFromJsonAsync<ChessGamePage>("/api/chess/games"))!.Items);
+        await using (var scope = factory.Services.CreateAsyncScope())
+            Assert.False(await scope.ServiceProvider.GetRequiredService<Database>().ChessExplanations
+                .AnyAsync(x => x.GameId == gameId));
     }
 
     [StockfishPostgresFact]

@@ -14,6 +14,10 @@ export const chessCopy = {
     bestMove: "Кращий хід",
     playedBest: "Зіграно найкращий хід за оцінкою Stockfish.",
     tabOverview: "Огляд",
+    deleteGame: "Видалити партію",
+    deleteConfirm:
+      "Видалити партію разом з аналізом і поясненнями AI? Це не можна скасувати.",
+    deleteAction: "Видалити",
     beforeMove: "Позиція до ходу",
     tabs: "Розділи розбору",
     evaluation: "Оцінка",
@@ -108,6 +112,10 @@ export const chessCopy = {
     bestMove: "Best move",
     playedBest: "This is the best move according to Stockfish.",
     tabOverview: "Overview",
+    deleteGame: "Delete game",
+    deleteConfirm:
+      "Delete this game with its analysis and AI notes? This cannot be undone.",
+    deleteAction: "Delete",
     beforeMove: "Position before the move",
     tabs: "Review sections",
     evaluation: "Evaluation",

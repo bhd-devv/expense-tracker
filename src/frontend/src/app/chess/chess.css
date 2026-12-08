@@ -1256,3 +1256,28 @@
     transition: none;
   }
 }
+
+/* Delete the open game: a quiet link that turns into a confirmation. */
+
+.chess-delete {
+  display: grid;
+  justify-items: start;
+  gap: 0.6rem;
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border);
+}
+
+.chess-delete p {
+  margin: 0;
+}
+
+.chess-delete-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.chess-delete .button.danger:not(:disabled) {
+  color: var(--danger);
+}

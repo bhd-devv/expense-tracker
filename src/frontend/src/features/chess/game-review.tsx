@@ -78,8 +78,8 @@ export default function GameReview({
   const [ply, setPly] = useState(0);
   const [manuallyFlipped, setManuallyFlipped] = useState(false);
   const [overview, setOverview] = useState(false);
-  // Each move has two positions: before it and after it. The arrows walk
-  // through both; a second tap on the selected move toggles between them.
+  // Each move has two positions: before it and after it. Choosing a move
+  // opens "before", a second tap toggles; the arrows walk through both.
   const [showBefore, setShowBefore] = useState(false);
   const [onlyMyMoves] = useOnlyMyMoves();
   const boardPosition = useRef<HTMLDivElement>(null);
@@ -156,8 +156,9 @@ export default function GameReview({
     });
   }, [ply]);
 
+  // Choosing a move opens the position before it; a second tap shows after.
   function go(next: number) {
-    setShowBefore(false);
+    setShowBefore(true);
     setPly(Math.max(0, Math.min(next, game.moves.length)));
   }
 

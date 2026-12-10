@@ -56,7 +56,7 @@ internal static class WebAppLogin
                           select owner).AsNoTracking().SingleOrDefaultAsync(ct);
         if (user is null || await validCode.ExecuteDeleteAsync(ct) != 1) throw new ApiError("invalid_web_app_code", 401);
 
-        await AuthEndpoints.SignIn(context, user, clock, installedWebApp: true);
+        await AuthEndpoints.SignIn(context, user, clock);
         return users.View(user);
     }
 }

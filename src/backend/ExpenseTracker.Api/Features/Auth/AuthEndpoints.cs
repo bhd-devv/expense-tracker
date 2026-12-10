@@ -61,19 +61,18 @@ public static class AuthEndpoints
         IOptions<TelegramValidationOptions> validation) => TelegramProof.Validate(input.InitData,
         config["Telegram:BotToken"] ?? "", clock.GetUtcNow(), validation.Value.ProofMaxAgeSeconds, validation.Value.ProofFutureSkewSeconds);
 
-    internal static Task SignIn(HttpContext context, User user, TimeProvider clock, bool installedWebApp = false)
+    internal static Task SignIn(HttpContext context, User user, TimeProvider clock)
     {
         var now = clock.GetUtcNow();
-        var absoluteExpiry = now.AddDays(installedWebApp ? 30 : 7);
+        var absoluteExpiry = now + SessionStore.AbsoluteLifetime;
         var properties = new AuthenticationProperties
         {
             IsPersistent = true,
             IssuedUtc = now,
-            ExpiresUtc = installedWebApp ? absoluteExpiry : now.AddHours(24),
-            AllowRefresh = !installedWebApp,
+            ExpiresUtc = absoluteExpiry,
+            AllowRefresh = false,
             Items = { ["absolute"] = absoluteExpiry.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture) }
         };
-        if (installedWebApp) properties.Items[SessionStore.InstalledWebApp] = "true";
         var subject = user.Id.ToString();
         var principal = new ClaimsPrincipal(new ClaimsIdentity(
             [new Claim("user_id", subject), new Claim(ClaimTypes.NameIdentifier, subject)], "Session"));

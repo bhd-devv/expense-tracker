@@ -61,7 +61,7 @@ public sealed partial class PostgresTests
     }
 
     [PostgresFact]
-    public async Task WebAppLoginSessionRenewsAfterEachUseButExpiresAfterInactivityOrThirtyDays()
+    public async Task SessionsRenewAfterEachUseButExpireAfterAWeekIdleOrSixtyDays()
     {
         var startedAt = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         var clock = new Clock { Now = startedAt };
@@ -73,6 +73,7 @@ public sealed partial class PostgresTests
         });
         var id = Random.Shared.NextInt64(10_000_000_000, 90_000_000_000);
         using var telegram = await Browser(factory, id, startedAt);
+        using var idleTelegram = await Browser(factory, Random.Shared.NextInt64(10_000_000_000, 90_000_000_000), startedAt);
         using var regularWebApp = await AnonymousWebApp(factory);
         using var idleWebApp = await AnonymousWebApp(factory);
         var proof = new LoginRequest(SecurityTests.Proof(id, startedAt));
@@ -83,23 +84,25 @@ public sealed partial class PostgresTests
         }
 
         const string sessionPath = "/api/auth/me";
+        var active = new[] { telegram, regularWebApp };
+        var idle = new[] { idleTelegram, idleWebApp };
         clock.Now = startedAt.AddHours(1);
-        (await regularWebApp.GetAsync(sessionPath)).EnsureSuccessStatusCode();
-        clock.Now = startedAt.AddHours(37);
-        (await regularWebApp.GetAsync(sessionPath)).EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.Unauthorized, (await idleWebApp.GetAsync(sessionPath)).StatusCode);
-        Assert.Equal(HttpStatusCode.Unauthorized, (await telegram.GetAsync(sessionPath)).StatusCode);
+        foreach (var client in active) (await client.GetAsync(sessionPath)).EnsureSuccessStatusCode();
+        clock.Now = startedAt.AddDays(7).AddSeconds(1);
+        foreach (var client in idle) Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(sessionPath)).StatusCode);
+        clock.Now = startedAt.AddHours(1).AddDays(7);
+        foreach (var client in active) (await client.GetAsync(sessionPath)).EnsureSuccessStatusCode();
 
-        var absoluteExpiry = startedAt.AddDays(30);
-        while (clock.Now.AddHours(36) < absoluteExpiry)
+        var absoluteExpiry = startedAt.AddDays(60);
+        while (clock.Now.AddDays(7) < absoluteExpiry)
         {
-            clock.Now = clock.Now.AddHours(36);
-            (await regularWebApp.GetAsync(sessionPath)).EnsureSuccessStatusCode();
+            clock.Now = clock.Now.AddDays(7);
+            foreach (var client in active) (await client.GetAsync(sessionPath)).EnsureSuccessStatusCode();
         }
         clock.Now = absoluteExpiry.AddSeconds(-1);
-        (await regularWebApp.GetAsync(sessionPath)).EnsureSuccessStatusCode();
+        foreach (var client in active) (await client.GetAsync(sessionPath)).EnsureSuccessStatusCode();
         clock.Now = absoluteExpiry;
-        Assert.Equal(HttpStatusCode.Unauthorized, (await regularWebApp.GetAsync(sessionPath)).StatusCode);
+        foreach (var client in active) Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(sessionPath)).StatusCode);
     }
 
     private static async Task<HttpClient> AnonymousWebApp(WebApplicationFactory<Program> factory)

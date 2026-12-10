@@ -4,10 +4,23 @@ import { categoryName, type Copy } from "@/lib/i18n";
 import type { Item } from "@/lib/api";
 
 export const ribbonSlots = 4;
+/** Colours defined as --cat-1 … --cat-8. */
+const colourSlots = 8;
 type Row = { categoryId: string; amount: string; currency: string };
 
+/**
+ * Colour slot for the category at this rank when every category gets its own colour.
+ * Past the eighth, slots 5–8 repeat, so neighbours and the first and last arcs differ.
+ */
+function everySlot(index: number) {
+  return String(
+    index < colourSlots ? index + 1 : 5 + ((index - colourSlots) % 4),
+  );
+}
+
 // Ranks categories by amount; the top slots get their own colour, the rest share one.
-export function palette(rows: Row[], currency: string) {
+// With `every`, each category gets a colour of its own (the ring shows them all).
+export function palette(rows: Row[], currency: string, every = false) {
   const ranked = rows
     .filter((row) => row.currency === currency)
     .sort((a, b) => {
@@ -17,8 +30,10 @@ export function palette(rows: Row[], currency: string) {
     });
   const slots = new Map<string, string>();
   ranked
-    .slice(0, ribbonSlots)
-    .forEach((row, index) => slots.set(row.categoryId, String(index + 1)));
+    .slice(0, every ? ranked.length : ribbonSlots)
+    .forEach((row, index) =>
+      slots.set(row.categoryId, every ? everySlot(index) : String(index + 1)),
+    );
   return { ranked, slots };
 }
 

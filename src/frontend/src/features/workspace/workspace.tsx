@@ -66,8 +66,7 @@ import Incomes from "@/features/incomes/incomes";
 import BackButton from "@/components/back-button";
 import AddButton from "@/components/add-button";
 import CategoryReport from "@/features/reports/category-report";
-import CashFlow from "@/features/reports/cash-flow";
-import { reportCopy } from "@/features/reports/copy";
+import SavedFlight from "@/components/saved-flight";
 import { expenseViewSchema } from "@/features/expense-sharing/api";
 import {
   categoryScopes,
@@ -98,7 +97,6 @@ type Tab =
   | "overview"
   | "expenses"
   | "reports"
-  | "cashflow"
   | "incomes"
   | "categories"
   | "settings"
@@ -136,10 +134,6 @@ export default function Workspace() {
   const [installOpen, setInstallOpen] = useState(false);
   const [botName, setBotName] = useState("");
   const [tab, setTab] = useState<Tab>("overview");
-  // Where the cash flow view returns to: the expense report or the income list.
-  const [cashFlowBack, setCashFlowBack] = useState<"reports" | "incomes">(
-    "reports",
-  );
   const [categoryKind, setCategoryKind] = useState<"expense" | "income">(
     "expense",
   );
@@ -155,6 +149,8 @@ export default function Workspace() {
   const [creatingCategory, setCreatingCategory] = useState(false);
   const [sharingOpen, setSharingOpen] = useState(false);
   const [notice, setNotice] = useState("");
+  // Each save flies a paper plane instead of a "saved" banner.
+  const [flight, setFlight] = useState(0);
   const [fault, setFault] = useState("");
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
@@ -191,11 +187,10 @@ export default function Workspace() {
   const viewQuery = new URLSearchParams({
     scope: tab === "categories" ? "mine" : expenseScope,
   });
-  if (tab === "expenses" || tab === "reports" || tab === "cashflow") {
+  if (tab === "expenses" || tab === "reports") {
     if (filters.from) viewQuery.set("from", filters.from);
     if (filters.to) viewQuery.set("to", filters.to);
-    if (filters.categoryId && tab !== "cashflow")
-      viewQuery.set("categoryId", filters.categoryId);
+    if (filters.categoryId) viewQuery.set("categoryId", filters.categoryId);
     if (tab === "expenses" && filters.page)
       viewQuery.set("page", String(filters.page));
   }
@@ -335,12 +330,10 @@ export default function Workspace() {
     if (!back) return;
     const goBack = () =>
       setTab(
-        tab === "cashflow"
-          ? cashFlowBack
-          : (tab === "expenses" && filters.categoryId) ||
-              (tab === "incomes" && selectedIncomeCategory)
-            ? "categories"
-            : "overview",
+        (tab === "expenses" && filters.categoryId) ||
+          (tab === "incomes" && selectedIncomeCategory)
+          ? "categories"
+          : "overview",
       );
     if (
       tab !== "overview" &&
@@ -361,7 +354,6 @@ export default function Workspace() {
     editor,
     filters.categoryId,
     selectedIncomeCategory,
-    cashFlowBack,
     sharingOpen,
     creatingCategory,
     installOpen,
@@ -397,7 +389,7 @@ export default function Workspace() {
   }
   function showDraft(draft: Draft) {
     if (draft.status === "saved") {
-      setNotice(t.saved);
+      setFlight((value) => value + 1);
       sessionStorage.removeItem("lime-draft");
       setRecoverId("");
       return;
@@ -481,7 +473,7 @@ export default function Workspace() {
         setRecoverId("");
       }
       setEditor(undefined);
-      setNotice(t.saved);
+      setFlight((value) => value + 1);
       await load();
     });
   }
@@ -570,22 +562,15 @@ export default function Workspace() {
         ? filteredCategory
           ? categoryName(filteredCategory, t)
           : t.category
-        : tab === "cashflow"
-          ? reportCopy[lang].cashFlow
-          : t[tab];
+        : t[tab];
   const back: { tab: Tab; label: string } | undefined =
     tab === "reports"
       ? { tab: "overview", label: t.overview }
-      : tab === "cashflow"
-        ? {
-            tab: cashFlowBack,
-            label: cashFlowBack === "incomes" ? t.incomes : t.reports,
-          }
-        : tab === "expenses" && filters.categoryId
+      : tab === "expenses" && filters.categoryId
+        ? { tab: "categories", label: t.categories }
+        : tab === "incomes" && selectedIncomeCategory
           ? { tab: "categories", label: t.categories }
-          : tab === "incomes" && selectedIncomeCategory
-            ? { tab: "categories", label: t.categories }
-            : undefined;
+          : undefined;
   const scopeSwitch = (
     <div className="expense-scope" role="group" aria-label={sharing.scope}>
       {expenseScopes.map((scope) => (
@@ -616,13 +601,7 @@ export default function Workspace() {
             {
               "--slot": Math.max(
                 0,
-                mobileNav.findIndex(
-                  ({ key }) =>
-                    key ===
-                    (tab === "cashflow" && cashFlowBack === "incomes"
-                      ? "incomes"
-                      : tab),
-                ),
+                mobileNav.findIndex(({ key }) => key === tab),
               ),
               "--nav-slots": mobileNav.length,
             } as CSSProperties
@@ -630,10 +609,7 @@ export default function Workspace() {
         >
           {nav.map(({ key, Icon }) => {
             const active =
-              tab === key ||
-              (key === "overview" && tab === "reports") ||
-              (tab === "cashflow" &&
-                key === (cashFlowBack === "incomes" ? "incomes" : "overview"));
+              tab === key || (key === "overview" && tab === "reports");
             const label =
               key === "settings"
                 ? t.settingsNav
@@ -722,6 +698,13 @@ export default function Workspace() {
               </div>
             </section>
           )}
+        {flight > 0 && (
+          <SavedFlight
+            key={flight}
+            label={t.saved}
+            onDone={() => setFlight(0)}
+          />
+        )}
         {(fault || notice) && (
           <div
             className={fault ? "feedback error" : "feedback success"}
@@ -817,12 +800,6 @@ export default function Workspace() {
                     ? () => setTab("categories")
                     : undefined
                 }
-                onCashFlow={(dates, owner) => {
-                  setFilters((value) => ({ ...value, ...dates, page: 0 }));
-                  if (connected) setExpenseScope(owner);
-                  setCashFlowBack("incomes");
-                  setTab("cashflow");
-                }}
                 onManageCategories={() => {
                   setCategoryKind("income");
                   setCategoryScope("mine");
@@ -840,27 +817,21 @@ export default function Workspace() {
               />
             )}
             {connected &&
-              (tab === "expenses" || tab === "reports" || tab === "cashflow") &&
+              (tab === "expenses" || tab === "reports") &&
               scopeSwitch}
-            {(tab === "expenses" ||
-              tab === "reports" ||
-              tab === "cashflow") && (
+            {(tab === "expenses" || tab === "reports") && (
               <details className="filter-panel">
                 <summary>
                   <SlidersHorizontal size={20} strokeWidth={1.8} />
                   {t.filters}
-                  {[
-                    filters.from,
-                    filters.to,
-                    tab !== "cashflow" && filters.categoryId,
-                  ].filter(Boolean).length > 0 && (
+                  {[filters.from, filters.to, filters.categoryId].filter(
+                    Boolean,
+                  ).length > 0 && (
                     <span className="filter-count">
                       {
-                        [
-                          filters.from,
-                          filters.to,
-                          tab !== "cashflow" && filters.categoryId,
-                        ].filter(Boolean).length
+                        [filters.from, filters.to, filters.categoryId].filter(
+                          Boolean,
+                        ).length
                       }
                     </span>
                   )}
@@ -889,34 +860,32 @@ export default function Workspace() {
                       }
                     />
                   ))}
-                  {tab !== "cashflow" && (
-                    <label>
-                      {t.category}
-                      <select
-                        value={filters.categoryId}
-                        onChange={(e) =>
-                          setFilters({
-                            ...filters,
-                            categoryId: e.target.value,
-                            page: 0,
-                          })
-                        }
-                      >
-                        <option value="">{t.all}</option>
-                        {recordsCurrent &&
-                          categories.map((item) => (
-                            <option key={item.id} value={item.id}>
-                              {categoryName(item, t)}
-                              {item.scope === "partner"
-                                ? ` · ${sharing.partner}`
-                                : item.scope === "shared"
-                                  ? ` · ${t.sharedCategory}`
-                                  : ""}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-                  )}
+                  <label>
+                    {t.category}
+                    <select
+                      value={filters.categoryId}
+                      onChange={(e) =>
+                        setFilters({
+                          ...filters,
+                          categoryId: e.target.value,
+                          page: 0,
+                        })
+                      }
+                    >
+                      <option value="">{t.all}</option>
+                      {recordsCurrent &&
+                        categories.map((item) => (
+                          <option key={item.id} value={item.id}>
+                            {categoryName(item, t)}
+                            {item.scope === "partner"
+                              ? ` · ${sharing.partner}`
+                              : item.scope === "shared"
+                                ? ` · ${t.sharedCategory}`
+                                : ""}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
                 </div>
               </details>
             )}
@@ -1012,9 +981,10 @@ export default function Workspace() {
                     t={t}
                     totalLabel={t.total}
                     emptyBody={t.reportEmptyBody}
-                    onCashFlow={() => {
-                      setCashFlowBack("reports");
-                      setTab("cashflow");
+                    flowQuery={{
+                      scope: connected ? expenseScope : "mine",
+                      from: filters.from,
+                      to: filters.to,
                     }}
                   />
                 ) : (
@@ -1026,25 +996,6 @@ export default function Workspace() {
                 )}
               </>
             )}
-            {tab === "cashflow" &&
-              (recordsCurrent ? (
-                <CashFlow
-                  expenses={data.report}
-                  expenseCategories={data.catalog.categories}
-                  scope={expenseScope}
-                  connected={connected}
-                  from={filters.from}
-                  to={filters.to}
-                  lang={lang}
-                  t={t}
-                />
-              ) : (
-                !fault && (
-                  <p className="loading" role="status">
-                    {t.loading}
-                  </p>
-                )
-              ))}
             {tab === "categories" && (
               <>
                 <div

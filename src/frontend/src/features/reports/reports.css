@@ -1,4 +1,4 @@
-/* ── Report views: list, ring, histogram ─────────────────── */
+/* ── Report views: list, ring, cash flow ─────────────────── */
 .report-card .hero-head h2 {
   min-width: 0;
 }
@@ -78,6 +78,23 @@
   stroke: var(--surface);
   animation: none;
 }
+.ring-chart .ring-arc {
+  cursor: pointer;
+  outline: none;
+  transition:
+    stroke-width 200ms var(--ease-out),
+    opacity 200ms var(--ease-out);
+}
+.ring-chart[data-picked] .ring-arc:not([data-active]) {
+  opacity: 0.45;
+}
+.ring-chart .ring-arc[data-active] {
+  stroke-width: 17;
+}
+.ring-chart .ring-arc:focus-visible {
+  stroke-width: 17;
+  opacity: 1;
+}
 @keyframes ring-draw {
   from {
     stroke-dasharray: 0 100;
@@ -99,241 +116,145 @@
   letter-spacing: -0.03em;
   line-height: 1.1;
 }
-.ring-chart figcaption span {
+.ring-chart figcaption {
+  pointer-events: none;
+}
+.ring-chart .ring-name {
   overflow: hidden;
   color: var(--muted);
   font-size: 0.8125rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.bar-chart-plot {
-  display: flex;
-  align-items: stretch;
-  justify-content: center;
-  gap: 6px;
-  height: 188px;
-}
-.bar-column {
-  display: grid;
-  flex: 1 1 0;
-  grid-template-rows: auto minmax(0, 1fr) auto;
-  justify-items: center;
-  gap: 6px;
-  min-width: 0;
-  max-width: 64px;
-}
-.bar-value {
-  color: var(--muted);
-  font-size: 0.75rem;
-  font-variant-numeric: tabular-nums;
-}
-.bar-track {
-  display: flex;
-  align-items: flex-end;
-  width: 100%;
-  height: 100%;
-}
-.bar {
-  width: 100%;
-  min-height: 3px;
-  border-radius: 8px 8px 3px 3px;
-  background: var(--c, var(--cat-rest));
-  transform-origin: bottom;
-  animation: bar-grow 760ms var(--ease-fluid, var(--ease-out)) both;
-}
-@keyframes bar-grow {
-  from {
-    transform: scaleY(0);
-  }
-}
-.bar-label.tile {
-  width: 30px;
-  height: 30px;
-  border-radius: 9px;
-}
-.bar-label.tile svg {
-  width: 17px;
-  height: 17px;
-}
-.bar-rest {
-  color: var(--muted);
-  font-weight: 600;
-  line-height: 1;
-}
-
-/* ── Cash flow ─────────────────────────────────────────────── */
-.cash-flow-link {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 20px;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  padding: 12px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  background: var(--panel);
+.ring-chart .ring-amount {
   color: var(--text);
-  text-align: start;
-}
-.cash-flow-link > svg {
-  color: var(--muted);
-}
-.cash-flow-link .tile {
-  background: var(--accent-soft);
-  color: var(--income);
-}
-.cash-flow-link-text {
-  display: grid;
-  min-width: 0;
-}
-.cash-flow-link-text strong {
-  font-weight: 600;
-}
-.cash-flow-link-text span {
-  color: var(--muted);
-  font-size: 0.8125rem;
-}
-@media (hover: hover) {
-  .cash-flow-link:hover {
-    background: var(--surface-hover);
-  }
-}
-.cash-flow-link:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: 2px;
-}
-
-.cash-card {
-  display: grid;
-  gap: 24px;
-}
-.cash-sign {
-  margin-inline-end: 0.08em;
-}
-.hero-total[data-tone="deficit"] {
-  color: var(--danger);
-}
-.cash-note {
-  margin-top: -4px;
-  color: var(--muted);
   font-size: 0.875rem;
-}
-.cash-split {
-  display: grid;
-  gap: 14px;
-  margin: 4px 0 0;
-  padding: 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-panel);
-  background: var(--panel);
-}
-.cash-split > div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: 6px 12px;
-}
-.cash-split dt {
-  color: var(--secondary-text);
-  font-size: 0.875rem;
-  font-weight: 500;
-}
-.cash-split dd {
-  margin: 0;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.cash-split [data-tone="income"] dd,
-.cash-group-head [data-tone="income"] {
-  color: var(--income);
-}
-.cash-bar {
-  grid-column: 1 / -1;
-  height: 8px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--surface);
-}
-.cash-bar > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--chart-neutral);
-  transform-origin: left;
-  animation: meter-grow 900ms var(--ease-fluid, var(--ease-out)) 120ms both;
-}
-.cash-split [data-tone="income"] .cash-bar > span,
-.meter > span[data-tone="income"] {
-  background: var(--cat-1);
-}
-.cash-groups {
+
+/* ── Cash flow (Sankey) ────────────────────────────────────── */
+.flow-chart {
   display: grid;
-  gap: 24px;
-}
-.cash-group {
-  display: grid;
-  gap: 10px;
-}
-.cash-group-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
   gap: 12px;
-  padding: 0 4px;
+  margin: 4px 0 0;
 }
-.cash-group-head h3 {
-  color: var(--muted);
-  font-size: 0.9375rem;
-  font-weight: 500;
+.flow-chart[data-state="loading"],
+.flow-chart[data-state="empty"] {
+  min-height: 220px;
+  place-content: center;
 }
-.cash-group-head strong {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.cash-group-empty {
-  padding: 16px;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-panel);
+.flow-empty {
   color: var(--muted);
   font-size: 0.875rem;
+  text-align: center;
 }
-
-:root[data-theme="aurora"] :is(.cash-flow-link, .cash-split) {
-  border-color: rgb(255 255 255 / 0.7);
-  box-shadow: 0 8px 24px -16px rgb(40 50 110 / 0.35);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5);
-  backdrop-filter: blur(18px) saturate(1.5);
+.flow-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: var(--flow-ratio);
 }
-
+.flow-frame svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+/* A narrow portrait screen cannot fit the labels: the drawing turns 90° clockwise. */
+@media (orientation: portrait) and (max-width: 599px) {
+  .flow-frame {
+    container-type: size;
+    aspect-ratio: var(--flow-turned);
+  }
+  .flow-frame svg {
+    position: absolute;
+    top: 0;
+    left: 100%;
+    width: 100cqh;
+    height: 100cqw;
+    transform: rotate(90deg);
+    transform-origin: 0 0;
+  }
+}
+.flow-links path {
+  fill: none;
+  stroke: var(--c, var(--cat-rest));
+  stroke-opacity: 0.32;
+  cursor: pointer;
+  animation: flow-in 700ms var(--ease-fluid, var(--ease-out)) both;
+  transition: stroke-opacity 200ms var(--ease-out);
+}
+.flow-chart [data-tone="income"] {
+  --c: var(--income);
+}
+.flow-chart [data-tone="saved"] {
+  --c: var(--chart-neutral);
+}
+.flow-chart [data-tone="deficit"] {
+  --c: var(--danger);
+}
+.flow-chart [data-tone="pool"] {
+  --c: var(--text);
+}
+.flow-chart[data-picked] .flow-links path:not([data-active]) {
+  stroke-opacity: 0.1;
+}
+.flow-chart[data-picked] .flow-links path[data-active] {
+  stroke-opacity: 0.55;
+}
+@keyframes flow-in {
+  from {
+    opacity: 0;
+  }
+}
+.flow-node {
+  cursor: pointer;
+  outline: none;
+  transition: opacity 200ms var(--ease-out);
+}
+.flow-node rect {
+  fill: var(--c, var(--cat-rest));
+}
+.flow-chart[data-picked] .flow-node:not([data-active]) {
+  opacity: 0.4;
+}
+.flow-node:focus-visible rect {
+  stroke: var(--focus);
+  stroke-width: 3;
+}
+.flow-node text {
+  fill: var(--text);
+  font-size: 15px;
+  font-weight: 500;
+}
+/* The diagram needs the full width: the list moves under it on wide screens. */
 @media (min-width: 900px) {
-  .cash-card {
-    grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
-    gap: 48px;
-    align-items: start;
+  .report-card[data-view="flow"] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 24px;
   }
-  .cash-card > .hero {
-    position: sticky;
-    top: 24px;
+  .report-card[data-view="flow"] > .hero {
+    position: static;
   }
-  .report > .cash-flow-link {
-    max-width: 360px;
+  .report-card[data-view="flow"] .flow-frame {
+    max-width: 900px;
+    margin-inline: auto;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ring-chart circle,
-  .bar,
-  .cash-bar > span {
+  .flow-links path {
     animation: none;
   }
 }
 @media (forced-colors: active) {
   .ring-chart circle:not(.ring-track),
-  .bar,
-  .cash-bar > span {
+  .flow-links path {
     stroke: CanvasText;
-    background: CanvasText;
+  }
+  .flow-node rect {
+    fill: CanvasText;
   }
 }

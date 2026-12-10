@@ -59,6 +59,10 @@
   --cat-2: #2f6b4f;
   --cat-3: #6fb3a0;
   --cat-4: #d9b648;
+  --cat-5: #3f8f8a;
+  --cat-6: #b5794a;
+  --cat-7: #7d9a2f;
+  --cat-8: #8a7fb8;
   --cat-rest: #c6ccbe;
   --radius-control: 12px;
   --radius-panel: 20px;
@@ -114,6 +118,10 @@
   --cat-2: #ff7a59;
   --cat-3: #22b8a7;
   --cat-4: #ffb547;
+  --cat-5: #e45c9b;
+  --cat-6: #3d8bf0;
+  --cat-7: #8bc34a;
+  --cat-8: #a46be0;
   --cat-rest: #d6d3e6;
   --shadow-dialog: 0 24px 48px -12px #1c1a2b33;
   --glass-fill: linear-gradient(
@@ -159,6 +167,10 @@
   --cat-2: #8b6cff;
   --cat-3: #ff7eb6;
   --cat-4: #ffb547;
+  --cat-5: #3fcf8e;
+  --cat-6: #ff7a59;
+  --cat-7: #4c6ef5;
+  --cat-8: #c77dff;
   --cat-rest: #cdd2e3;
   --shadow-dialog: 0 24px 60px -16px rgb(40 50 110 / 0.35);
   --glass-fill: linear-gradient(
@@ -239,6 +251,10 @@
   --cat-2: #4fa37b;
   --cat-3: #7cc4b0;
   --cat-4: #e2c460;
+  --cat-5: #58b8b2;
+  --cat-6: #d39a6a;
+  --cat-7: #c3e07a;
+  --cat-8: #a99ad6;
   --cat-rest: #4b5246;
   --shadow-dialog: 0 24px 48px -12px #00000080;
   --glass-fill: linear-gradient(
@@ -748,6 +764,57 @@ fieldset {
   color: var(--text);
   font-size: 0.9375rem;
 }
+/* Saved: a paper plane crosses the top of the screen along a wavy trail. */
+.saved-flight {
+  position: fixed;
+  top: calc(
+    max(env(safe-area-inset-top, 0px), var(--tg-safe-area-inset-top, 0px)) +
+      var(--tg-content-safe-area-inset-top, 0px) + 4px
+  );
+  left: 50%;
+  z-index: 30;
+  width: min(100vw, 520px);
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: flight-fade 1.9s linear both;
+}
+.saved-flight svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.saved-flight-trail {
+  fill: none;
+  stroke: var(--chart);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 2 6;
+  opacity: 0.55;
+}
+.saved-flight-reveal {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 12;
+}
+.saved-flight-plane path {
+  fill: var(--chart);
+  stroke: var(--chart);
+  stroke-width: 1.4;
+  stroke-linejoin: round;
+}
+.saved-flight-plane .saved-flight-fold {
+  fill: none;
+  stroke: var(--panel);
+}
+@keyframes flight-fade {
+  0%,
+  70% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
 .feedback.success {
   background: var(--accent-soft);
 }
@@ -1141,6 +1208,18 @@ fieldset {
 }
 [data-slot="4"] {
   --c: var(--cat-4);
+}
+[data-slot="5"] {
+  --c: var(--cat-5);
+}
+[data-slot="6"] {
+  --c: var(--cat-6);
+}
+[data-slot="7"] {
+  --c: var(--cat-7);
+}
+[data-slot="8"] {
+  --c: var(--cat-8);
 }
 [data-slot="rest"] {
   --c: var(--cat-rest);

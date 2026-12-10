@@ -8,8 +8,8 @@ namespace ExpenseTracker.Api.Features.Auth;
 
 public sealed class SessionStore(IServiceScopeFactory scopes, IDataProtectionProvider protection, TimeProvider clock) : ITicketStore
 {
-    internal const string InstalledWebApp = "installed_web_app";
-    private static readonly TimeSpan WebAppIdleTimeout = TimeSpan.FromHours(36);
+    internal static readonly TimeSpan IdleTimeout = TimeSpan.FromDays(7);
+    internal static readonly TimeSpan AbsoluteLifetime = TimeSpan.FromDays(60);
     private readonly IDataProtector protector = protection.CreateProtector("expense-tracker.sessions.v1");
 
     public async Task<string> StoreAsync(AuthenticationTicket ticket)
@@ -30,7 +30,7 @@ public sealed class SessionStore(IServiceScopeFactory scopes, IDataProtectionPro
         session.Ticket = protector.Protect(TicketSerializer.Default.Serialize(ticket));
         var issuedAt = ticket.Properties.IssuedUtc ?? clock.GetUtcNow();
         var ticketExpiry = ticket.Properties.ExpiresUtc ?? clock.GetUtcNow().AddHours(24);
-        session.ExpiresAt = IsInstalledWebApp(ticket) ? WebAppExpiry(issuedAt, ticketExpiry) : ticketExpiry;
+        session.ExpiresAt = IdleExpiry(issuedAt, ticketExpiry);
         if (create) db.Sessions.Add(session);
         await db.SaveChangesAsync();
     }
@@ -47,11 +47,11 @@ public sealed class SessionStore(IServiceScopeFactory scopes, IDataProtectionPro
         catch (System.Security.Cryptography.CryptographicException) { return null; }
         if (ticket is null) return null;
 
-        if (!IsInstalledWebApp(ticket)) return session.ExpiresAt > now ? ticket : null;
         if (ticket.Properties.ExpiresUtc is not { } absoluteExpiry || absoluteExpiry <= now) return null;
 
-        // Keep the browser cookie at the absolute limit and extend the idle window in PostgreSQL on activity.
-        var nextExpiry = WebAppExpiry(now, absoluteExpiry);
+        // The browser cookie lives until the absolute limit; each request extends the idle window in PostgreSQL.
+        // Tickets issued before the shared lifetime may still carry a shorter sliding cookie expiry.
+        var nextExpiry = IdleExpiry(now, absoluteExpiry);
         if (nextExpiry > session.ExpiresAt)
         {
             var updated = await db.Sessions.Where(x => x.Id == key && x.Ticket == session.Ticket && x.ExpiresAt >= now)
@@ -62,11 +62,9 @@ public sealed class SessionStore(IServiceScopeFactory scopes, IDataProtectionPro
         return ticket;
     }
 
-    private static bool IsInstalledWebApp(AuthenticationTicket ticket) => ticket.Properties.Items.ContainsKey(InstalledWebApp);
-
-    private static DateTimeOffset WebAppExpiry(DateTimeOffset activityAt, DateTimeOffset absoluteExpiry)
+    private static DateTimeOffset IdleExpiry(DateTimeOffset activityAt, DateTimeOffset absoluteExpiry)
     {
-        var idleExpiry = activityAt + WebAppIdleTimeout;
+        var idleExpiry = activityAt + IdleTimeout;
         return idleExpiry < absoluteExpiry ? idleExpiry : absoluteExpiry;
     }
 

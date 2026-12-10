@@ -3,6 +3,11 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 115 — [Рух коштів: лише назви, без підсумку й списку](../.agents/changelog/115-cash-flow-names-only.md)
+- 114 — [Сесії: 7 діб без активності, 60 діб від входу](../.agents/changelog/114-session-lifetime-week-idle.md)
+- 113 — [Збережена витрата: літачок замість банера](../.agents/changelog/113-saved-expense-plane.md)
+- 112 — [Звіт: «Рух коштів» як діаграма Sankey замість гістограми](../.agents/changelog/112-report-cash-flow-sankey.md)
+- 111 — [Звіт: кільце показує всі категорії й деталі сегмента](../.agents/changelog/111-report-ring-all-categories.md)
 - 110 — [Шахи: видалення партій і «до ходу» за замовчуванням](../.agents/changelog/110-chess-delete-and-before-first.md)
 - 109 — [Тести міграцій: користувачі без поточної моделі EF](../.agents/changelog/109-migration-tests-legacy-users.md)
 - 108 — [Шахи: позиція до ходу повторним натисканням](../.agents/changelog/108-chess-before-move-toggle.md)

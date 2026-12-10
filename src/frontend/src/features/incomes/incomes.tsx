@@ -67,7 +67,6 @@ export default function Incomes({
   onCreateCategoryDone,
   onOpenCategory,
   onManageCategories,
-  onCashFlow,
   onBackToCategories,
 }: {
   profile: Profile;
@@ -84,11 +83,6 @@ export default function Incomes({
   onOpenCategory?: (category: Item) => void;
   onManageCategories?: () => void;
   onBackToCategories?: () => void;
-  /** Opens cash flow for the list's dates and owner. */
-  onCashFlow?: (
-    dates: { from: string; to: string },
-    owner: IncomeScope,
-  ) => void;
 }) {
   const [catalog, setCatalog] = useState<Catalog>();
   const [page, setPage] = useState<z.infer<typeof incomePageSchema>>();
@@ -563,15 +557,11 @@ export default function Incomes({
                 emptyBody={
                   scope === "partner" ? t.reportEmptyBody : t.incomeReportHint
                 }
-                onCashFlow={
-                  onCashFlow && !categoryId
-                    ? () =>
-                        onCashFlow(
-                          { from: filters.from, to: filters.to },
-                          scope,
-                        )
-                    : undefined
-                }
+                flowQuery={{
+                  scope,
+                  from: filters.from,
+                  to: filters.to,
+                }}
               />
             )}
             {!reportsView && (

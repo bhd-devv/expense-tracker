@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from "react";
 
-export const reportViews = ["list", "ring", "bars"] as const;
+export const reportViews = ["list", "ring", "flow"] as const;
 export type ReportView = (typeof reportViews)[number];
 export type ReportKind = "expenses" | "incomes";
 
@@ -15,12 +15,16 @@ function subscribe(listener: () => void) {
     window.removeEventListener("storage", listener);
   };
 }
+function known(saved: string | null | undefined): ReportView {
+  // The histogram view was replaced by the cash flow diagram.
+  if (saved === "bars") return "flow";
+  return reportViews.find((view) => view === saved) ?? "list";
+}
 function read(key: string): ReportView {
   try {
-    const saved = localStorage.getItem(key) ?? memory.get(key);
-    return reportViews.find((view) => view === saved) ?? "list";
+    return known(localStorage.getItem(key) ?? memory.get(key));
   } catch {
-    return reportViews.find((view) => view === memory.get(key)) ?? "list";
+    return known(memory.get(key));
   }
 }
 

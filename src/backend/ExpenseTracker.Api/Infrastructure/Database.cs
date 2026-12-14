@@ -123,6 +123,7 @@ public sealed class SavingsEntry
     public DateOnly Date { get; set; }
     public string Description { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; }
+    public bool Deleted { get; set; }
 }
 
 public sealed class RecurringTask
@@ -386,6 +387,7 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
         {
             entity.Property(x => x.Amount).HasPrecision(20, 4);
             entity.Property(x => x.Description).HasMaxLength(500);
+            entity.Property(x => x.Deleted).HasDefaultValue(false);
             entity.HasIndex(x => new { x.AccountId, x.Date, x.CreatedAt, x.Id });
             entity.HasOne<User>().WithMany().HasForeignKey(x => x.UserId).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<SavingsAccount>().WithMany().HasForeignKey(x => x.AccountId).OnDelete(DeleteBehavior.Restrict);

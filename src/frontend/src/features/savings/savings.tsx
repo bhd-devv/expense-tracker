@@ -25,7 +25,8 @@ import { money, type Copy, type Language } from "@/lib/i18n";
 import Money from "@/components/money";
 import BackButton from "@/components/back-button";
 import AddButton from "@/components/add-button";
-import DayList from "@/components/day-list";
+import DayList, { formatDay } from "@/components/day-list";
+import EditorDialog from "@/components/editor-dialog";
 import { EntryDate } from "@/features/finance/entry-fields";
 import { scaled, share } from "@/lib/decimal";
 import type { components } from "@/lib/api-schema";
@@ -46,6 +47,11 @@ const pendingSchema = z.discriminatedUnion("kind", [
     kind: z.literal("delete-account"),
     accountId: z.string().uuid(),
     version: z.number().int(),
+  }),
+  z.object({
+    kind: z.literal("delete-entry"),
+    accountId: z.string().uuid(),
+    entryId: z.string().uuid(),
   }),
   z.object({
     kind: z.literal("account"),
@@ -70,17 +76,20 @@ const pendingSchema = z.discriminatedUnion("kind", [
 ]);
 type Pending = z.infer<typeof pendingSchema>;
 type EntryKind = z.infer<typeof savingsEntryKindSchema>;
+type SavingsEntry = z.infer<typeof savingsEntrySchema>;
 
 export default function Savings({
   profile,
   lang,
   t,
   onHome,
+  onSuccess,
 }: {
   profile: Profile;
   lang: Language;
   t: Copy;
   onHome: () => void;
+  onSuccess: (message: string) => void;
 }) {
   const storageKey = `lime-savings-${profile.id}`;
   const [accounts, setAccounts] =
@@ -93,10 +102,11 @@ export default function Savings({
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
   const [fault, setFault] = useState("");
-  const [notice, setNotice] = useState("");
   const [creating, setCreating] = useState<{ connectionId: string | null }>();
   const [editing, setEditing] =
     useState<z.infer<typeof savingsAccountSchema>>();
+  const [entryDetails, setEntryDetails] = useState<SavingsEntry>();
+  const historyHeading = useRef<HTMLHeadingElement>(null);
   const [name, setName] = useState("");
   const [kind, setKind] = useState<EntryKind>("deposit");
   const [amount, setAmount] = useState("");
@@ -117,6 +127,7 @@ export default function Savings({
   function errorText(error: unknown) {
     if (!(error instanceof ApiError)) return t.connection;
     if (error.code === "insufficient_savings") return t.insufficientSavings;
+    if (error.code === "savings_entry_used") return t.savingsEntryUsed;
     if (error.code === "savings_withdrawal_title_required")
       return t.savingsWithdrawalTitleRequired;
     if (error.code === "savings_limit") return t.savingsLimit;
@@ -162,6 +173,9 @@ export default function Savings({
             setSelected("");
             setPage(0);
             setEditing(undefined);
+            setEntryDetails(undefined);
+          } else if (page > 0 && entries && !entries.items.length) {
+            setPage(0);
           }
         })
         .catch((error: unknown) => {
@@ -190,13 +204,12 @@ export default function Savings({
       window.removeEventListener("focus", refreshVisible);
       document.removeEventListener("visibilitychange", refreshVisible);
     };
-  }, [load, t, revision, selected]);
+  }, [load, t, revision, selected, page]);
   async function save(operation: Pending) {
     if (saving.current) return;
     saving.current = true;
     setBusy(true);
     setFault("");
-    setNotice("");
     try {
       // Persist the exact request before sending it, including across page reloads.
       sessionStorage.setItem(storageKey, JSON.stringify(operation));
@@ -250,6 +263,16 @@ export default function Savings({
         setPage(0);
         setAmount("");
         setDescription("");
+      } else if (operation.kind === "delete-entry") {
+        await request(
+          `/savings/${operation.accountId}/entries/${operation.entryId}`,
+          nothing,
+          "DELETE",
+        );
+        setEntryDetails(undefined);
+        requestAnimationFrame(() =>
+          historyHeading.current?.focus({ preventScroll: true }),
+        );
       } else {
         await request(
           `/savings/${operation.accountId}/entries`,
@@ -264,13 +287,14 @@ export default function Savings({
       }
       sessionStorage.removeItem(storageKey);
       setPending(undefined);
-      setNotice(
-        operation.kind === "delete-account"
-          ? t.savingsDeleted
-          : operation.kind === "entry"
-            ? t.savingsSaved
-            : t.updated,
-      );
+      const successMessages = {
+        "delete-account": t.savingsDeleted,
+        "delete-entry": t.savingsEntryDeleted,
+        entry: t.savingsSaved,
+        account: t.updated,
+        "edit-account": t.updated,
+      };
+      onSuccess(successMessages[operation.kind]);
       // A refresh failure must never resubmit the operation.
       setHistory(undefined);
       setRevision((value) => value + 1);
@@ -305,6 +329,7 @@ export default function Savings({
       ? history.account
       : accounts?.items.find((item) => item.id === selected);
   const locked = busy || !!pending;
+  const retryEntryDelete = pending?.kind === "delete-entry" && !!entryDetails;
   const limit = account?.balanceLimit;
   const limitExceeded =
     !!limit && !!account && scaled(account.balance) > scaled(limit);
@@ -333,7 +358,6 @@ export default function Savings({
             setSelected("");
             setPage(0);
             setHistory(undefined);
-            setNotice("");
           }}
         >
           {selected ? t.savingsBack : t.overview}
@@ -374,17 +398,12 @@ export default function Savings({
           )}
         </div>
       </div>
-      {fault && (
+      {fault && !entryDetails && (
         <p className="feedback error" role="alert">
           {fault}
         </p>
       )}
-      {notice && (
-        <p className="feedback success" role="status">
-          {notice}
-        </p>
-      )}
-      {pending && (
+      {pending && !retryEntryDelete && (
         <div className="savings-pending">
           <p>{t.savingsPending}</p>
           <button
@@ -428,7 +447,6 @@ export default function Savings({
                     setPage(0);
                     setHistory(undefined);
                     setFault("");
-                    setNotice("");
                   }}
                 >
                   <span className="tile" data-tone="income" aria-hidden="true">
@@ -646,7 +664,9 @@ export default function Savings({
               </button>
             </form>
             <section className="savings-history">
-              <h2>{t.savingsHistory}</h2>
+              <h2 ref={historyHeading} tabIndex={-1}>
+                {t.savingsHistory}
+              </h2>
               {history?.account.id === selected && history.page === page && (
                 <>
                   {history.items.length ? (
@@ -679,11 +699,16 @@ export default function Savings({
                           sign: withdrawal ? "−" : "+",
                           tone: withdrawal ? "withdrawal" : "income",
                           tile: <Icon />,
+                          onOpen: () => {
+                            setFault("");
+                            setEntryDetails(entry);
+                          },
                         };
                       })}
                       today={profile.today}
                       lang={lang}
                       t={t}
+                      busy={locked}
                       totals={false}
                     />
                   ) : (
@@ -715,6 +740,84 @@ export default function Savings({
             </section>
           </>
         )
+      )}
+      {account && entryDetails && (
+        <EditorDialog
+          title={t.savingsEntryDetails}
+          closeLabel={t.close}
+          busy={busy}
+          onClose={() => {
+            setEntryDetails(undefined);
+            setFault("");
+          }}
+          actions={
+            <>
+              <button
+                type="button"
+                className="button secondary"
+                data-modal-focus
+                disabled={busy}
+                onClick={() => {
+                  setEntryDetails(undefined);
+                  setFault("");
+                }}
+              >
+                {t.cancel}
+              </button>
+              {retryEntryDelete ? (
+                <button
+                  type="button"
+                  className="button primary"
+                  disabled={busy}
+                  onClick={() => void save(pending)}
+                >
+                  {t.retry}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="button secondary danger"
+                  disabled={locked}
+                  onClick={() =>
+                    void save({
+                      kind: "delete-entry",
+                      accountId: account.id,
+                      entryId: entryDetails.id,
+                    })
+                  }
+                >
+                  <Trash2 size={18} aria-hidden="true" />
+                  {t.deleteSavingsEntry}
+                </button>
+              )}
+            </>
+          }
+        >
+          {entryDetails.description && (
+            <p className="savings-entry-description">
+              {entryDetails.description}
+            </p>
+          )}
+          <p>
+            {entryKinds[entryDetails.kind].label} ·{" "}
+            <time dateTime={entryDetails.date}>
+              {formatDay(entryDetails.date, lang, true)}
+            </time>
+          </p>
+          <p className="money">
+            {entryDetails.kind === "withdrawal" ? "−" : "+"}
+            <Money
+              amount={entryDetails.amount}
+              currency={account.currency}
+              lang={lang}
+            />
+          </p>
+          {fault && (
+            <p className="error" role="alert">
+              {fault}
+            </p>
+          )}
+        </EditorDialog>
       )}
       {editing && (
         <AccountEditor

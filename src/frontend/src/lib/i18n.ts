@@ -61,6 +61,11 @@ const en = {
   savingsBack: "All accounts",
   savingsHome: "Back to overview",
   savingsSaved: "Transaction saved",
+  savingsEntryDetails: "Transaction details",
+  deleteSavingsEntry: "Delete transaction",
+  savingsEntryDeleted: "Transaction deleted",
+  savingsEntryUsed:
+    "Deleting this transaction would make the account balance negative.",
   insufficientSavings:
     "Not enough money in this account. Refresh the balance or enter a smaller amount.",
   savingsUnknown:
@@ -258,6 +263,11 @@ const uk: typeof en = {
   savingsBack: "Усі рахунки",
   savingsHome: "На головну",
   savingsSaved: "Операцію збережено",
+  savingsEntryDetails: "Деталі операції",
+  deleteSavingsEntry: "Видалити операцію",
+  savingsEntryDeleted: "Операцію видалено",
+  savingsEntryUsed:
+    "Після видалення цієї операції залишок на рахунку став би від’ємним.",
   insufficientSavings:
     "На рахунку недостатньо коштів. Оновіть залишок або вкажіть меншу суму.",
   savingsUnknown:

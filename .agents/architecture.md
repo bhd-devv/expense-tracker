@@ -199,7 +199,8 @@ Idempotency key не є дозволом на прихований retry. Піс
 ## Окремий журнал накопичень
 
 Feature `Savings` на .NET обслуговує `/api/savings`: GET списку, POST
-створення, PUT `/{id}` налаштувань, DELETE `/{id}?version=...` та GET/POST `/{id}/entries`.
+створення, PUT `/{id}` налаштувань, DELETE `/{id}?version=...`, GET/POST
+`/{id}/entries` і DELETE `/{id}/entries/{entryId}`.
 Усі запити browser-session scoped.
 Приватних bot workspace endpoints немає.
 `SavingsAccounts.ConnectionId` визначає спільний доступ. `UserId` рахунку
@@ -221,6 +222,11 @@ Account містить version і Deleted tombstone.
 не доступні через list/history/add/create retry; journal залишається для
 службової цілісності, ID не перевикористовується. [ADR-022](knowledge/decisions.md)
 визначає migration і заборону rollback на backend, що ігнорує Deleted.
+Видалення запису під тим самим блокуванням позначає його як Deleted,
+віднімає суму від Added або Spent і збільшує версію рахунка в одній транзакції.
+Повтор DELETE запису повертає 204 для доступного рахунка, повтор POST
+видаленого ID повертає 409. Журнал фільтрує видалені записи перед пагінацією.
+Деталі в [ADR-044](knowledge/decisions.md#adr-044-видалення-операцій-накопичень).
 Мутації визначають доступ під тими самими advisory locks, що й підключення
 та роз'єднання. Підключення переносить особисті рахунки й збільшує їхню
 версію атомарно зі створенням партнерства. Підсумки й операція зберігаються однією транзакцією.

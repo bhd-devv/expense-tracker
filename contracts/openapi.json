@@ -382,6 +382,38 @@
         }
       }
     },
+    "/api/savings/{id}/entries/{entryId}": {
+      "delete": {
+        "tags": [
+          "ExpenseTracker.Api"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/profile": {
       "get": {
         "tags": [

@@ -43,7 +43,7 @@ public sealed class SavingsService(Database db, TimeProvider clock, Partnerships
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
         var connection = await partnerships.FindConnection(user, ct);
         var account = await Find(user, connection?.Id, id, ct);
-        var entries = await db.SavingsEntries.AsNoTracking().Where(x => x.AccountId == id)
+        var entries = await db.SavingsEntries.AsNoTracking().Where(x => x.AccountId == id && !x.Deleted)
             .OrderByDescending(x => x.Date).ThenByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
             .Skip(page * 20).Take(21).ToArrayAsync(ct);
         await transaction.CommitAsync(ct);
@@ -119,7 +119,7 @@ public sealed class SavingsService(Database db, TimeProvider clock, Partnerships
         var previous = await db.SavingsEntries.SingleOrDefaultAsync(x => x.Id == input.RequestId, ct);
         if (previous is not null)
         {
-            if (previous.UserId != user.Id || previous.AccountId != id || previous.Kind != input.Kind
+            if (previous.Deleted || previous.UserId != user.Id || previous.AccountId != id || previous.Kind != input.Kind
                 || previous.Amount != amount || previous.Date != input.Date || previous.Description != description)
                 throw new ApiError("conflict", 409);
             return ViewEntry(previous, account, user);
@@ -163,6 +163,31 @@ public sealed class SavingsService(Database db, TimeProvider clock, Partnerships
         if (account.Deleted || account.Version != version) throw new ApiError("conflict", 409);
         account.Deleted = true;
         account.Version++;
+        await db.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+    }
+
+    public async Task DeleteEntry(User user, Guid id, Guid entryId, CancellationToken ct)
+    {
+        var (locked, connection) = await partnerships.LockConnection(user, ct);
+        await using var transaction = locked;
+        var account = await Find(user, connection?.Id, id, ct);
+        var entry = await db.SavingsEntries.SingleOrDefaultAsync(x => x.AccountId == id && x.Id == entryId, ct)
+            ?? throw new ApiError("not_found", 404);
+        if (entry.Deleted) return;
+
+        if (entry.Kind == "withdrawal")
+        {
+            account.Spent -= entry.Amount;
+        }
+        else
+        {
+            if (entry.Amount > account.Added - account.Spent)
+                throw new ApiError("savings_entry_used");
+            account.Added -= entry.Amount;
+        }
+        account.Version++;
+        entry.Deleted = true;
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }

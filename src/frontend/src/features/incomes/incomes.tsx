@@ -68,6 +68,7 @@ export default function Incomes({
   onOpenCategory,
   onManageCategories,
   onBackToCategories,
+  onSuccess,
 }: {
   profile: Profile;
   lang: Language;
@@ -83,6 +84,7 @@ export default function Incomes({
   onOpenCategory?: (category: Item) => void;
   onManageCategories?: () => void;
   onBackToCategories?: () => void;
+  onSuccess: (message: string) => void;
 }) {
   const [catalog, setCatalog] = useState<Catalog>();
   const [page, setPage] = useState<z.infer<typeof incomePageSchema>>();
@@ -101,7 +103,6 @@ export default function Incomes({
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<Pending>();
   const [fault, setFault] = useState("");
-  const [notice, setNotice] = useState("");
   const [editor, setEditor] = useState<Income | "new">();
   const [openCategoryEditor, setCategoryEditor] = useState<Item | "new">();
   // The Categories header "+" opens a new-category editor through `createCategory`.
@@ -222,7 +223,6 @@ export default function Incomes({
     activeMutation.current = true;
     setBusy(true);
     setFault("");
-    setNotice("");
     setPending(operation);
     sessionStorage.setItem(storageKey, JSON.stringify(operation));
     let committed = false;
@@ -237,7 +237,7 @@ export default function Incomes({
       sessionStorage.removeItem(storageKey);
       setPending(undefined);
       setEditor(undefined);
-      setNotice(
+      onSuccess(
         operation.resource === "incomes"
           ? operation.method === "DELETE"
             ? t.incomeDeleted
@@ -301,7 +301,6 @@ export default function Incomes({
       ];
   function showReport(next: boolean) {
     moveReportFocus.current = true;
-    setNotice("");
     setReportsView(next);
   }
   function changeFilters(next: typeof filters) {
@@ -340,7 +339,6 @@ export default function Incomes({
               onClick={() => {
                 if (scope === owner) return;
                 setPage(undefined);
-                setNotice("");
                 setIncomeScope(owner);
                 changeFilters({ ...filters, page: 0 });
               }}
@@ -350,12 +348,9 @@ export default function Incomes({
           ))}
         </div>
       )}
-      {(fault || notice) && (
-        <p
-          className={fault ? "feedback error" : "feedback success"}
-          role={fault ? "alert" : "status"}
-        >
-          {fault || notice}
+      {fault && (
+        <p className="feedback error" role="alert">
+          {fault}
         </p>
       )}
       {pending && (

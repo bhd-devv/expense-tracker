@@ -149,7 +149,9 @@ export function DayRows({
               {row.tile}
             </span>
             <span className="row-text">
-              <span className="row-title">{row.title}</span>
+              <span className="row-title" title={row.title}>
+                {row.title}
+              </span>
               {row.meta && <span className="row-meta">{row.meta}</span>}
             </span>
             <span className="row-amount" data-tone={row.tone}>

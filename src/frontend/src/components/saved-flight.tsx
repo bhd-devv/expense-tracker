@@ -1,10 +1,10 @@
 "use client";
 
-import { useId, useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 
 // A gentle wave across the top of the screen, from off-screen left to off-screen right.
 const route = "M-30 46C30 14 80 14 130 38S230 70 285 36 370 12 430 30";
-const duration = 1500;
+const duration = 3000;
 
 const ease = (t: number) =>
   t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
@@ -14,13 +14,7 @@ const ease = (t: number) =>
  * top of the screen along a wavy dotted trail, then the whole thing fades.
  * Screen readers hear the label instead. Remount (change `key`) to fly again.
  */
-export default function SavedFlight({
-  label,
-  onDone,
-}: {
-  label: string;
-  onDone: () => void;
-}) {
+function SavedFlight({ label, onDone }: { label: string; onDone: () => void }) {
   const mask = `flight-${useId().replace(/[^a-zA-Z0-9-]/g, "")}`;
   const path = useRef<SVGPathElement>(null);
   const reveal = useRef<SVGPathElement>(null);
@@ -100,4 +94,22 @@ export default function SavedFlight({
       </svg>
     </div>
   );
+}
+
+export function useSavedFlight() {
+  const [flight, setFlight] = useState<{ id: number; label: string }>();
+  const showFlight = (label: string) =>
+    setFlight((current) => ({ id: (current?.id ?? 0) + 1, label }));
+  return {
+    showFlight,
+    flight: flight && (
+      <SavedFlight
+        key={flight.id}
+        label={flight.label}
+        onDone={() =>
+          setFlight((current) => (current === flight ? undefined : current))
+        }
+      />
+    ),
+  };
 }

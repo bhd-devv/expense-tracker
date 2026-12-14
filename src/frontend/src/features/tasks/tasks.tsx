@@ -7,6 +7,7 @@ import {
   useState,
   type CSSProperties,
 } from "react";
+import { useSavedFlight } from "@/components/saved-flight";
 import { flushSync } from "react-dom";
 import {
   Check,
@@ -203,15 +204,12 @@ function TaskBoard({
   const [date, setDate] = useState("");
   const [tab, setTab] = useState<Tab>(initialTab);
   const [installOpen, setInstallOpen] = useState(false);
-  const [settingsFeedback, setSettingsFeedback] = useState<{
-    kind: "error" | "success";
-    message: string;
-  }>();
+  const [settingsError, setSettingsError] = useState("");
   const view = tab === "all" ? "all" : "day";
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [fault, setFault] = useState("");
-  const [notice, setNotice] = useState("");
+  const { flight, showFlight } = useSavedFlight();
   const [editor, setEditor] = useState<Editor>();
   // The checkmark answers at once; the list catches up when the server confirms.
   const [optimistic, setOptimistic] = useState<{
@@ -364,12 +362,11 @@ function TaskBoard({
     setBusy(true);
     setPending(operation);
     setFault("");
-    setNotice("");
     try {
       await submitTask(operation);
       sessionStorage.removeItem(storageKey);
       setPending(undefined);
-      setNotice(t.updated);
+      showFlight(t.updated);
       if (operation.kind !== "complete") closeEditor();
     } catch (error) {
       const rejected =
@@ -394,7 +391,7 @@ function TaskBoard({
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
-    setSettingsFeedback(undefined);
+    setSettingsError("");
     try {
       await operation();
     } catch (error) {
@@ -405,10 +402,7 @@ function TaskBoard({
         409: common.conflict,
         429: common.rateLimit,
       };
-      setSettingsFeedback({
-        kind: "error",
-        message: messages[status] ?? common.connection,
-      });
+      setSettingsError(messages[status] ?? common.connection);
     } finally {
       busyRef.current = false;
       setBusy(false);
@@ -429,7 +423,6 @@ function TaskBoard({
       setLoading(true);
       setDate(next);
     }
-    setNotice("");
   }
   function refresh() {
     if (busyRef.current) return;
@@ -577,8 +570,7 @@ function TaskBoard({
     if (next === tab) return;
     if (tab === "settings") applyTheme(profile.theme);
     setTab(next);
-    setNotice("");
-    setSettingsFeedback(undefined);
+    setSettingsError("");
     try {
       if (location.pathname !== tabPath[next])
         history.replaceState(history.state, "", tabPath[next]);
@@ -589,6 +581,7 @@ function TaskBoard({
   const slot = tabs.findIndex(({ key }) => key === tab);
   return (
     <>
+      {flight}
       {tab === "statistics" ? (
         <TaskStatistics lang={lang} />
       ) : tab === "settings" ? (
@@ -604,12 +597,9 @@ function TaskBoard({
               />
             )}
           </header>
-          {settingsFeedback && (
-            <p
-              className={`feedback ${settingsFeedback.kind}`}
-              role={settingsFeedback.kind === "error" ? "alert" : "status"}
-            >
-              {settingsFeedback.message}
+          {settingsError && (
+            <p className="feedback error" role="alert">
+              {settingsError}
             </p>
           )}
           <Preferences
@@ -632,10 +622,7 @@ function TaskBoard({
                   setLoading(true);
                 }
                 onProfile(updated);
-                setSettingsFeedback({
-                  kind: "success",
-                  message: dictionaries[language(updated.language)].updated,
-                });
+                showFlight(dictionaries[language(updated.language)].updated);
               })
             }
             logout={() =>
@@ -866,12 +853,11 @@ function TaskBoard({
                 )
               ) : null}
             </div>
-            <div
-              role="status"
-              className={`tasks-save-status${notice || busy ? " is-visible" : ""}`}
-            >
-              {busy ? t.saving : notice}
-            </div>
+            {busy && (
+              <div role="status" className="tasks-save-status">
+                {t.saving}
+              </div>
+            )}
           </section>
         </main>
       )}

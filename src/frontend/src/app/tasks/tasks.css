@@ -695,7 +695,7 @@
   text-decoration-color: var(--task-control);
 }
 
-.tasks-save-status.is-visible {
+.tasks-save-status {
   border-top: 1px solid var(--task-border);
   padding: 4px 12px;
   color: var(--task-muted);
@@ -1565,15 +1565,6 @@
 /* Status lines. */
 .tasks-feedback {
   animation: rise 520ms var(--ease-fluid) both;
-}
-.tasks-save-status {
-  transition:
-    opacity 320ms var(--ease-out),
-    transform 420ms var(--ease-fluid);
-}
-.tasks-save-status:not(.is-visible) {
-  opacity: 0;
-  transform: translateY(4px);
 }
 
 /* Switching between details, delete and back swaps content in place. */

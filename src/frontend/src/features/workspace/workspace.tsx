@@ -67,7 +67,7 @@ import Incomes from "@/features/incomes/incomes";
 import BackButton from "@/components/back-button";
 import AddButton from "@/components/add-button";
 import CategoryReport from "@/features/reports/category-report";
-import SavedFlight from "@/components/saved-flight";
+import { useSavedFlight } from "@/components/saved-flight";
 import { expenseViewSchema } from "@/features/expense-sharing/api";
 import {
   categoryScopes,
@@ -149,9 +149,7 @@ export default function Workspace() {
   const [sharingRevision, setSharingRevision] = useState(0);
   const [creatingCategory, setCreatingCategory] = useState(false);
   const [sharingOpen, setSharingOpen] = useState(false);
-  const [notice, setNotice] = useState("");
-  // Each save flies a paper plane instead of a "saved" banner.
-  const [flight, setFlight] = useState(0);
+  const { flight, showFlight } = useSavedFlight();
   const [fault, setFault] = useState("");
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState("");
@@ -364,7 +362,6 @@ export default function Workspace() {
     reportError: (message: string) => void = setFault,
   ) {
     setFault("");
-    setNotice("");
     setBusy(true);
     try {
       await fn();
@@ -384,13 +381,12 @@ export default function Workspace() {
           : "mine",
     );
     setFault("");
-    setNotice("");
     setFilters({ from: "", to: "", categoryId: category.id, page: 0 });
     setTab("expenses");
   }
   function showDraft(draft: Draft) {
     if (draft.status === "saved") {
-      setFlight((value) => value + 1);
+      showFlight(t.saved);
       sessionStorage.removeItem("lime-draft");
       setRecoverId("");
       return;
@@ -474,7 +470,7 @@ export default function Workspace() {
         setRecoverId("");
       }
       setEditor(undefined);
-      setFlight((value) => value + 1);
+      showFlight(t.saved);
       await load();
     });
   }
@@ -699,26 +695,14 @@ export default function Workspace() {
               </div>
             </section>
           )}
-        {flight > 0 && (
-          <SavedFlight
-            key={flight}
-            label={t.saved}
-            onDone={() => setFlight(0)}
-          />
-        )}
-        {(fault || notice) && (
-          <div
-            className={fault ? "feedback error" : "feedback success"}
-            role={fault ? "alert" : "status"}
-          >
-            {fault || notice}
+        {flight}
+        {fault && (
+          <div className="feedback error" role="alert">
+            {fault}
             <button
               className="icon-button"
               aria-label={t.close}
-              onClick={() => {
-                setFault("");
-                setNotice("");
-              }}
+              onClick={() => setFault("")}
             >
               <X size={16} />
             </button>
@@ -790,6 +774,7 @@ export default function Workspace() {
             {tab === "incomes" && (
               <Incomes
                 key={`${month}|${sharingRevision}|${selectedIncomeCategory?.id ?? ""}`}
+                onSuccess={showFlight}
                 profile={profile}
                 lang={lang}
                 t={t}
@@ -811,6 +796,7 @@ export default function Workspace() {
             )}
             {tab === "savings" && (
               <Savings
+                onSuccess={showFlight}
                 profile={profile}
                 lang={lang}
                 t={t}
@@ -1052,6 +1038,7 @@ export default function Workspace() {
                 {categoryKind === "income" ? (
                   <Incomes
                     key={`${sharingRevision}|${data.connectionId ?? ""}`}
+                    onSuccess={showFlight}
                     profile={profile}
                     lang={lang}
                     t={t}
@@ -1080,7 +1067,7 @@ export default function Workspace() {
                     busy={busy}
                     onOpen={openCategoryExpenses}
                     onCategoryChanged={(event) =>
-                      setNotice(
+                      showFlight(
                         event === "archived"
                           ? t.categoryArchived
                           : event === "restored"
@@ -1189,7 +1176,7 @@ export default function Workspace() {
                       "DELETE",
                     );
                     setEditor(undefined);
-                    setNotice(t.deleted);
+                    showFlight(t.deleted);
                     await load();
                   });
                 }

@@ -774,9 +774,10 @@ fieldset {
   left: 50%;
   z-index: 30;
   width: min(100vw, 520px);
+  overflow: hidden;
   transform: translateX(-50%);
   pointer-events: none;
-  animation: flight-fade 1.9s linear both;
+  animation: flight-fade 3.8s linear both;
 }
 .saved-flight svg {
   display: block;
@@ -814,9 +815,6 @@ fieldset {
   to {
     opacity: 0;
   }
-}
-.feedback.success {
-  background: var(--accent-soft);
 }
 .feedback.error {
   background: var(--danger-soft);
@@ -1396,14 +1394,12 @@ button.row:disabled {
   min-width: 0;
 }
 .row-title {
-  display: -webkit-box;
   overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  font-size: 1rem;
-  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.875rem;
+  font-weight: 400;
   line-height: 1.35;
-  overflow-wrap: anywhere;
 }
 .row-meta {
   display: flex;
@@ -1424,6 +1420,9 @@ button.row:disabled {
 }
 .row-amount[data-tone="income"] {
   color: var(--income);
+}
+.savings-entry-description {
+  overflow-wrap: anywhere;
 }
 .owner {
   padding: 0 6px;
@@ -2210,10 +2209,6 @@ html:has(.modal-dialog[open]) {
 .editor-dialog-wide .day-rows li + li::before {
   inset-inline: 60px 8px;
   pointer-events: none;
-}
-.editor-dialog-wide .row-title {
-  display: block;
-  white-space: pre-wrap;
 }
 .editor-dialog-wide .row-meta {
   flex-wrap: wrap;
@@ -3069,7 +3064,7 @@ input[type="checkbox"][role="switch"]:checked:active::before {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
+  *:not(.saved-flight),
   *::before,
   *::after,
   *::backdrop,
@@ -3078,6 +3073,9 @@ input[type="checkbox"][role="switch"]:checked:active::before {
   ::view-transition-new(*) {
     animation: none !important;
     transition: none !important;
+  }
+  .saved-flight {
+    animation-timing-function: steps(1, end);
   }
 }
 @media (forced-colors: active) {

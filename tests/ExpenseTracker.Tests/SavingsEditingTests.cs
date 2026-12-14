@@ -66,7 +66,7 @@ public sealed partial class PostgresTests
         Assert.Null(after.Account.Icon);
         Assert.Null(after.Account.BalanceLimit);
         Assert.Equal(current.Account.Balance, after.Account.Balance);
-        Assert.Equal(current.Items, after.Items);
+        Assert.Equal(Assert.Single(current.Items) with { IsPartner = true }, Assert.Single(after.Items));
         Assert.Equal(after.Account, Assert.Single((await partner.GetFromJsonAsync<SavingsAccountsDto>("/api/savings"))!.Items));
     }
 }

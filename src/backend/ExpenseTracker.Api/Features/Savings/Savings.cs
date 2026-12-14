@@ -12,7 +12,7 @@ public sealed record SavingsEntryRequest(Guid RequestId, string Kind, string Amo
 public sealed record SavingsAccountDto(Guid Id, string Name, string Currency, string Balance, string Added, string Spent, int Version,
     string? Icon, string? BalanceLimit);
 public sealed record SavingsAccountsDto(IReadOnlyList<SavingsAccountDto> Items, Guid? ConnectionId);
-public sealed record SavingsEntryDto(Guid Id, string Kind, string Amount, DateOnly Date, string Description);
+public sealed record SavingsEntryDto(Guid Id, string Kind, string Amount, DateOnly Date, string Description, bool? IsPartner = null);
 public sealed record SavingsEntryPage(SavingsAccountDto Account, IReadOnlyList<SavingsEntryDto> Items, int Page, bool HasMore);
 
 public sealed class SavingsService(Database db, TimeProvider clock, Partnerships partnerships)
@@ -47,7 +47,7 @@ public sealed class SavingsService(Database db, TimeProvider clock, Partnerships
             .OrderByDescending(x => x.Date).ThenByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
             .Skip(page * 20).Take(21).ToArrayAsync(ct);
         await transaction.CommitAsync(ct);
-        return new(View(account, user), entries.Take(20).Select(ViewEntry).ToArray(), page, entries.Length > 20);
+        return new(View(account, user), entries.Take(20).Select(entry => ViewEntry(entry, account, user)).ToArray(), page, entries.Length > 20);
     }
 
     public async Task<SavingsAccountDto> Create(User user, CreateSavingsRequest input, CancellationToken ct)
@@ -112,9 +112,9 @@ public sealed class SavingsService(Database db, TimeProvider clock, Partnerships
         await using var transaction = locked;
         var account = await Find(user, connection?.Id, id, ct);
         var amount = Rules.Amount(input.Amount, DisplayCurrency(account, user));
-        if (input.Kind is not ("deposit" or "withdrawal")) throw new ApiError("invalid_savings_kind");
+        if (input.Kind is not ("deposit" or "withdrawal" or "return")) throw new ApiError("invalid_savings_kind");
         if (input.Date == DateOnly.MinValue) throw new ApiError("invalid_date");
-        var description = input.Description.Trim();
+        var description = input.Description?.Trim() ?? "";
         if (description.Length > 500) throw new ApiError("invalid_text");
         var previous = await db.SavingsEntries.SingleOrDefaultAsync(x => x.Id == input.RequestId, ct);
         if (previous is not null)
@@ -122,14 +122,19 @@ public sealed class SavingsService(Database db, TimeProvider clock, Partnerships
             if (previous.UserId != user.Id || previous.AccountId != id || previous.Kind != input.Kind
                 || previous.Amount != amount || previous.Date != input.Date || previous.Description != description)
                 throw new ApiError("conflict", 409);
-            return ViewEntry(previous);
+            return ViewEntry(previous, account, user);
         }
-        if (input.Kind == "withdrawal" && amount > account.Added - account.Spent)
-            throw new ApiError("insufficient_savings");
+        var isWithdrawal = input.Kind == "withdrawal";
+        if (isWithdrawal)
+        {
+            if (account.ConnectionId is not null && description.Length == 0)
+                throw new ApiError("savings_withdrawal_title_required");
+            if (amount > account.Added - account.Spent) throw new ApiError("insufficient_savings");
+        }
         const decimal maxTotal = 999999999999999999999999m;
-        if ((input.Kind == "deposit" ? account.Added : account.Spent) > maxTotal - amount)
+        if ((isWithdrawal ? account.Spent : account.Added) > maxTotal - amount)
             throw new ApiError("savings_total_limit");
-        if (input.Kind == "deposit") account.Added += amount; else account.Spent += amount;
+        if (isWithdrawal) account.Spent += amount; else account.Added += amount;
         account.Version++;
         var entry = new SavingsEntry
         {
@@ -145,7 +150,7 @@ public sealed class SavingsService(Database db, TimeProvider clock, Partnerships
         db.Add(entry);
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return ViewEntry(entry);
+        return ViewEntry(entry, account, user);
     }
 
     public async Task Delete(User user, Guid id, int version, CancellationToken ct)
@@ -168,5 +173,7 @@ public sealed class SavingsService(Database db, TimeProvider clock, Partnerships
     private static SavingsAccountDto View(SavingsAccount account, User user) => new(account.Id, account.Name, DisplayCurrency(account, user),
         Rules.Money(account.Added - account.Spent), Rules.Money(account.Added), Rules.Money(account.Spent), account.Version,
         account.Icon, account.BalanceLimit is { } limit ? Rules.Money(limit) : null);
-    private static SavingsEntryDto ViewEntry(SavingsEntry entry) => new(entry.Id, entry.Kind, Rules.Money(entry.Amount), entry.Date, entry.Description);
+    private static SavingsEntryDto ViewEntry(SavingsEntry entry, SavingsAccount account, User user) =>
+        new(entry.Id, entry.Kind, Rules.Money(entry.Amount), entry.Date, entry.Description,
+            account.ConnectionId is not null ? entry.UserId != user.Id : null);
 }

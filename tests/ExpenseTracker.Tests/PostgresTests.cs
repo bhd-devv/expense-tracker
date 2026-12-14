@@ -123,7 +123,7 @@ public sealed partial class PostgresTests
         (await browser.PostAsJsonAsync(path, input)).EnsureSuccessStatusCode();
         var partnerPage = await partner.GetFromJsonAsync<SavingsEntryPage>(secondSessionPath) ?? throw new InvalidOperationException();
         Assert.Equal(current.Account, partnerPage.Account);
-        Assert.Equal(current.Items, partnerPage.Items);
+        Assert.Equal(current.Items.Select(entry => entry with { IsPartner = !entry.IsPartner }), partnerPage.Items);
         var profile = await browser.GetFromJsonAsync<ProfileDto>("/api/profile") ?? throw new InvalidOperationException();
         (await browser.PutAsJsonAsync("/api/profile", new PreferencesRequest(profile.Language, profile.Theme,
             profile.TimeZone, "EUR", profile.AiConsent, profile.Version))).EnsureSuccessStatusCode();

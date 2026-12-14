@@ -3,7 +3,10 @@
 import { useState } from "react";
 import EditorDialog from "@/components/editor-dialog";
 import { itemSchema, request, type Item } from "@/lib/api";
+import { scaled, unscaled } from "@/lib/decimal";
 import { categoryName, money, type Copy, type Language } from "@/lib/i18n";
+
+type Limit = NonNullable<Item["limit"]>;
 
 export function CategoryLimitProgress({
   item,
@@ -14,9 +17,73 @@ export function CategoryLimitProgress({
   lang: Language;
   t: Copy;
 }) {
-  const limit = item.limit;
-  if (!limit) return null;
+  if (!item.limit) return null;
 
+  return (
+    <div className="category-limit">
+      <LimitProgress
+        limit={item.limit}
+        title={t.monthlyLimit}
+        label={`${t.monthlyLimit}: ${categoryName(item, t)}`}
+        lang={lang}
+        t={t}
+      />
+    </div>
+  );
+}
+
+export function CategoryLimitsSummary({
+  items,
+  lang,
+  t,
+}: {
+  items: Item[];
+  lang: Language;
+  t: Copy;
+}) {
+  let firstLimit: Limit | undefined;
+  let amount = 0n;
+  let spent = 0n;
+  for (const { limit } of items) {
+    if (!limit) continue;
+    firstLimit ??= limit;
+    amount += scaled(limit.amount);
+    spent += scaled(limit.spent);
+  }
+  if (!firstLimit || amount <= 0n) return null;
+
+  const usedPercent = Number((spent * 1000n + amount / 2n) / amount) / 10;
+  return (
+    <div className="category-limits-summary">
+      <LimitProgress
+        limit={{
+          ...firstLimit,
+          amount: unscaled(amount),
+          spent: unscaled(spent),
+          usedPercent,
+          exceeded: spent > amount,
+        }}
+        title={t.totalMonthlyLimit}
+        lang={lang}
+        t={t}
+      />
+    </div>
+  );
+}
+
+function LimitProgress({
+  limit,
+  title,
+  label = title,
+  lang,
+  t,
+}: {
+  limit: Limit;
+  title: string;
+  label?: string;
+  lang: Language;
+  t: Copy;
+}) {
   const percent = new Intl.NumberFormat(lang, {
     maximumFractionDigits: 1,
   }).format(limit.usedPercent);
@@ -26,27 +93,25 @@ export function CategoryLimitProgress({
     new Date(limit.from + "T12:00:00"),
   );
   return (
-    <div className="category-limit">
+    <div
+      className={`category-limit-progress${limit.exceeded ? " over-limit" : ""}`}
+    >
       <span className="category-limit-heading">
-        {t.monthlyLimit}, {month}
+        {title}, {month}
       </span>
-      <div
-        className={`category-limit-progress ${limit.exceeded ? "over-limit" : ""}`}
-      >
-        <div className="category-limit-values">
-          <span>
-            {spent} / {amount}
-          </span>
-          <strong>{percent}%</strong>
-        </div>
-        <progress
-          max={100}
-          value={Math.min(100, limit.usedPercent)}
-          aria-label={`${t.monthlyLimit}: ${categoryName(item, t)}`}
-          aria-valuetext={`${t.limitUsed} ${percent}%. ${spent} / ${amount}`}
-        />
-        {limit.exceeded && <p className="danger">{t.limitExceeded}</p>}
+      <div className="category-limit-values">
+        <span>
+          {spent} / {amount}
+        </span>
+        <strong>{percent}%</strong>
       </div>
+      <progress
+        max={100}
+        value={Math.min(100, limit.usedPercent)}
+        aria-label={label}
+        aria-valuetext={`${t.limitUsed} ${percent}%. ${spent} / ${amount}`}
+      />
+      {limit.exceeded && <p className="danger">{t.limitExceeded}</p>}
     </div>
   );
 }

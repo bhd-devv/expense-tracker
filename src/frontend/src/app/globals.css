@@ -1855,12 +1855,22 @@ button.catalog-name.category-open {
   color: var(--muted);
 }
 .category-limit {
-  display: grid;
-  gap: 6px;
   margin: 2px 8px 0 52px;
 }
 .category-expenses > .category-limit {
   margin: 0 0 16px;
+}
+.category-limits-summary {
+  padding: 12px 16px 14px;
+  border-bottom: 1px solid var(--border);
+}
+.category-limits-summary .category-limit-heading {
+  color: var(--text);
+  font-weight: 600;
+}
+.category-limits-summary .category-limit-values {
+  font-size: 0.9375rem;
+  overflow-wrap: anywhere;
 }
 .category-limit-heading {
   color: var(--muted);
@@ -2373,11 +2383,14 @@ html:has(.modal-dialog[open]) {
   flex: 1 1 0;
   display: grid;
   place-items: center;
-  min-height: 40px;
-  padding: 6px 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 4px;
   border-radius: 10px;
   color: var(--secondary-text);
   font-size: 0.9375rem;
+  text-align: center;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 .savings-kind input {

@@ -60,6 +60,7 @@ import { EntryCategory, EntryDate } from "@/features/finance/entry-fields";
 import IconPicker from "@/features/categories/icon-picker";
 import CategoryLimitEditor, {
   CategoryLimitProgress,
+  CategoryLimitsSummary,
 } from "@/features/categories/category-limit";
 import Savings from "@/features/savings/savings";
 import Incomes from "@/features/incomes/incomes";
@@ -1468,6 +1469,7 @@ function CatalogEditor({
   return (
     <div className="catalog-layout">
       <section className="panel">
+        <CategoryLimitsSummary items={items} lang={lang} t={t} />
         {!items.length && <p className="empty">{t.emptyCategories}</p>}
         {items.map((item) => (
           <div className="catalog-item" key={item.id}>

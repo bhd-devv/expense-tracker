@@ -7,6 +7,7 @@ import {
   ChevronRight,
   Pencil,
   Trash2,
+  Undo2,
 } from "lucide-react";
 import { z } from "zod";
 import {
@@ -15,6 +16,7 @@ import {
   nothing,
   savingsAccountSchema,
   savingsAccountsSchema,
+  savingsEntryKindSchema,
   savingsEntrySchema,
   savingsPageSchema,
   type Profile,
@@ -59,7 +61,7 @@ const pendingSchema = z.discriminatedUnion("kind", [
     accountId: z.string().uuid(),
     body: z.object({
       requestId: z.string().uuid(),
-      kind: z.enum(["deposit", "withdrawal"]),
+      kind: savingsEntryKindSchema,
       amount: z.string(),
       date: z.string(),
       description: z.string(),
@@ -67,6 +69,7 @@ const pendingSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 type Pending = z.infer<typeof pendingSchema>;
+type EntryKind = z.infer<typeof savingsEntryKindSchema>;
 
 export default function Savings({
   profile,
@@ -95,7 +98,7 @@ export default function Savings({
   const [editing, setEditing] =
     useState<z.infer<typeof savingsAccountSchema>>();
   const [name, setName] = useState("");
-  const [kind, setKind] = useState<"deposit" | "withdrawal">("deposit");
+  const [kind, setKind] = useState<EntryKind>("deposit");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(profile.today);
   const [description, setDescription] = useState("");
@@ -114,6 +117,8 @@ export default function Savings({
   function errorText(error: unknown) {
     if (!(error instanceof ApiError)) return t.connection;
     if (error.code === "insufficient_savings") return t.insufficientSavings;
+    if (error.code === "savings_withdrawal_title_required")
+      return t.savingsWithdrawalTitleRequired;
     if (error.code === "savings_limit") return t.savingsLimit;
     if (error.code === "unknown") return t.savingsUnknown;
     if (error.status === 429) return t.rateLimit;
@@ -303,6 +308,21 @@ export default function Savings({
   const limit = account?.balanceLimit;
   const limitExceeded =
     !!limit && !!account && scaled(account.balance) > scaled(limit);
+  const needsWithdrawalTitle =
+    !!accounts?.connectionId && kind === "withdrawal";
+  const entryKinds = {
+    deposit: { action: t.deposit, label: t.depositRecord, Icon: ArrowDownLeft },
+    withdrawal: {
+      action: t.withdrawal,
+      label: t.withdrawalRecord,
+      Icon: ArrowUpRight,
+    },
+    return: {
+      action: t.savingsReturn,
+      label: t.savingsReturnRecord,
+      Icon: Undo2,
+    },
+  };
   return (
     <section className="savings-page" aria-label={t.savings}>
       <div className="page-heading">
@@ -552,6 +572,11 @@ export default function Savings({
               className="panel savings-form"
               onSubmit={(event) => {
                 event.preventDefault();
+                const title = description.trim();
+                if (needsWithdrawalTitle && !title) {
+                  setFault(t.savingsWithdrawalTitleRequired);
+                  return;
+                }
                 void save({
                   kind: "entry",
                   accountId: selected,
@@ -560,32 +585,28 @@ export default function Savings({
                     kind,
                     amount: amount.replace(",", "."),
                     date,
-                    description,
+                    description: title,
                   },
                 });
               }}
             >
               <fieldset disabled={locked}>
-                <legend className="sr-only">{t.savingsHistory}</legend>
-                <div className="savings-kind">
-                  <label>
-                    <input
-                      type="radio"
-                      name="savings-kind"
-                      checked={kind === "deposit"}
-                      onChange={() => setKind("deposit")}
-                    />
-                    {t.deposit}
-                  </label>
-                  <label>
-                    <input
-                      type="radio"
-                      name="savings-kind"
-                      checked={kind === "withdrawal"}
-                      onChange={() => setKind("withdrawal")}
-                    />
-                    {t.withdrawal}
-                  </label>
+                <div
+                  className="savings-kind"
+                  role="radiogroup"
+                  aria-label={t.savingsEntryKind}
+                >
+                  {savingsEntryKindSchema.options.map((option) => (
+                    <label key={option}>
+                      <input
+                        type="radio"
+                        name="savings-kind"
+                        checked={kind === option}
+                        onChange={() => setKind(option)}
+                      />
+                      {entryKinds[option].action}
+                    </label>
+                  ))}
                 </div>
                 <label>
                   {t.amount} · {account.currency}
@@ -609,9 +630,12 @@ export default function Savings({
                   onChange={setDate}
                 />
                 <label>
-                  {t.savingsNote}
+                  {needsWithdrawalTitle
+                    ? t.savingsWithdrawalTitle
+                    : t.savingsNote}
                   <input
                     maxLength={500}
+                    required={needsWithdrawalTitle}
                     value={description}
                     onChange={(event) => setDescription(event.target.value)}
                   />
@@ -627,31 +651,36 @@ export default function Savings({
                 <>
                   {history.items.length ? (
                     <DayList
-                      rows={history.items.map((entry) => ({
-                        id: entry.id,
-                        date: entry.date,
-                        title:
-                          entry.description ||
-                          (entry.kind === "deposit"
-                            ? t.depositRecord
-                            : t.withdrawalRecord),
-                        meta: entry.description
-                          ? entry.kind === "deposit"
-                            ? t.depositRecord
-                            : t.withdrawalRecord
-                          : undefined,
-                        amount: entry.amount,
-                        currency: account.currency,
-                        sign: entry.kind === "deposit" ? "+" : "−",
-                        tone:
-                          entry.kind === "deposit" ? "income" : "withdrawal",
-                        tile:
-                          entry.kind === "deposit" ? (
-                            <ArrowDownLeft />
-                          ) : (
-                            <ArrowUpRight />
+                      rows={history.items.map((entry) => {
+                        const { label, Icon } = entryKinds[entry.kind];
+                        const withdrawal = entry.kind === "withdrawal";
+                        return {
+                          id: entry.id,
+                          date: entry.date,
+                          title: entry.description || label,
+                          meta: (entry.description ||
+                            entry.isPartner != null) && (
+                            <>
+                              {entry.description && label}
+                              {entry.isPartner != null && (
+                                <span
+                                  className="owner"
+                                  data-partner={entry.isPartner || undefined}
+                                >
+                                  {entry.isPartner
+                                    ? t.savingsAuthorPartner
+                                    : t.savingsAuthorMe}
+                                </span>
+                              )}
+                            </>
                           ),
-                      }))}
+                          amount: entry.amount,
+                          currency: account.currency,
+                          sign: withdrawal ? "−" : "+",
+                          tone: withdrawal ? "withdrawal" : "income",
+                          tile: <Icon />,
+                        };
+                      })}
                       today={profile.today}
                       lang={lang}
                       t={t}

@@ -4066,6 +4066,12 @@
           },
           "description": {
             "type": "string"
+          },
+          "isPartner": {
+            "type": [
+              "null",
+              "boolean"
+            ]
           }
         }
       },

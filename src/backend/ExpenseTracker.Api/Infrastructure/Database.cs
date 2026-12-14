@@ -392,7 +392,7 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
             entity.ToTable(t =>
             {
                 t.HasCheckConstraint("positive_savings_amount", "\"Amount\" > 0");
-                t.HasCheckConstraint("valid_savings_kind", "\"Kind\" IN ('deposit', 'withdrawal')");
+                t.HasCheckConstraint("valid_savings_kind", "\"Kind\" IN ('deposit', 'withdrawal', 'return')");
             });
         });
     }

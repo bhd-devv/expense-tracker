@@ -3,6 +3,8 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 117 — [Зняття й повернення в журналі накопичень](../.agents/changelog/117-savings-withdrawals-and-returns.md)
+- 116 — [Підсумок місячних лімітів категорій](../.agents/changelog/116-category-limits-summary.md)
 - 115 — [Рух коштів: лише назви, без підсумку й списку](../.agents/changelog/115-cash-flow-names-only.md)
 - 114 — [Сесії: 7 діб без активності, 60 діб від входу](../.agents/changelog/114-session-lifetime-week-idle.md)
 - 113 — [Збережена витрата: літачок замість банера](../.agents/changelog/113-saved-expense-plane.md)

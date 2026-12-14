@@ -2970,6 +2970,7 @@ export interface components {
       /** Format: date */
       date: string;
       description: string;
+      isPartner?: null | boolean;
     };
     SavingsEntryPage: {
       account: components["schemas"]["SavingsAccountDto"];

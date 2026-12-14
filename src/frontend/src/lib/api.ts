@@ -81,23 +81,25 @@ export const savingsAccountsSchema: z.ZodType<
   items: z.array(savingsAccountSchema),
   connectionId: id.nullable(),
 });
-export const savingsEntrySchema: z.ZodType<
-  components["schemas"]["SavingsEntryDto"]
-> = z.object({
+export const savingsEntryKindSchema = z.enum([
+  "deposit",
+  "withdrawal",
+  "return",
+]);
+export const savingsEntrySchema = z.object({
   id,
-  kind: z.enum(["deposit", "withdrawal"]),
+  kind: savingsEntryKindSchema,
   amount: z.string(),
   date: z.string(),
   description: z.string(),
-});
-export const savingsPageSchema: z.ZodType<
-  components["schemas"]["SavingsEntryPage"]
-> = z.object({
+  isPartner: z.boolean().nullish(),
+}) satisfies z.ZodType<components["schemas"]["SavingsEntryDto"]>;
+export const savingsPageSchema = z.object({
   account: savingsAccountSchema,
   items: z.array(savingsEntrySchema),
   page: z.number().int(),
   hasMore: z.boolean(),
-});
+}) satisfies z.ZodType<components["schemas"]["SavingsEntryPage"]>;
 export const expenseSchema: z.ZodType<components["schemas"]["ExpenseDto"]> =
   z.object({
     id,

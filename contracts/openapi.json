@@ -4009,7 +4009,8 @@
           "spent",
           "version",
           "icon",
-          "balanceLimit"
+          "balanceLimit",
+          "debt"
         ],
         "type": "object",
         "properties": {
@@ -4047,6 +4048,9 @@
               "null",
               "string"
             ]
+          },
+          "debt": {
+            "type": "string"
           }
         }
       },

@@ -2350,6 +2350,20 @@ html:has(.modal-dialog[open]) {
 .savings-summary .quiet {
   margin-inline-end: -10px;
 }
+.savings-debt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+}
+.savings-debt dd {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
 .savings-form {
   display: grid;
   gap: 12px;
@@ -2367,6 +2381,11 @@ html:has(.modal-dialog[open]) {
   gap: 8px;
 }
 .savings-kind {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(16px, 5vw, 32px);
+}
+.savings-kind-group {
   display: flex;
   gap: 4px;
   padding: 4px;
@@ -2383,9 +2402,6 @@ html:has(.modal-dialog[open]) {
   padding: 6px 4px;
   border-radius: 10px;
   color: var(--secondary-text);
-  font-size: 0.9375rem;
-  text-align: center;
-  overflow-wrap: anywhere;
   cursor: pointer;
 }
 .savings-kind input {
@@ -2395,7 +2411,6 @@ html:has(.modal-dialog[open]) {
 .savings-kind label:has(input:checked) {
   background: var(--panel);
   color: var(--text);
-  font-weight: 600;
   box-shadow: 0 1px 2px #1a1f161f;
 }
 .savings-kind label:has(input:focus-visible) {

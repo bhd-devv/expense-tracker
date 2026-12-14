@@ -3,6 +3,7 @@
 Цей файл генерується командою `python3 scripts/check_docs.py --write-index`.
 Детальні записи зберігаються в `.agents/changelog/`.
 
+- 119 — [Позики з накопичень і підсумки з журналу](../.agents/changelog/119-savings-borrowing-and-journal-totals.md)
 - 118 — [Видалення операцій накопичень і підтвердження літачком](../.agents/changelog/118-savings-entry-deletion-and-flights.md)
 - 117 — [Зняття й повернення в журналі накопичень](../.agents/changelog/117-savings-withdrawals-and-returns.md)
 - 116 — [Підсумок місячних лімітів категорій](../.agents/changelog/116-category-limits-summary.md)

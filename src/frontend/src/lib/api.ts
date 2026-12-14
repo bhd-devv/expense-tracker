@@ -71,6 +71,7 @@ export const savingsAccountSchema: z.ZodType<
   balance: z.string(),
   added: z.string(),
   spent: z.string(),
+  debt: z.string().default("0"),
   version: z.number().int().default(1),
   icon: z.string().nullable().default(null),
   balanceLimit: z.string().nullable().default(null),
@@ -85,6 +86,8 @@ export const savingsEntryKindSchema = z.enum([
   "deposit",
   "withdrawal",
   "return",
+  "borrow",
+  "repayment",
 ]);
 export const savingsEntrySchema = z.object({
   id,

@@ -107,8 +107,6 @@ public sealed class SavingsAccount
     public string? Icon { get; set; }
     public decimal? BalanceLimit { get; set; }
     public string Currency { get; set; } = "UAH";
-    public decimal Added { get; set; }
-    public decimal Spent { get; set; }
     public bool Deleted { get; set; }
     public int Version { get; set; } = 1;
 }
@@ -375,13 +373,7 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
             entity.Property(x => x.BalanceLimit).HasPrecision(20, 4);
             entity.Property(x => x.Deleted).HasDefaultValue(false);
             entity.Property(x => x.Version).HasDefaultValue(1).IsConcurrencyToken();
-            entity.Property(x => x.Added).HasPrecision(28, 4);
-            entity.Property(x => x.Spent).HasPrecision(28, 4);
-            entity.ToTable(t =>
-            {
-                t.HasCheckConstraint("valid_savings_balance", "\"Added\" >= 0 AND \"Spent\" >= 0 AND \"Spent\" <= \"Added\"");
-                t.HasCheckConstraint("positive_savings_limit", "\"BalanceLimit\" > 0");
-            });
+            entity.ToTable(t => t.HasCheckConstraint("positive_savings_limit", "\"BalanceLimit\" > 0"));
         });
         model.Entity<SavingsEntry>(entity =>
         {
@@ -394,7 +386,7 @@ public sealed class Database(DbContextOptions<Database> options) : DbContext(opt
             entity.ToTable(t =>
             {
                 t.HasCheckConstraint("positive_savings_amount", "\"Amount\" > 0");
-                t.HasCheckConstraint("valid_savings_kind", "\"Kind\" IN ('deposit', 'withdrawal', 'return')");
+                t.HasCheckConstraint("valid_savings_kind", "\"Kind\" IN ('deposit', 'withdrawal', 'return', 'borrow', 'repayment')");
             });
         });
     }

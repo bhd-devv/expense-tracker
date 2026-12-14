@@ -1,3 +1,5 @@
+using ExpenseTracker.Api.Features.ExpenseSharing;
+using ExpenseTracker.Api.Features.Savings;
 using ExpenseTracker.Api.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -56,7 +58,7 @@ public sealed class ExpenseMigrationTests
                 INSERT INTO "ExpenseSharingMembers" ("UserId", "ConnectionId")
                 VALUES ({first.Id}, {connectionId}), ({partner.Id}, {connectionId});
                 INSERT INTO "SavingsAccounts" ("Id", "UserId", "Name", "Currency", "Added", "Spent", "Version", "Deleted")
-                VALUES ({accountId}, {first.Id}, 'Holiday', 'UAH', 15.50, 0, 2, false),
+                VALUES ({accountId}, {first.Id}, 'Holiday', 'UAH', 99.00, 0, 2, false),
                        ({partnerAccountId}, {partner.Id}, 'Holiday', 'UAH', 0, 0, 3, true),
                        ({unpairedAccountId}, {unpaired.Id}, 'Unpaired', 'UAH', 0, 0, 1, false);
                 INSERT INTO "SavingsEntries" ("Id", "UserId", "AccountId", "Kind", "Amount", "Date", "Description", "CreatedAt")
@@ -72,7 +74,12 @@ public sealed class ExpenseMigrationTests
             Assert.Null(accounts[unpairedAccountId].ConnectionId);
             Assert.Equal("EUR", accounts[accountId].Currency);
             Assert.Equal("USD", accounts[partnerAccountId].Currency);
-            Assert.Equal(15.50m, accounts[accountId].Added);
+            var user = await db.Users.SingleAsync(x => x.Id == first.Id);
+            var savings = new SavingsService(db, TimeProvider.System, new Partnerships(db));
+            var summary = Assert.Single((await savings.List(user, default)).Items);
+            Assert.Equal("15.5", summary.Added);
+            Assert.Equal("15.5", summary.Balance);
+            Assert.Equal("0", summary.Debt);
             Assert.True(accounts[partnerAccountId].Deleted);
             Assert.Equal(3, accounts[partnerAccountId].Version);
             var entry = await db.SavingsEntries.SingleAsync();

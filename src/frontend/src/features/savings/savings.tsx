@@ -5,7 +5,9 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   ChevronRight,
+  HandCoins,
   Pencil,
+  RotateCcw,
   Trash2,
   Undo2,
 } from "lucide-react";
@@ -77,6 +79,7 @@ const pendingSchema = z.discriminatedUnion("kind", [
 type Pending = z.infer<typeof pendingSchema>;
 type EntryKind = z.infer<typeof savingsEntryKindSchema>;
 type SavingsEntry = z.infer<typeof savingsEntrySchema>;
+type EntryAction = Exclude<EntryKind, "return">;
 
 export default function Savings({
   profile,
@@ -97,10 +100,12 @@ export default function Savings({
   const [selected, setSelected] = useState("");
   const [page, setPage] = useState(0);
   const [history, setHistory] = useState<z.infer<typeof savingsPageSchema>>();
+  const [staleAccountId, setStaleAccountId] = useState("");
   const [loading, setLoading] = useState(true);
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
   const saving = useRef(false);
+  const readGeneration = useRef(0);
   const [fault, setFault] = useState("");
   const [creating, setCreating] = useState<{ connectionId: string | null }>();
   const [editing, setEditing] =
@@ -108,7 +113,7 @@ export default function Savings({
   const [entryDetails, setEntryDetails] = useState<SavingsEntry>();
   const historyHeading = useRef<HTMLHeadingElement>(null);
   const [name, setName] = useState("");
-  const [kind, setKind] = useState<EntryKind>("deposit");
+  const [kind, setKind] = useState<EntryAction>("deposit");
   const [amount, setAmount] = useState("");
   const [date, setDate] = useState(profile.today);
   const [description, setDescription] = useState("");
@@ -130,6 +135,11 @@ export default function Savings({
     if (error.code === "savings_entry_used") return t.savingsEntryUsed;
     if (error.code === "savings_withdrawal_title_required")
       return t.savingsWithdrawalTitleRequired;
+    if (error.code === "savings_borrow_title_required")
+      return t.savingsBorrowTitleRequired;
+    if (error.code === "savings_repayment_exceeds_debt")
+      return t.savingsRepaymentExceedsDebt;
+    if (error.code === "savings_borrow_repaid") return t.savingsBorrowRepaid;
     if (error.code === "savings_limit") return t.savingsLimit;
     if (error.code === "unknown") return t.savingsUnknown;
     if (error.status === 429) return t.rateLimit;
@@ -160,12 +170,15 @@ export default function Savings({
     const refresh = (foreground = false) => {
       if (inFlight || saving.current) return;
       inFlight = true;
+      const generation = readGeneration.current;
+      const current = () => active && generation === readGeneration.current;
       if (foreground) setLoading(true);
       void load()
         .then(({ list, entries }) => {
-          if (!active || saving.current) return;
+          if (!current()) return;
           setAccounts(list);
           setHistory(entries);
+          setStaleAccountId("");
           setCreating((current) =>
             current?.connectionId === list.connectionId ? current : undefined,
           );
@@ -179,7 +192,7 @@ export default function Savings({
           }
         })
         .catch((error: unknown) => {
-          if (active && foreground)
+          if (current() && foreground)
             setFault(
               error instanceof ApiError && error.status === 429
                 ? t.rateLimit
@@ -188,7 +201,7 @@ export default function Savings({
         })
         .finally(() => {
           inFlight = false;
-          if (active) setLoading(false);
+          if (current()) setLoading(false);
         });
     };
     const refreshVisible = () => {
@@ -208,6 +221,7 @@ export default function Savings({
   async function save(operation: Pending) {
     if (saving.current) return;
     saving.current = true;
+    ++readGeneration.current;
     setBusy(true);
     setFault("");
     try {
@@ -269,6 +283,7 @@ export default function Savings({
           nothing,
           "DELETE",
         );
+        setStaleAccountId(operation.accountId);
         setEntryDetails(undefined);
         requestAnimationFrame(() =>
           historyHeading.current?.focus({ preventScroll: true }),
@@ -280,6 +295,7 @@ export default function Savings({
           "POST",
           operation.body,
         );
+        setStaleAccountId(operation.accountId);
         setSelected(operation.accountId);
         setPage(0);
         setAmount("");
@@ -304,8 +320,8 @@ export default function Savings({
       if (knownRejection) {
         sessionStorage.removeItem(storageKey);
         setPending(undefined);
-        setRevision((value) => value + 1);
       }
+      setRevision((value) => value + 1);
       setFault(knownRejection ? errorText(error) : t.savingsUnknown);
     } finally {
       saving.current = false;
@@ -330,24 +346,47 @@ export default function Savings({
       : accounts?.items.find((item) => item.id === selected);
   const locked = busy || !!pending;
   const retryEntryDelete = pending?.kind === "delete-entry" && !!entryDetails;
-  const limit = account?.balanceLimit;
+  const summary = staleAccountId === account?.id ? undefined : account;
+  const limit = summary?.balanceLimit;
   const limitExceeded =
-    !!limit && !!account && scaled(account.balance) > scaled(limit);
-  const needsWithdrawalTitle =
-    !!accounts?.connectionId && kind === "withdrawal";
+    !!limit && !!summary && scaled(summary.balance) > scaled(limit);
+  const needsTitle =
+    !!accounts?.connectionId && (kind === "withdrawal" || kind === "borrow");
   const entryKinds = {
-    deposit: { action: t.deposit, label: t.depositRecord, Icon: ArrowDownLeft },
+    deposit: {
+      action: t.deposit,
+      label: t.depositRecord,
+      Icon: ArrowDownLeft,
+      sign: "+",
+    },
     withdrawal: {
       action: t.withdrawal,
       label: t.withdrawalRecord,
       Icon: ArrowUpRight,
+      sign: "−",
     },
     return: {
-      action: t.savingsReturn,
       label: t.savingsReturnRecord,
       Icon: Undo2,
+      sign: "+",
     },
-  };
+    borrow: {
+      action: t.savingsBorrow,
+      label: t.savingsBorrowRecord,
+      Icon: HandCoins,
+      sign: "−",
+    },
+    repayment: {
+      action: t.savingsReturn,
+      label: t.savingsRepaymentRecord,
+      Icon: RotateCcw,
+      sign: "+",
+    },
+  } as const;
+  const actionGroups = [
+    { label: t.savingsCashActions, options: ["deposit", "withdrawal"] },
+    { label: t.savingsDebtActions, options: ["borrow", "repayment"] },
+  ] as const;
   return (
     <section className="savings-page" aria-label={t.savings}>
       <div className="page-heading">
@@ -457,7 +496,9 @@ export default function Savings({
                     <small>{t.savingsBalance}</small>
                   </span>
                   <strong className="money">
-                    {money(item.balance, item.currency, lang)}
+                    {item.id === staleAccountId
+                      ? "…"
+                      : money(item.balance, item.currency, lang)}
                   </strong>
                   <ChevronRight size={20} aria-hidden="true" />
                 </button>
@@ -539,60 +580,58 @@ export default function Savings({
                 </button>
               </div>
               <p className="hero-total">
-                <Money
-                  amount={account.balance}
-                  currency={account.currency}
-                  lang={lang}
-                />
+                {summary ? (
+                  <Money
+                    amount={summary.balance}
+                    currency={summary.currency}
+                    lang={lang}
+                  />
+                ) : (
+                  <span role="status" aria-label={t.loading}>
+                    …
+                  </span>
+                )}
               </p>
-              {limit && (
+              {summary && limit && (
                 <div
                   className={`category-limit-progress${limitExceeded ? " over-limit" : ""}`}
                 >
                   <div className="category-limit-values">
                     <span>{t.savingsBalanceLimit}</span>
-                    <strong>{money(limit, account.currency, lang)}</strong>
+                    <strong>{money(limit, summary.currency, lang)}</strong>
                   </div>
                   <progress
                     max={100}
-                    value={Math.min(100, share(account.balance, limit))}
+                    value={Math.min(100, share(summary.balance, limit))}
                     aria-label={t.savingsBalanceLimit}
                   />
                   {limitExceeded && <p className="danger">{t.limitExceeded}</p>}
                 </div>
               )}
-              <dl className="stats">
-                <div>
-                  <dt>{t.savingsAdded}</dt>
+              {summary && (
+                <dl className="savings-debt">
+                  <dt>{t.savingsDebt}</dt>
                   <dd>
-                    +
                     <Money
-                      amount={account.added}
-                      currency={account.currency}
+                      amount={summary.debt}
+                      currency={summary.currency}
                       lang={lang}
                     />
                   </dd>
-                </div>
-                <div>
-                  <dt>{t.savingsSpent}</dt>
-                  <dd>
-                    −
-                    <Money
-                      amount={account.spent}
-                      currency={account.currency}
-                      lang={lang}
-                    />
-                  </dd>
-                </div>
-              </dl>
+                </dl>
+              )}
             </section>
             <form
               className="panel savings-form"
               onSubmit={(event) => {
                 event.preventDefault();
                 const title = description.trim();
-                if (needsWithdrawalTitle && !title) {
-                  setFault(t.savingsWithdrawalTitleRequired);
+                if (needsTitle && !title) {
+                  setFault(
+                    kind === "borrow"
+                      ? t.savingsBorrowTitleRequired
+                      : t.savingsWithdrawalTitleRequired,
+                  );
                   return;
                 }
                 void save({
@@ -614,16 +653,29 @@ export default function Savings({
                   role="radiogroup"
                   aria-label={t.savingsEntryKind}
                 >
-                  {savingsEntryKindSchema.options.map((option) => (
-                    <label key={option}>
-                      <input
-                        type="radio"
-                        name="savings-kind"
-                        checked={kind === option}
-                        onChange={() => setKind(option)}
-                      />
-                      {entryKinds[option].action}
-                    </label>
+                  {actionGroups.map((group) => (
+                    <div
+                      key={group.label}
+                      className="savings-kind-group"
+                      role="group"
+                      aria-label={group.label}
+                    >
+                      {group.options.map((option) => {
+                        const { action, Icon } = entryKinds[option];
+                        return (
+                          <label key={option} title={action}>
+                            <input
+                              type="radio"
+                              name="savings-kind"
+                              aria-label={action}
+                              checked={kind === option}
+                              onChange={() => setKind(option)}
+                            />
+                            <Icon size={22} aria-hidden="true" />
+                          </label>
+                        );
+                      })}
+                    </div>
                   ))}
                 </div>
                 <label>
@@ -648,19 +700,21 @@ export default function Savings({
                   onChange={setDate}
                 />
                 <label>
-                  {needsWithdrawalTitle
-                    ? t.savingsWithdrawalTitle
+                  {needsTitle
+                    ? kind === "borrow"
+                      ? t.savingsBorrowTitle
+                      : t.savingsWithdrawalTitle
                     : t.savingsNote}
                   <input
                     maxLength={500}
-                    required={needsWithdrawalTitle}
+                    required={needsTitle}
                     value={description}
                     onChange={(event) => setDescription(event.target.value)}
                   />
                 </label>
               </fieldset>
               <button className="button primary" disabled={locked}>
-                {busy ? t.loading : t.save}
+                {busy ? t.loading : entryKinds[kind].action}
               </button>
             </form>
             <section className="savings-history">
@@ -672,8 +726,7 @@ export default function Savings({
                   {history.items.length ? (
                     <DayList
                       rows={history.items.map((entry) => {
-                        const { label, Icon } = entryKinds[entry.kind];
-                        const withdrawal = entry.kind === "withdrawal";
+                        const { label, Icon, sign } = entryKinds[entry.kind];
                         return {
                           id: entry.id,
                           date: entry.date,
@@ -696,8 +749,8 @@ export default function Savings({
                           ),
                           amount: entry.amount,
                           currency: account.currency,
-                          sign: withdrawal ? "−" : "+",
-                          tone: withdrawal ? "withdrawal" : "income",
+                          sign,
+                          tone: sign === "−" ? "withdrawal" : "income",
                           tile: <Icon />,
                           onOpen: () => {
                             setFault("");
@@ -805,7 +858,7 @@ export default function Savings({
             </time>
           </p>
           <p className="money">
-            {entryDetails.kind === "withdrawal" ? "−" : "+"}
+            {entryKinds[entryDetails.kind].sign}
             <Money
               amount={entryDetails.amount}
               currency={account.currency}

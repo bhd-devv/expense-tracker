@@ -9,6 +9,71 @@ namespace ExpenseTracker.Tests;
 public sealed partial class PostgresTests
 {
     [PostgresFact]
+    public async Task SavingsBorrowingAndRepaymentChangeTheBalanceSeparatelyFromDepositsAndWithdrawals()
+    {
+        await using var factory = await Factory();
+        var telegramId = Random.Shared.NextInt64(10_000_000_000, 90_000_000_000);
+        using var owner = await Browser(factory, telegramId);
+        using var partner = await Browser(factory, telegramId + 1);
+        var accountId = Guid.NewGuid();
+        (await owner.PostAsJsonAsync("/api/savings", new CreateSavingsRequest(accountId, "Emergency fund", "UAH")))
+            .EnsureSuccessStatusCode();
+        await ConnectSavingsPartners(owner, partner);
+        var path = $"/api/savings/{accountId}/entries";
+        var oldDeposit = new SavingsEntryRequest(Guid.NewGuid(), "deposit", "100.50", new(2026, 11, 1), "");
+        (await owner.PostAsJsonAsync(path, oldDeposit)).EnsureSuccessStatusCode();
+        for (var day = 1; day <= 20; day++)
+        {
+            var deposit = oldDeposit with { RequestId = Guid.NewGuid(), Amount = "10", Date = new(2026, 12, day) };
+            (await owner.PostAsJsonAsync(path, deposit)).EnsureSuccessStatusCode();
+        }
+
+        var withdrawal = oldDeposit with { RequestId = Guid.NewGuid(), Kind = "withdrawal", Amount = "30.25", Date = new(2026, 12, 21), Description = "Repairs" };
+        var borrow = withdrawal with { RequestId = Guid.NewGuid(), Kind = "borrow", Amount = "60.10" };
+        var repayment = borrow with { RequestId = Guid.NewGuid(), Kind = "repayment", Amount = "20.05", Description = "" };
+        (await owner.PostAsJsonAsync(path, withdrawal)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await partner.PostAsJsonAsync(path, borrow with { Amount = "271" })).StatusCode);
+        (await partner.PostAsJsonAsync(path, borrow)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await partner.PostAsJsonAsync(path, repayment with { Amount = "61" })).StatusCode);
+
+        var borrowed = (await owner.GetFromJsonAsync<SavingsEntryPage>(path))!;
+        Assert.Equal("210.15", borrowed.Account.Balance);
+        Assert.Equal("60.1", borrowed.Account.Debt);
+        Assert.Equal(true, Assert.Single(borrowed.Items, item => item.Id == borrow.RequestId).IsPartner);
+
+        var responses = await Task.WhenAll(
+            owner.PostAsJsonAsync(path, repayment), owner.PostAsJsonAsync(path, repayment));
+        Assert.All(responses, response => response.EnsureSuccessStatusCode());
+        var repaid = (await partner.GetFromJsonAsync<SavingsEntryPage>(path))!;
+        Assert.Equal("230.2", repaid.Account.Balance);
+        Assert.Equal("40.05", repaid.Account.Debt);
+        Assert.Equal("300.5", repaid.Account.Added);
+        Assert.Equal("30.25", repaid.Account.Spent);
+        Assert.True(repaid.HasMore);
+        Assert.DoesNotContain(repaid.Items, item => item.Id == oldDeposit.RequestId);
+        Assert.Equal(repaid.Account, (await partner.GetFromJsonAsync<SavingsEntryPage>($"{path}?page=1"))!.Account);
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await owner.DeleteAsync($"{path}/{borrow.RequestId}")).StatusCode);
+        (await owner.DeleteAsync($"{path}/{oldDeposit.RequestId}")).EnsureSuccessStatusCode();
+        var afterDelete = (await partner.GetFromJsonAsync<SavingsEntryPage>(path))!;
+        Assert.Equal("129.7", afterDelete.Account.Balance);
+        Assert.Equal("200", afterDelete.Account.Added);
+        Assert.Equal("30.25", afterDelete.Account.Spent);
+        Assert.Equal("40.05", afterDelete.Account.Debt);
+        Assert.Equal(afterDelete.Account, Assert.Single((await partner.GetFromJsonAsync<SavingsAccountsDto>("/api/savings"))!.Items));
+        Assert.DoesNotContain((await partner.GetFromJsonAsync<SavingsEntryPage>($"{path}?page=1"))!.Items,
+            item => item.Id == oldDeposit.RequestId);
+
+        (await owner.DeleteAsync($"{path}/{repayment.RequestId}")).EnsureSuccessStatusCode();
+        (await owner.DeleteAsync($"{path}/{borrow.RequestId}")).EnsureSuccessStatusCode();
+        var noDebt = (await partner.GetFromJsonAsync<SavingsEntryPage>(path))!;
+        Assert.Equal("169.75", noDebt.Account.Balance);
+        Assert.Equal("0", noDebt.Account.Debt);
+    }
+
+    [PostgresFact]
     public async Task DeletingSavingsEntriesReversesThemOnceAndProtectsTheSharedBalance()
     {
         await using var factory = await Factory();

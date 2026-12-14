@@ -678,10 +678,6 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
-                    b.Property<decimal>("Added")
-                        .HasPrecision(28, 4)
-                        .HasColumnType("numeric(28,4)");
-
                     b.Property<decimal?>("BalanceLimit")
                         .HasPrecision(20, 4)
                         .HasColumnType("numeric(20,4)");
@@ -711,10 +707,6 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)");
 
-                    b.Property<decimal>("Spent")
-                        .HasPrecision(28, 4)
-                        .HasColumnType("numeric(28,4)");
-
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
 
@@ -733,8 +725,6 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                     b.ToTable("SavingsAccounts", t =>
                         {
                             t.HasCheckConstraint("positive_savings_limit", "\"BalanceLimit\" > 0");
-
-                            t.HasCheckConstraint("valid_savings_balance", "\"Added\" >= 0 AND \"Spent\" >= 0 AND \"Spent\" <= \"Added\"");
                         });
                 });
 
@@ -784,7 +774,7 @@ namespace ExpenseTracker.Api.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("positive_savings_amount", "\"Amount\" > 0");
 
-                            t.HasCheckConstraint("valid_savings_kind", "\"Kind\" IN ('deposit', 'withdrawal', 'return')");
+                            t.HasCheckConstraint("valid_savings_kind", "\"Kind\" IN ('deposit', 'withdrawal', 'return', 'borrow', 'repayment')");
                         });
                 });
 

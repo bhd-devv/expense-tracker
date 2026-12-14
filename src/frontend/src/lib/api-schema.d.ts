@@ -2992,6 +2992,7 @@ export interface components {
       version: number;
       icon: null | string;
       balanceLimit: null | string;
+      debt: string;
     };
     SavingsAccountsDto: {
       items: components["schemas"]["SavingsAccountDto"][];
